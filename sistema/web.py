@@ -700,20 +700,11 @@ descrição pronta. Até 50 por vez e ZIP. Custo US$ 0. Sem baixar vídeo
 de terceiros: importação é por upload ou pela exportação oficial
 (ZIP) que ele mesmo fornecer.</p>
 <div class="cartao"><h2>Lotes</h2>{lotes or '<p class="suave">Nenhum lote ainda.</p>'}</div>
-<div class="cartao"><h2>Importar dos meus canais</h2>
-<p class="suave">Envie a exportação oficial em ZIP no formulário abaixo.</p>
-<details><summary>Como gerar a exportação oficial (ZIP)</summary>
-<ol>
-<li>No app: perfil → menu → <b>Central de Contas</b> (ou Conta Meta) →
-<b>Suas informações e permissões</b> → <b>Exportar suas informações</b>.</li>
-<li><b>Criar exportação</b> → escolha o perfil do canal →
-<b>Exportar para o dispositivo</b>.</li>
-<li>Marque o conteúdo de mídia, período, formato e qualidade alta →
-<b>Iniciar exportação</b> (a senha é pedida só pelo Instagram).</li>
-<li>Quando ficar pronta, baixe o ZIP em <b>Downloads disponíveis</b>
-(prazo de download de 4 dias; a Meta pode levar até 30 dias para
-liberar) e envie o arquivo no campo de exportação abaixo.</li>
-</ol></details></div>
+<div class="cartao"><h2>Garimpo de conteúdo</h2>
+<p>Pesquise perfis públicos ou cole links individuais para identificar publicações.</p>
+<p><a class="botao" href="/garimpo">Abrir Garimpo</a></p>
+<p class="suave">Sem API da Meta, login ou contorno de bloqueios. Se não houver mídia pública acessível,
+importe seus próprios arquivos ou ZIP autorizado.</p></div>
 <div class="cartao"><h2>Novo lote</h2>
 <form id="form-lote" method="post" action="/editor-lote/novo" enctype="multipart/form-data">
 <label>Arraste vídeos ou clique (até 50 · MP4, MOV, WebM)</label>
