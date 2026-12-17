@@ -63,7 +63,7 @@ class _RedirectSeguro(urllib.request.HTTPRedirectHandler):
         p = urllib.parse.urlparse(newurl)
         host = (p.hostname or "").lower()
         if p.scheme != "https" or not any(
-                host == h.lstrip(".") or host.endswith(h) for h in self.hosts):
+                host == h.lstrip(".") or host.endswith("." + h.lstrip(".")) for h in self.hosts):
             raise ErroGarimpo("Redirecionamento para host não permitido.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
