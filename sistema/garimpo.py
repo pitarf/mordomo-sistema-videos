@@ -5,6 +5,7 @@ não resolve CAPTCHA, não segue proxies de terceiros e não tenta contornar
 bloqueios. O Instagram pode não entregar metadados ou mídia.
 """
 import html
+import json
 import os
 import re
 import urllib.error
@@ -92,6 +93,8 @@ class _Metadados(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.meta = {}
         self.canonical = ""
+        self.scripts = []
+        self._script_tipo = ""
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -102,6 +105,16 @@ class _Metadados(HTMLParser):
                 self.meta[chave] = html.unescape(valor)
         elif tag.lower() == "link" and "canonical" in (a.get("rel") or "").lower():
             self.canonical = a.get("href", "")
+        elif tag.lower() == "script":
+            self._script_tipo = (a.get("type") or "").lower()
+
+    def handle_data(self, data):
+        if self._script_tipo:
+            self.scripts.append((self._script_tipo, data))
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "script":
+            self._script_tipo = ""
 
 
 class GarimpoInstagram:
@@ -127,7 +140,7 @@ class GarimpoInstagram:
                 raise ErroGarimpo("O Instagram não retornou uma página HTML pública.")
             return resp.read(MAX_HTML + 1)
 
-    def inspecionar(self, valor):
+    def _ler_pagina(self, valor):
         url = normalizar_url(valor)
         try:
             bruto = self._abrir(url)
@@ -158,7 +171,7 @@ class GarimpoInstagram:
         canonica = parser.canonical
         if not canonica.startswith("https://www.instagram.com/"):
             canonica = url
-        return {
+        item = {
             "url": canonica, "tipo": tipo, "titulo": titulo[:300],
             "descricao": descricao[:2000],
             "miniatura": imagem if _url_midia_ok(imagem) else "",
@@ -170,6 +183,92 @@ class GarimpoInstagram:
                 "mídias e listagens; não fazemos login nem contornamos bloqueios."
             ),
         }
+        return item, parser
+
+    def inspecionar(self, valor):
+        return self._ler_pagina(valor)[0]
+
+    @staticmethod
+    def _texto_legenda(obj):
+        caption = obj.get("caption") or obj.get("edge_media_to_caption") or ""
+        if isinstance(caption, dict):
+            edges = caption.get("edges") or []
+            if edges and isinstance(edges[0], dict):
+                caption = (edges[0].get("node") or {}).get("text", "")
+            else:
+                caption = caption.get("text", "")
+        if isinstance(caption, list):
+            caption = " ".join(str(x) for x in caption)
+        return str(caption or "")
+
+    @staticmethod
+    def _valor_video(obj):
+        for chave in ("video_url", "videoUrl", "contentUrl", "og:video"):
+            valor = obj.get(chave)
+            if isinstance(valor, str) and _url_midia_ok(valor):
+                return valor
+        return ""
+
+    def _posts_embutidos(self, parser, perfil_url, limite=50):
+        encontrados, vistos = [], set()
+
+        def visitar(obj):
+            if len(encontrados) >= limite:
+                return
+            if isinstance(obj, list):
+                for filho in obj:
+                    visitar(filho)
+                return
+            if not isinstance(obj, dict):
+                return
+
+            video = self._valor_video(obj)
+            codigo = (obj.get("shortcode") or obj.get("code") or
+                      obj.get("shortCode") or "")
+            permalink = obj.get("permalink") or obj.get("url") or ""
+            if not (isinstance(permalink, str) and
+                    permalink.startswith("https://www.instagram.com/") and
+                    re.search(r"/(p|reel|tv)/", permalink)):
+                permalink = (f"https://www.instagram.com/reel/{codigo}/"
+                             if isinstance(codigo, str) and
+                             re.fullmatch(r"[A-Za-z0-9_-]{4,30}", codigo)
+                             else "")
+            if video and permalink and permalink not in vistos:
+                vistos.add(permalink)
+                caption = self._texto_legenda(obj)
+                titulo = obj.get("title") or (caption[:120] if caption else "Vídeo público")
+                thumb = (obj.get("thumbnail_url") or obj.get("display_url") or
+                         obj.get("thumbnailUrl") or "")
+                encontrados.append({
+                    "url": permalink, "tipo": "publicacao",
+                    "titulo": str(titulo)[:300], "descricao": caption[:2000],
+                    "miniatura": thumb if _url_midia_ok(thumb) else "",
+                    "video_url": video, "disponivel": True,
+                    "observacao": "Mídia encontrada nos dados incorporados à página pública. "
+                                  "Confirme que você tem autorização para reutilizá-la."
+                })
+            for valor in obj.values():
+                if isinstance(valor, (dict, list)):
+                    visitar(valor)
+
+        for tipo, conteudo in parser.scripts:
+            if "json" not in tipo and not conteudo.lstrip().startswith(("{", "[")):
+                continue
+            try:
+                dados = json.loads(conteudo.strip())
+            except (ValueError, TypeError):
+                continue
+            visitar(dados)
+            if len(encontrados) >= limite:
+                break
+        return encontrados
+
+    def inspecionar_varios(self, valor):
+        item, parser = self._ler_pagina(valor)
+        if item["tipo"] != "perfil":
+            return [item]
+        posts = self._posts_embutidos(parser, item["url"])
+        return posts if posts else [item]
 
     def baixar_video(self, item, destino, limite=MAX_VIDEO):
         url = (item or {}).get("video_url", "")
