@@ -166,6 +166,31 @@ class TestGarimpoPainel(unittest.TestCase):
                 self.assertEqual(len(itens), 1)
                 self.assertEqual(itens[0]["headline"], "Reel teste")
                 self.assertTrue(os.path.exists(itens[0]["arquivo_original"]))
+                # Uma falha de download não deve deixar lote nem pasta órfãos.
+                status, _, pagina = req(
+                    "POST", "/garimpo/inspecionar",
+                    "links=https%3A%2F%2Fwww.instagram.com%2Freel%2FABC%2F",
+                    {"Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded"})
+                self.assertEqual(status, 200)
+                token_falha = pagina.decode().split(
+                    'name="token" value="')[1].split('"')[0]
+                lotes_antes = {l["id"] for l in painel.banco.listar_lotes()}
+
+                def falhar_download(item, destino, limite=0):
+                    raise ErroGarimpo("download indisponível")
+
+                painel.garimpo.baixar_video = falhar_download
+                status, _, pagina = req(
+                    "POST", "/garimpo/importar",
+                    "token=" + token_falha + "&indices=0&autorizo=1",
+                    {"Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded"})
+                self.assertEqual(status, 200)
+                self.assertIn(b"Nenhum v", pagina)
+                self.assertEqual(
+                    {l["id"] for l in painel.banco.listar_lotes()}, lotes_antes)
+                pasta_lotes = os.path.join(painel.pasta_dados, "lotes")
+                self.assertFalse(os.path.exists(pasta_lotes) and
+                                 any(os.scandir(pasta_lotes)))
             finally:
                 servidor.shutdown()
                 servidor.server_close()
