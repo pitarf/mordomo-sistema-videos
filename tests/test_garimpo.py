@@ -59,6 +59,19 @@ class TestGarimpo(unittest.TestCase):
         self.assertEqual(itens[0]["descricao"], "Legenda publica")
         self.assertTrue(itens[0]["disponivel"])
 
+    def test_script_sem_type_com_video_versions_e_permalink_reels(self):
+        pagina = b"""<html><script>
+        {"items":[{"permalink":"https://www.instagram.com/reels/XYZ123/",
+        "video_versions":[{"url":"https://scontent.cdninstagram.com/video.mp4"}],
+        "edge_media_to_caption":{"edges":[{"node":{"text":"Legenda via edge"}}]}}]}
+        </script></html>"""
+        g = GarimpoInstagram(abrir=lambda url: pagina)
+        itens = g.inspecionar_varios("@perfil")
+        self.assertEqual(len(itens), 1)
+        self.assertEqual(itens[0]["url"], "https://www.instagram.com/reels/XYZ123/")
+        self.assertEqual(itens[0]["descricao"], "Legenda via edge")
+        self.assertTrue(itens[0]["disponivel"])
+
     def test_json_nao_autoriza_host_de_video_externo(self):
         pagina = b"""<script type="application/json">
         {"items":[{"shortcode":"ABC123","video_url":"https://evil.test/video.mp4"}]}
