@@ -867,6 +867,101 @@ de alcance ou de detecção de plataforma.</p>
 <button>Enviar lote e detectar bordas</button></form></div>"""))
 
             # -- importação oficial dos canais dele -------------------------
+
+            def _garimpo(self, resultados=None, erro=""):
+                aviso = f'<div class="erro-msg">{esc(erro)}</div>' if erro else ""
+                grade = ""
+                if resultados:
+                    cards = []
+                    for idx, item in enumerate(resultados["itens"]):
+                        imagem = (f'<img class="folha" loading="lazy" src="{esc(item["miniatura"])}" alt="">'
+                                  if item.get("miniatura", "").startswith("https://") else "")
+                        acao = (f'<label><input type="checkbox" name="indices" value="{idx}" checked> Selecionar para importar</label>'
+                                if item.get("disponivel") else '<span class="suave">Sem arquivo direto disponível</span>')
+                        cards.append(f'<article class="cartao">{imagem}<p><b>{esc(item.get("titulo") or item["tipo"].title())}</b></p><p class="suave">{esc(item.get("descricao", "")[:500])}</p><p><a target="_blank" rel="noopener noreferrer" href="{esc(item["url"])}">Abrir publicação</a></p><p>{esc(item["observacao"])}</p>{acao}</article>')
+                    grade = f'<div class="cartao"><h2>Resultados ({len(cards)})</h2><form method="post" action="/garimpo/importar"><input type="hidden" name="token" value="{esc(resultados["token"])}">{"".join(cards)}<label><input type="checkbox" name="autorizo" value="1" required> Confirmo que tenho autorização para baixar e reutilizar os vídeos selecionados.</label><p><button>Importar selecionados para o Editor em lote</button></p></form></div>'
+                self._enviar(self._pagina("Garimpo", f"""
+<h1>Garimpo de conteúdo</h1>
+<p class="suave">Pesquise metadados de páginas públicas. Sem API da Meta, login,
+cookies, CAPTCHA ou tentativa de contornar bloqueios.</p>
+{aviso}
+<div class="cartao"><form method="post" action="/garimpo/inspecionar">
+<label>Perfil ou @ (uma linha)</label>
+<input name="perfil" placeholder="@perfil ou https://www.instagram.com/perfil/">
+<p class="suave">O perfil é inspecionado, mas a página pública pode não fornecer a lista completa de vídeos.</p>
+<label>Ou cole links individuais, um por linha (até 20)</label>
+<textarea name="links" rows="6" placeholder="https://www.instagram.com/reel/..."></textarea>
+<button>Pesquisar conteúdo público</button>
+</form></div>
+{grade}
+<div class="cartao"><p><b>Quando não houver arquivo disponível:</b> use upload de vídeos próprios/autorizados
+ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
+"""))
+
+            def _garimpo_inspecionar(self, form):
+                perfil = (form.get("perfil") or "").strip()
+                links = [x.strip() for x in (form.get("links") or "").splitlines() if x.strip()]
+                entradas = links if links else ([perfil] if perfil else [])
+                if not entradas:
+                    return self._garimpo(erro="Informe um perfil ou pelo menos um link.")
+                if len(entradas) > 20:
+                    return self._garimpo(erro="O limite é de 20 links por pesquisa.")
+                resultados, erros = [], []
+                for entrada in entradas:
+                    try:
+                        resultados.append(painel.garimpo.inspecionar(entrada))
+                    except ErroGarimpo as exc:
+                        erros.append(f"{entrada}: {exc}")
+                if not resultados:
+                    return self._garimpo(erro=" | ".join(erros) or "Nenhum resultado.")
+                token = os.urandom(16).hex()
+                painel.garimpo_resultados[token] = resultados
+                return self._garimpo({"token": token, "itens": resultados},
+                                     erro=" | ".join(erros))
+
+            def _garimpo_importar(self, form):
+                if form.get("autorizo") != "1":
+                    return self._garimpo(erro="Confirme a autorização de uso dos vídeos.")
+                token = form.get("token", "")
+                itens = painel.garimpo_resultados.get(token)
+                if not itens:
+                    return self._garimpo(erro="Pesquisa expirada. Faça uma nova consulta.")
+                indices = [int(x) for x in getattr(self, "_form_todos", {}).get("indices", [])
+                           if str(x).isdigit()]
+                indices = sorted(set(i for i in indices if 0 <= i < len(itens)))
+                if not indices or len(indices) > MAX_VIDEOS_LOTE:
+                    return self._garimpo(erro="Selecione de 1 a 50 vídeos disponíveis.")
+                cfg = normalizar_config({})
+                lote = painel.banco.criar_lote(cfg)
+                pasta_lote = os.path.join(painel.pasta_dados, "lotes", lote["id"])
+                os.makedirs(pasta_lote, exist_ok=True)
+                importados, falhas = [], []
+                for idx in indices:
+                    item = itens[idx]
+                    if not item.get("disponivel"):
+                        continue
+                    pasta_item = os.path.join(pasta_lote, f"item-{len(importados)+1:02d}")
+                    os.makedirs(pasta_item, exist_ok=True)
+                    destino = os.path.join(pasta_item, f"garimpo-{idx+1}.mp4")
+                    try:
+                        painel.garimpo.baixar_video(item, destino)
+                        registro = painel.banco.criar_lote_item(
+                            lote["id"], len(importados)+1, os.path.basename(destino),
+                            destino, headline=(item.get("titulo") or "")[:180],
+                            transcricao=item.get("descricao") or "")
+                        preparar_item(painel.banco, registro, cfg)
+                        importados.append(destino)
+                    except Exception as exc:
+                        falhas.append(str(exc))
+                        shutil.rmtree(pasta_item, ignore_errors=True)
+                painel.garimpo_resultados.pop(token, None)
+                if not importados:
+                    painel.banco.apagar_lote(lote["id"])
+                    shutil.rmtree(pasta_lote, ignore_errors=True)
+                    return self._garimpo(erro="Nenhum vídeo importado. " +
+                                         (" | ".join(falhas) or "A página não expôs mídia direta."))
+                return self._redir(f"/editor-lote/{lote['id']}")
+
             def _novo_lote(self):
                 tamanho = int(self.headers.get("Content-Length") or 0)
                 limite = int(os.environ.get("LOTE_MAX_BYTES", 2_000_000_000))
