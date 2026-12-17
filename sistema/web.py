@@ -38,6 +38,18 @@ def esc(x) -> str:
 def dinheiro(v) -> str:
     return "—" if v is None else f"US$ {float(v):.2f}"
 
+def indices_garimpo_validos(valores, itens):
+    """Valida integralmente a seleção antes de criar qualquer lote."""
+    valores = valores or []
+    if not valores or any(not str(valor).isdigit() for valor in valores):
+        raise ValueError("Selecione de 1 a 50 vídeos disponíveis.")
+    indices = sorted(set(int(valor) for valor in valores))
+    if (not indices or len(indices) > MAX_VIDEOS_LOTE
+            or any(i < 0 or i >= len(itens) for i in indices)
+            or any(not itens[i].get("disponivel") for i in indices)):
+        raise ValueError("Selecione de 1 a 50 vídeos disponíveis.")
+    return indices
+
 
 def analisar_multipart(corpo: bytes, tipo_conteudo: str):
     """Multipart/form-data com stdlib: campos e arquivos (nome, bytes).
@@ -965,11 +977,11 @@ ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
                     token, sessao, consumir=True)
                 if not itens:
                     return self._garimpo(erro="Pesquisa expirada. Faça uma nova consulta.")
-                indices = [int(x) for x in getattr(self, "_form_todos", {}).get("indices", [])
-                           if str(x).isdigit()]
-                indices = sorted(set(i for i in indices if 0 <= i < len(itens)))
-                if not indices or len(indices) > MAX_VIDEOS_LOTE:
-                    return self._garimpo(erro="Selecione de 1 a 50 vídeos disponíveis.")
+                try:
+                    indices = indices_garimpo_validos(
+                        getattr(self, "_form_todos", {}).get("indices", []), itens)
+                except ValueError as exc:
+                    return self._garimpo(erro=str(exc))
                 cfg = normalizar_config({})
                 lote = painel.banco.criar_lote(cfg)
                 pasta_lote = os.path.join(painel.pasta_dados, "lotes", lote["id"])
