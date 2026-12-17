@@ -175,6 +175,8 @@ class TestGarimpoPainel(unittest.TestCase):
                 token_falha = pagina.decode().split(
                     'name="token" value="')[1].split('"')[0]
                 lotes_antes = {l["id"] for l in painel.banco.listar_lotes()}
+                pasta_lotes = os.path.join(painel.pasta_dados, "lotes")
+                pastas_antes = set(os.listdir(pasta_lotes))
 
                 def falhar_download(item, destino, limite=0):
                     raise ErroGarimpo("download indisponível")
@@ -188,9 +190,7 @@ class TestGarimpoPainel(unittest.TestCase):
                 self.assertIn(b"Nenhum v", pagina)
                 self.assertEqual(
                     {l["id"] for l in painel.banco.listar_lotes()}, lotes_antes)
-                pasta_lotes = os.path.join(painel.pasta_dados, "lotes")
-                self.assertFalse(os.path.exists(pasta_lotes) and
-                                 any(os.scandir(pasta_lotes)))
+                self.assertEqual(set(os.listdir(pasta_lotes)), pastas_antes)
             finally:
                 servidor.shutdown()
                 servidor.server_close()
