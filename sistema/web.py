@@ -873,13 +873,13 @@ de alcance ou de detecção de plataforma.</p>
                     grade = f'<div class="cartao"><h2>Resultados ({len(cards)})</h2><form method="post" action="/garimpo/importar"><input type="hidden" name="token" value="{esc(resultados["token"])}">{"".join(cards)}<label><input type="checkbox" name="autorizo" value="1" required> Confirmo que tenho autorização para baixar e reutilizar os vídeos selecionados.</label><p><button>Importar selecionados para o Editor em lote</button></p></form></div>'
                 self._enviar(self._pagina("Garimpo", f"""
 <h1>Garimpo de conteúdo</h1>
-<p class="suave">Pesquise metadados de páginas públicas. Sem API da Meta, login,
+<p class="suave">Pesquise publicações expostas pela própria página pública, incluindo dados JSON incorporados. Sem API da Meta, login,
 cookies, CAPTCHA ou tentativa de contornar bloqueios.</p>
 {aviso}
 <div class="cartao"><form method="post" action="/garimpo/inspecionar">
 <label>Perfil ou @ (uma linha)</label>
 <input name="perfil" placeholder="@perfil ou https://www.instagram.com/perfil/">
-<p class="suave">O perfil é inspecionado, mas a página pública pode não fornecer a lista completa de vídeos.</p>
+<p class="suave">No perfil, o sistema também procura vídeos nos dados JSON já incorporados à página pública. Só aparecem os itens que o Instagram entregar no HTML.</p>
 <label>Ou cole links individuais, um por linha (até 5)</label>
 <textarea name="links" rows="6" placeholder="https://www.instagram.com/reel/..."></textarea>
 <button>Pesquisar conteúdo público</button>
@@ -902,7 +902,7 @@ ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
                 resultados, erros = [], []
                 for entrada in entradas:
                     try:
-                        resultados.append(painel.garimpo.inspecionar(entrada))
+                        resultados.extend(painel.garimpo.inspecionar_varios(entrada))
                     except ErroGarimpo as exc:
                         erros.append(f"{entrada}: {exc}")
                 if not resultados:
