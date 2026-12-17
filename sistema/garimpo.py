@@ -106,7 +106,7 @@ class _Metadados(HTMLParser):
         elif tag.lower() == "link" and "canonical" in (a.get("rel") or "").lower():
             self.canonical = a.get("href", "")
         elif tag.lower() == "script":
-            self._script_tipo = (a.get("type") or "").lower()
+            self._script_tipo = (a.get("type") or "script").lower()
 
     def handle_data(self, data):
         if self._script_tipo:
@@ -207,6 +207,13 @@ class GarimpoInstagram:
             valor = obj.get(chave)
             if isinstance(valor, str) and _url_midia_ok(valor):
                 return valor
+        versoes = obj.get("video_versions") or obj.get("videoVersions") or []
+        if isinstance(versoes, list):
+            for versao in versoes:
+                if isinstance(versao, dict):
+                    valor = versao.get("url")
+                    if isinstance(valor, str) and _url_midia_ok(valor):
+                        return valor
         return ""
 
     def _posts_embutidos(self, parser, perfil_url, limite=50):
@@ -239,6 +246,11 @@ class GarimpoInstagram:
                 titulo = obj.get("title") or (caption[:120] if caption else "Vídeo público")
                 thumb = (obj.get("thumbnail_url") or obj.get("display_url") or
                          obj.get("thumbnailUrl") or "")
+                if not thumb:
+                    imagens = obj.get("image_versions2") or {}
+                    candidatas = imagens.get("candidates", []) if isinstance(imagens, dict) else []
+                    if candidatas and isinstance(candidatas[0], dict):
+                        thumb = candidatas[0].get("url", "")
                 encontrados.append({
                     "url": permalink, "tipo": "publicacao",
                     "titulo": str(titulo)[:300], "descricao": caption[:2000],
