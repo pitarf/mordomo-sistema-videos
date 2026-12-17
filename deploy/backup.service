@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup do novo sistema de videos
+
+[Service]
+Type=oneshot
+User=sistema-videos
+EnvironmentFile=/etc/novo-sistema-videos.env
+ExecStart=/bin/bash /opt/novo-sistema-videos/deploy/backup.sh

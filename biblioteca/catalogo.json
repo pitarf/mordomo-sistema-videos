@@ -1,0 +1,479 @@
+{
+ "acoes": [
+  {
+   "nome": "andar-e-virar",
+   "tipo": "animacao-2d"
+  },
+  {
+   "nome": "segurar-objeto",
+   "tipo": "animacao-2d"
+  },
+  {
+   "nome": "apontar-e-reagir",
+   "tipo": "animacao-2d"
+  },
+  {
+   "nome": "flutuar",
+   "tipo": "animacao-2d"
+  },
+  {
+   "nome": "rugir-comer-andar-dino",
+   "tipo": "animacao-2d"
+  }
+ ],
+ "bichos-2d": [
+  {
+   "licenca": "própria",
+   "nome": "gato-laranja-listrado",
+   "origem": "desenho próprio no padrão da referência",
+   "tipo": "2d-cartoon"
+  },
+  {
+   "itens": [
+    "t-rex",
+    "triceratops",
+    "estegossauro",
+    "sauropode",
+    "raptor",
+    "parassaurolofo"
+   ],
+   "licenca": "própria",
+   "nome": "dinossauros-2d",
+   "origem": "V6/V7, desenho próprio",
+   "tipo": "2d-cartoon"
+  },
+  {
+   "licenca": "própria",
+   "nome": "gaivota",
+   "origem": "desenho próprio",
+   "tipo": "2d-cartoon"
+  }
+ ],
+ "boneco": [
+  {
+   "licenca": "própria",
+   "nome": "rig-boneco-multivista",
+   "origem": "provas V4-V7, código próprio",
+   "tipo": "2d-cartoon"
+  },
+  {
+   "licenca": "própria",
+   "nome": "figurinos-por-profissao",
+   "origem": "provas V4-V7, desenho próprio",
+   "tipo": "2d-cartoon"
+  }
+ ],
+ "cameras": [
+  {
+   "nome": "macro-objeto"
+  },
+  {
+   "nome": "plano-aberto-baixo"
+  },
+  {
+   "nome": "close-rosto"
+  },
+  {
+   "nome": "orbita-lenta"
+  },
+  {
+   "nome": "primeiro-plano-desfocado"
+  },
+  {
+   "nome": "camera-baixa-inclinada"
+  },
+  {
+   "nome": "revelacao-subindo"
+  }
+ ],
+ "cenarios": [
+  {
+   "licenca": "CC0",
+   "nome": "rua-cidade",
+   "origem": "Kenney / Quaternius via Poly Pizza",
+   "tipo": "3d-pronto"
+  },
+  {
+   "licenca": "CC0",
+   "nome": "casa-e-quarto",
+   "origem": "Poly Haven / CreativeTrio",
+   "tipo": "3d-pronto"
+  },
+  {
+   "licenca": "CC0 e CC-BY (crédito na descrição)",
+   "nome": "porto-e-pier",
+   "origem": "Poly Pizza",
+   "tipo": "3d-pronto"
+  },
+  {
+   "licenca": "CC0",
+   "nome": "reserva-natural",
+   "origem": "Quaternius",
+   "tipo": "3d-pronto"
+  }
+ ],
+ "descricao": "Biblioteca global reutilizável entre levas. Pasta de leva organiza a rodada; a biblioteca não fica presa a tema nenhum. Ser vivo é 2D cartoon; objeto e cenário são 3D pronto com licença registrada.",
+ "expressoes": [
+  {
+   "itens": [
+    "neutro",
+    "curioso",
+    "preocupado",
+    "assustado",
+    "aliviado",
+    "pensando",
+    "surpreso",
+    "triste",
+    "feliz",
+    "determinado",
+    "cansado",
+    "desconfiado",
+    "olho-fechado-dor",
+    "boca-aberta-choque",
+    "sorriso-torto",
+    "sobrancelha-levantada"
+   ],
+   "nome": "biblioteca-de-expressoes",
+   "regra": "sem repetir em beats vizinhos, no máximo 2x por vídeo, olhar apontando para o objeto da cena",
+   "tipo": "2d-cartoon"
+  }
+ ],
+ "objetos": [
+  {
+   "nome": "casa",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "CreativeTrio via https://poly.pizza/m/YDGLLT0emC",
+   "quando_usar": "casa/cottage com telhado",
+   "arquivo": "motor/assets/casa.glb"
+  },
+  {
+   "nome": "predio",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Kenney via https://poly.pizza/m/1bt4yYKmuK",
+   "quando_usar": "prédio de cidade",
+   "arquivo": "motor/assets/predio.glb"
+  },
+  {
+   "nome": "predio-b",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Kenney via https://poly.pizza/m/3IhrYZp6tP",
+   "quando_usar": "prédio de cidade, variação",
+   "arquivo": "motor/assets/predio-b.glb"
+  },
+  {
+   "nome": "arranha-ceu",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Kenney via https://poly.pizza/m/XST1j6kYsL",
+   "quando_usar": "arranha-céu fundo de cidade",
+   "arquivo": "motor/assets/arranha-ceu.glb"
+  },
+  {
+   "nome": "carro",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/Cz6yDaUcM9",
+   "quando_usar": "carro de passeio",
+   "arquivo": "motor/assets/carro.glb"
+  },
+  {
+   "nome": "taxi",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/x43lOScTpN",
+   "quando_usar": "táxi amarelo",
+   "arquivo": "motor/assets/taxi.glb"
+  },
+  {
+   "nome": "onibus",
+   "tipo": "3d-pronto",
+   "licenca": "CC-BY 3.0",
+   "origem": "jeremy via https://poly.pizza/m/bsvS0E1eo4R",
+   "quando_usar": "ônibus",
+   "arquivo": "motor/assets/onibus.glb"
+  },
+  {
+   "nome": "caminhao",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/cXw6oiFtZ8",
+   "quando_usar": "caminhão baú",
+   "arquivo": "motor/assets/caminhao.glb"
+  },
+  {
+   "nome": "pickup",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/qn4grQgHm8",
+   "quando_usar": "pickup com caçamba",
+   "arquivo": "motor/assets/pickup.glb"
+  },
+  {
+   "nome": "aviao",
+   "tipo": "3d-pronto",
+   "licenca": "CC-BY 3.0",
+   "origem": "Poly by Google via https://poly.pizza/m/0ZVPPr6X6gM",
+   "quando_usar": "avião comercial",
+   "arquivo": "motor/assets/aviao.glb"
+  },
+  {
+   "nome": "helicoptero",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "kazuma via https://poly.pizza/m/EQJ2MECUbx",
+   "quando_usar": "helicóptero em voo nivelado",
+   "arquivo": "motor/assets/helicoptero.glb"
+  },
+  {
+   "nome": "drone",
+   "tipo": "3d-pronto",
+   "licenca": "CC-BY 3.0",
+   "origem": "NateGazzard via https://poly.pizza/m/DNbUoMtG3H",
+   "quando_usar": "drone quadricóptero",
+   "arquivo": "motor/assets/drone.glb"
+  },
+  {
+   "nome": "barco",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/5UEl54KsuC",
+   "quando_usar": "barco pequeno",
+   "arquivo": "motor/assets/barco.glb"
+  },
+  {
+   "nome": "navio",
+   "tipo": "3d-pronto",
+   "licenca": "CC-BY 3.0",
+   "origem": "Alex Safayan via https://poly.pizza/m/3AmDGcCu6Ll",
+   "quando_usar": "navio cargueiro de contêineres",
+   "arquivo": "motor/assets/navio.glb"
+  },
+  {
+   "nome": "conteiner",
+   "tipo": "3d-pronto",
+   "licenca": "CC-BY 3.0",
+   "origem": "Clint Chilcott via https://poly.pizza/m/dlBoC4Wkzp2",
+   "quando_usar": "contêiner de carga",
+   "arquivo": "motor/assets/conteiner.glb"
+  },
+  {
+   "nome": "guindaste",
+   "tipo": "3d-pronto",
+   "licenca": "CC-BY 3.0",
+   "origem": "J-Toastie via https://poly.pizza/m/gCcpjaxFdv",
+   "quando_usar": "guindaste de porto",
+   "arquivo": "motor/assets/guindaste.glb"
+  },
+  {
+   "nome": "arvore",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/k6cozoNfLH",
+   "quando_usar": "árvore de folhagem",
+   "arquivo": "motor/assets/arvore.glb"
+  },
+  {
+   "nome": "palmeira",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/P0tgwyXBgr",
+   "quando_usar": "palmeira de praia",
+   "arquivo": "motor/assets/palmeira.glb"
+  },
+  {
+   "nome": "pinheiro",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/oYtDty0fR6",
+   "quando_usar": "pinheiros",
+   "arquivo": "motor/assets/pinheiro.glb"
+  },
+  {
+   "nome": "montanhas",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/w9VBrh7Nz0",
+   "quando_usar": "cordilheira de fundo",
+   "arquivo": "motor/assets/montanhas.glb"
+  },
+  {
+   "nome": "milho",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/IhhB7kGaAQ",
+   "quando_usar": "pé de milho de plantação",
+   "arquivo": "motor/assets/milho.glb"
+  },
+  {
+   "nome": "cerca",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/U7g0Wxpt63",
+   "quando_usar": "cerca de madeira",
+   "arquivo": "motor/assets/cerca.glb"
+  },
+  {
+   "nome": "cerca-metal",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/qWKhREFj7H",
+   "quando_usar": "cerca de metal/reserva",
+   "arquivo": "motor/assets/cerca-metal.glb"
+  },
+  {
+   "nome": "barreira",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/gLbBiYwt7l",
+   "quando_usar": "barreira de rua",
+   "arquivo": "motor/assets/barreira.glb"
+  },
+  {
+   "nome": "cone",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/lAx8JytxGD",
+   "quando_usar": "cone de trânsito acabado",
+   "arquivo": "motor/assets/cone.glb"
+  },
+  {
+   "nome": "poste",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/0lxF8Dl1jU",
+   "quando_usar": "poste de luz de rua",
+   "arquivo": "motor/assets/poste.glb"
+  },
+  {
+   "nome": "farol",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "MaverickFX via https://poly.pizza/m/KRebJXIRb8",
+   "quando_usar": "farol de costa",
+   "arquivo": "motor/assets/farol.glb"
+  },
+  {
+   "nome": "telescopio",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "CreativeTrio via https://poly.pizza/m/RjyTCQvA8b",
+   "quando_usar": "telescópio em tripé",
+   "arquivo": "motor/assets/telescopio.glb"
+  },
+  {
+   "nome": "caixa-correio",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "CreativeTrio via https://poly.pizza/m/2olZ0G8iur",
+   "quando_usar": "caixa de correio",
+   "arquivo": "motor/assets/caixa-correio.glb"
+  },
+  {
+   "nome": "prateleira",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Quaternius via https://poly.pizza/m/0REJqMlmSW",
+   "quando_usar": "prateleira/estante",
+   "arquivo": "motor/assets/prateleira.glb"
+  },
+  {
+   "nome": "mesa-real",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/painted_wooden_table",
+   "quando_usar": "mesa de madeira pintada",
+   "arquivo": "motor/assets/painted_wooden_table/painted_wooden_table_1k.gltf"
+  },
+  {
+   "nome": "cadeira-real",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/painted_wooden_chair_01",
+   "quando_usar": "cadeira de madeira pintada",
+   "arquivo": "motor/assets/painted_wooden_chair_01/painted_wooden_chair_01_1k.gltf"
+  },
+  {
+   "nome": "cama-real",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/vintage_day_bed",
+   "quando_usar": "cama vintage",
+   "arquivo": "motor/assets/vintage_day_bed/vintage_day_bed_1k.gltf"
+  },
+  {
+   "nome": "criado-mudo",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/painted_wooden_nightstand",
+   "quando_usar": "criado-mudo",
+   "arquivo": "motor/assets/painted_wooden_nightstand/painted_wooden_nightstand_1k.gltf"
+  },
+  {
+   "nome": "banco-real",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/painted_wooden_bench",
+   "quando_usar": "banco de madeira",
+   "arquivo": "motor/assets/painted_wooden_bench/painted_wooden_bench_1k.gltf"
+  },
+  {
+   "nome": "estante-real",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/painted_wooden_shelves",
+   "quando_usar": "estante de madeira",
+   "arquivo": "motor/assets/painted_wooden_shelves/painted_wooden_shelves_1k.gltf"
+  },
+  {
+   "nome": "despertador",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/alarm_clock_01",
+   "quando_usar": "despertador de cabeceira",
+   "arquivo": "motor/assets/alarm_clock_01/alarm_clock_01_1k.gltf"
+  },
+  {
+   "nome": "barril",
+   "tipo": "3d-pronto",
+   "licenca": "CC0 1.0",
+   "origem": "Poly Haven via https://polyhaven.com/a/barrel_03",
+   "quando_usar": "barril de madeira",
+   "arquivo": "motor/assets/barrel_03/barrel_03_1k.gltf"
+  }
+ ],
+ "transicoes": [
+  {
+   "nome": "zoom-no-olho"
+  },
+  {
+   "nome": "objeto-jogado-revela-cena"
+  },
+  {
+   "nome": "camera-atravessa-janela"
+  },
+  {
+   "nome": "objeto-gigante-tampa-tela"
+  },
+  {
+   "nome": "chicote-segue-objeto"
+  },
+  {
+   "nome": "mergulho-ceu-chao"
+  },
+  {
+   "nome": "subida-chao-ceu"
+  },
+  {
+   "nome": "giro-ao-redor-do-boneco"
+  },
+  {
+   "nome": "close-documento-empurrado"
+  },
+  {
+   "nome": "camera-atravessa-porta"
+  }
+ ]
+}

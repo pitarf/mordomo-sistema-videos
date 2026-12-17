@@ -1,0 +1,16 @@
+# __DOMINIO__ é trocado pelo install.sh. HTTPS é automático (Let's Encrypt).
+__DOMINIO__ {
+	encode gzip
+	reverse_proxy 127.0.0.1:8765
+	request_body {
+		max_size 50MB
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	log {
+		output file /var/log/caddy/novo-sistema-videos.log
+	}
+}

@@ -1,0 +1,35 @@
+# segredos e ambiente
+.env
+.env.*
+!.env.example
+*.toml
+chave.txt
+cookies.txt
+sessions/
+# dados e vídeos
+dados/
+dados-teste-render/
+prova-*/
+prova-*.mp4
+prova-*.jpg
+prova-*.json
+teste-*.mp4
+folha-*.jpg
+screenshot*.png
+*.mp4
+*.mov
+*.webm
+*.db
+*.sqlite*
+instagram.json
+# build e caches
+__pycache__/
+*.pyc
+node_modules/
+dist/
+*.tsbuildinfo
+.venv/
+venv/
+modelos/
+*.onnx
+*.onnx.json

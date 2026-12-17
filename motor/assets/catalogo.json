@@ -1,0 +1,385 @@
+{
+ "descricao": "Biblioteca de assets 3D prontos. kit.asset(nome, tamanho?) clona normalizado: origem no chão, centro em x/z, maior dimensão = tamanho (padrão do catálogo). CC-BY exige crédito automático gerado pelo sistema.",
+ "assets": [
+  {
+   "nome": "casa",
+   "arquivo": "casa.glb",
+   "quando_usar": "casa/cottage com telhado",
+   "autor": "CreativeTrio",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/YDGLLT0emC",
+   "bytes": 181700,
+   "tamanho_padrao": 4.6
+  },
+  {
+   "nome": "predio",
+   "arquivo": "predio.glb",
+   "quando_usar": "prédio de cidade",
+   "autor": "Kenney",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/1bt4yYKmuK",
+   "bytes": 82984,
+   "tamanho_padrao": 8
+  },
+  {
+   "nome": "predio-b",
+   "arquivo": "predio-b.glb",
+   "quando_usar": "prédio de cidade, variação",
+   "autor": "Kenney",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/3IhrYZp6tP",
+   "bytes": 96488,
+   "tamanho_padrao": 8
+  },
+  {
+   "nome": "arranha-ceu",
+   "arquivo": "arranha-ceu.glb",
+   "quando_usar": "arranha-céu fundo de cidade",
+   "autor": "Kenney",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/XST1j6kYsL",
+   "bytes": 30772,
+   "tamanho_padrao": 12
+  },
+  {
+   "nome": "carro",
+   "arquivo": "carro.glb",
+   "quando_usar": "carro de passeio",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/Cz6yDaUcM9",
+   "bytes": 164752,
+   "tamanho_padrao": 3.6
+  },
+  {
+   "nome": "taxi",
+   "arquivo": "taxi.glb",
+   "quando_usar": "táxi amarelo",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/x43lOScTpN",
+   "bytes": 181084,
+   "tamanho_padrao": 3.6
+  },
+  {
+   "nome": "onibus",
+   "arquivo": "onibus.glb",
+   "quando_usar": "ônibus",
+   "autor": "jeremy",
+   "licenca": "CC-BY 3.0",
+   "fonte": "https://poly.pizza/m/bsvS0E1eo4R",
+   "bytes": 92528,
+   "tamanho_padrao": 7
+  },
+  {
+   "nome": "caminhao",
+   "arquivo": "caminhao.glb",
+   "quando_usar": "caminhão baú",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/cXw6oiFtZ8",
+   "bytes": 326828,
+   "tamanho_padrao": 6.5
+  },
+  {
+   "nome": "pickup",
+   "arquivo": "pickup.glb",
+   "quando_usar": "pickup com caçamba",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/qn4grQgHm8",
+   "bytes": 273012,
+   "tamanho_padrao": 4.8
+  },
+  {
+   "nome": "aviao",
+   "arquivo": "aviao.glb",
+   "quando_usar": "avião comercial",
+   "autor": "Poly by Google",
+   "licenca": "CC-BY 3.0",
+   "fonte": "https://poly.pizza/m/0ZVPPr6X6gM",
+   "bytes": 132404,
+   "tamanho_padrao": 7
+  },
+  {
+   "nome": "helicoptero",
+   "arquivo": "helicoptero.glb",
+   "quando_usar": "helicóptero em voo nivelado",
+   "autor": "kazuma",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/EQJ2MECUbx",
+   "bytes": 77712,
+   "tamanho_padrao": 5
+  },
+  {
+   "nome": "drone",
+   "arquivo": "drone.glb",
+   "quando_usar": "drone quadricóptero",
+   "autor": "NateGazzard",
+   "licenca": "CC-BY 3.0",
+   "fonte": "https://poly.pizza/m/DNbUoMtG3H",
+   "bytes": 259676,
+   "tamanho_padrao": 1.2
+  },
+  {
+   "nome": "barco",
+   "arquivo": "barco.glb",
+   "quando_usar": "barco pequeno",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/5UEl54KsuC",
+   "bytes": 13720,
+   "tamanho_padrao": 4
+  },
+  {
+   "nome": "navio",
+   "arquivo": "navio.glb",
+   "quando_usar": "navio cargueiro de contêineres",
+   "autor": "Alex Safayan",
+   "licenca": "CC-BY 3.0",
+   "fonte": "https://poly.pizza/m/3AmDGcCu6Ll",
+   "bytes": 203056,
+   "tamanho_padrao": 11
+  },
+  {
+   "nome": "conteiner",
+   "arquivo": "conteiner.glb",
+   "quando_usar": "contêiner de carga",
+   "autor": "Clint Chilcott",
+   "licenca": "CC-BY 3.0",
+   "fonte": "https://poly.pizza/m/dlBoC4Wkzp2",
+   "bytes": 123564,
+   "tamanho_padrao": 6
+  },
+  {
+   "nome": "guindaste",
+   "arquivo": "guindaste.glb",
+   "quando_usar": "guindaste de porto",
+   "autor": "J-Toastie",
+   "licenca": "CC-BY 3.0",
+   "fonte": "https://poly.pizza/m/gCcpjaxFdv",
+   "bytes": 542664,
+   "tamanho_padrao": 8
+  },
+  {
+   "nome": "arvore",
+   "arquivo": "arvore.glb",
+   "quando_usar": "árvore de folhagem",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/k6cozoNfLH",
+   "bytes": 98204,
+   "tamanho_padrao": 4.2
+  },
+  {
+   "nome": "palmeira",
+   "arquivo": "palmeira.glb",
+   "quando_usar": "palmeira de praia",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/P0tgwyXBgr",
+   "bytes": 111876,
+   "tamanho_padrao": 4.6
+  },
+  {
+   "nome": "pinheiro",
+   "arquivo": "pinheiro.glb",
+   "quando_usar": "pinheiros",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/oYtDty0fR6",
+   "bytes": 99604,
+   "tamanho_padrao": 5
+  },
+  {
+   "nome": "montanhas",
+   "arquivo": "montanhas.glb",
+   "quando_usar": "cordilheira de fundo",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/w9VBrh7Nz0",
+   "bytes": 154432,
+   "tamanho_padrao": 14
+  },
+  {
+   "nome": "milho",
+   "arquivo": "milho.glb",
+   "quando_usar": "pé de milho de plantação",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/IhhB7kGaAQ",
+   "bytes": 43288,
+   "tamanho_padrao": 1.9
+  },
+  {
+   "nome": "cerca",
+   "arquivo": "cerca.glb",
+   "quando_usar": "cerca de madeira",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/U7g0Wxpt63",
+   "bytes": 16812,
+   "tamanho_padrao": 3
+  },
+  {
+   "nome": "cerca-metal",
+   "arquivo": "cerca-metal.glb",
+   "quando_usar": "cerca de metal/reserva",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/qWKhREFj7H",
+   "bytes": 89540,
+   "tamanho_padrao": 4
+  },
+  {
+   "nome": "barreira",
+   "arquivo": "barreira.glb",
+   "quando_usar": "barreira de rua",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/gLbBiYwt7l",
+   "bytes": 107332,
+   "tamanho_padrao": 2.2
+  },
+  {
+   "nome": "cone",
+   "arquivo": "cone.glb",
+   "quando_usar": "cone de trânsito acabado",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/lAx8JytxGD",
+   "bytes": 8280,
+   "tamanho_padrao": 0.75
+  },
+  {
+   "nome": "poste",
+   "arquivo": "poste.glb",
+   "quando_usar": "poste de luz de rua",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/0lxF8Dl1jU",
+   "bytes": 23324,
+   "tamanho_padrao": 3.6
+  },
+  {
+   "nome": "farol",
+   "arquivo": "farol.glb",
+   "quando_usar": "farol de costa",
+   "autor": "MaverickFX",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/KRebJXIRb8",
+   "bytes": 279292,
+   "tamanho_padrao": 5.5
+  },
+  {
+   "nome": "telescopio",
+   "arquivo": "telescopio.glb",
+   "quando_usar": "telescópio em tripé",
+   "autor": "CreativeTrio",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/RjyTCQvA8b",
+   "bytes": 62720,
+   "tamanho_padrao": 1.5
+  },
+  {
+   "nome": "caixa-correio",
+   "arquivo": "caixa-correio.glb",
+   "quando_usar": "caixa de correio",
+   "autor": "CreativeTrio",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/2olZ0G8iur",
+   "bytes": 25264,
+   "tamanho_padrao": 1.2
+  },
+  {
+   "nome": "prateleira",
+   "arquivo": "prateleira.glb",
+   "quando_usar": "prateleira/estante",
+   "autor": "Quaternius",
+   "licenca": "CC0 1.0",
+   "fonte": "https://poly.pizza/m/0REJqMlmSW",
+   "bytes": 8828,
+   "tamanho_padrao": 2
+  },
+  {
+   "nome": "mesa-real",
+   "arquivo": "painted_wooden_table/painted_wooden_table_1k.gltf",
+   "quando_usar": "mesa de madeira pintada",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/painted_wooden_table",
+   "bytes": 121002,
+   "tamanho_padrao": 1.7
+  },
+  {
+   "nome": "cadeira-real",
+   "arquivo": "painted_wooden_chair_01/painted_wooden_chair_01_1k.gltf",
+   "quando_usar": "cadeira de madeira pintada",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/painted_wooden_chair_01",
+   "bytes": 158433,
+   "tamanho_padrao": 1.05
+  },
+  {
+   "nome": "cama-real",
+   "arquivo": "vintage_day_bed/vintage_day_bed_1k.gltf",
+   "quando_usar": "cama vintage",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/vintage_day_bed",
+   "bytes": 241785,
+   "tamanho_padrao": 2.3
+  },
+  {
+   "nome": "criado-mudo",
+   "arquivo": "painted_wooden_nightstand/painted_wooden_nightstand_1k.gltf",
+   "quando_usar": "criado-mudo",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/painted_wooden_nightstand",
+   "bytes": 150446,
+   "tamanho_padrao": 0.85
+  },
+  {
+   "nome": "banco-real",
+   "arquivo": "painted_wooden_bench/painted_wooden_bench_1k.gltf",
+   "quando_usar": "banco de madeira",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/painted_wooden_bench",
+   "bytes": 132867,
+   "tamanho_padrao": 1.8
+  },
+  {
+   "nome": "estante-real",
+   "arquivo": "painted_wooden_shelves/painted_wooden_shelves_1k.gltf",
+   "quando_usar": "estante de madeira",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/painted_wooden_shelves",
+   "bytes": 135822,
+   "tamanho_padrao": 1.9
+  },
+  {
+   "nome": "despertador",
+   "arquivo": "alarm_clock_01/alarm_clock_01_1k.gltf",
+   "quando_usar": "despertador de cabeceira",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/alarm_clock_01",
+   "bytes": 410271,
+   "tamanho_padrao": 0.45
+  },
+  {
+   "nome": "barril",
+   "arquivo": "barrel_03/barrel_03_1k.gltf",
+   "quando_usar": "barril de madeira",
+   "autor": "Poly Haven",
+   "licenca": "CC0 1.0",
+   "fonte": "https://polyhaven.com/a/barrel_03",
+   "bytes": 167245,
+   "tamanho_padrao": 0.95
+  }
+ ]
+}

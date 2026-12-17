@@ -1,0 +1,22 @@
+[Unit]
+Description=Novo sistema de videos (painel)
+After=network.target
+
+[Service]
+Type=simple
+User=sistema-videos
+Group=sistema-videos
+WorkingDirectory=/opt/novo-sistema-videos
+EnvironmentFile=/etc/novo-sistema-videos.env
+ExecStart=/usr/bin/python3 /opt/novo-sistema-videos/app.py
+Restart=on-failure
+RestartSec=3
+# Endurecimento básico
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/novo-sistema-videos
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
