@@ -283,7 +283,8 @@ class GarimpoInstagram:
                 continue
             try:
                 dados = json.loads(conteudo.strip())
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, RecursionError):
+                # json.loads também pode exceder a pilha em JSON profundamente aninhado.
                 continue
             try:
                 visitar(dados)
