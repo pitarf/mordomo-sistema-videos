@@ -3,7 +3,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from sistema.web import Painel
+from sistema.web import Painel, indices_garimpo_validos
 
 
 class TestCacheGarimpo(unittest.TestCase):
@@ -40,6 +40,32 @@ class TestCacheGarimpo(unittest.TestCase):
         self.assertEqual(resultado, [{"id": 1}])
         self.assertIsNone(
             self.painel.obter_garimpo_resultados("token", "sessao"))
+
+
+
+class TestSelecaoGarimpo(unittest.TestCase):
+    def setUp(self):
+        self.itens = [
+            {"disponivel": True},
+            {"disponivel": False},
+            {"disponivel": True},
+        ]
+
+    def test_aceita_indices_disponiveis_e_remove_duplicados(self):
+        self.assertEqual(indices_garimpo_validos(["2", "0", "2"], self.itens), [0, 2])
+
+    def test_rejeita_indice_fora_da_lista(self):
+        with self.assertRaises(ValueError):
+            indices_garimpo_validos(["3"], self.itens)
+
+    def test_rejeita_item_sem_midia_direta(self):
+        with self.assertRaises(ValueError):
+            indices_garimpo_validos(["1"], self.itens)
+
+    def test_rejeita_selecao_vazia_ou_malformada(self):
+        for valores in ([], ["abc"], [""]):
+            with self.subTest(valores=valores), self.assertRaises(ValueError):
+                indices_garimpo_validos(valores, self.itens)
 
 
 if __name__ == "__main__":
