@@ -161,7 +161,7 @@ class GarimpoInstagram:
         return {
             "url": canonica, "tipo": tipo, "titulo": titulo[:300],
             "descricao": descricao[:2000],
-            "miniatura": imagem if imagem.startswith("https://") else "",
+            "miniatura": imagem if _url_midia_ok(imagem) else "",
             "video_url": video, "disponivel": bool(video),
             "observacao": (
                 "Mídia pública encontrada. Confirme que você tem autorização para reutilizá-la."
