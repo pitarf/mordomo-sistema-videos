@@ -6,6 +6,7 @@ Para um usuário e fila de um vídeo por vez, isso é mais robusto que
 FastAPI/Node: menos peça para quebrar, atualizar e pagar.
 """
 import html
+import hmac
 import io
 import json
 import os
@@ -130,11 +131,11 @@ class Painel:
             valor = self.garimpo_resultados.get(token)
             if not valor:
                 return None
-            if (valor["expira_em"] <= agora_monotonico
-                    or not sessao
-                    or not __import__("hmac").compare_digest(
-                        valor["sessao"], sessao)):
+            if valor["expira_em"] <= agora_monotonico:
                 self.garimpo_resultados.pop(token, None)
+                return None
+            if (not sessao
+                    or not hmac.compare_digest(valor["sessao"], sessao)):
                 return None
             if consumir:
                 self.garimpo_resultados.pop(token, None)
