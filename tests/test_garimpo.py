@@ -46,6 +46,29 @@ class TestGarimpo(unittest.TestCase):
         self.assertEqual(item["tipo"], "perfil")
         self.assertFalse(item["disponivel"])
 
+    def test_extrai_reels_de_json_publico_embutido(self):
+        pagina = b"""<html><head></head><body><script type="application/json">
+        {"items":[{"shortcode":"ABC123","video_url":"https://scontent.cdninstagram.com/video.mp4",
+        "display_url":"https://scontent.cdninstagram.com/thumb.jpg",
+        "caption":{"text":"Legenda publica"}}]}
+        </script></body></html>"""
+        g = GarimpoInstagram(abrir=lambda url: pagina)
+        itens = g.inspecionar_varios("@perfil")
+        self.assertEqual(len(itens), 1)
+        self.assertEqual(itens[0]["url"], "https://www.instagram.com/reel/ABC123/")
+        self.assertEqual(itens[0]["descricao"], "Legenda publica")
+        self.assertTrue(itens[0]["disponivel"])
+
+    def test_json_nao_autoriza_host_de_video_externo(self):
+        pagina = b"""<script type="application/json">
+        {"items":[{"shortcode":"ABC123","video_url":"https://evil.test/video.mp4"}]}
+        </script>"""
+        g = GarimpoInstagram(abrir=lambda url: pagina)
+        itens = g.inspecionar_varios("@perfil")
+        self.assertEqual(len(itens), 1)
+        self.assertEqual(itens[0]["tipo"], "perfil")
+        self.assertFalse(itens[0]["disponivel"])
+
     def test_nao_contorna_bloqueio(self):
         def bloqueado(url):
             raise ErroGarimpo("O Instagram restringiu o acesso público.")
@@ -66,12 +89,12 @@ class TestGarimpoPainel(unittest.TestCase):
     def test_busca_por_link_e_importa_para_editor(self):
         with tempfile.TemporaryDirectory() as tmp:
             painel = Painel(os.path.join(tmp, "dados"))
-            painel.garimpo.inspecionar = lambda url: {
+            painel.garimpo.inspecionar_varios = lambda url: [{
                 "url": url, "tipo": "publicacao", "titulo": "Reel teste",
                 "descricao": "Legenda do vídeo", "miniatura": "",
                 "video_url": "https://scontent.cdninstagram.com/video.mp4",
                 "disponivel": True, "observacao": "Mídia pública encontrada."
-            }
+            }]
 
             def baixar(item, destino, limite=0):
                 with open(destino, "wb") as arquivo:
