@@ -1,10 +1,16 @@
 """Testes do Garimpo: respostas simuladas, sem rede real."""
+import http.client
 import os
 import sys
+import tempfile
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from sistema.garimpo import ErroGarimpo, GarimpoInstagram, normalizar_url
+from sistema.web import Painel
 
 HTML = b"""<html><head>
 <meta property="og:title" content="Reel de teste">
@@ -51,6 +57,71 @@ class TestGarimpo(unittest.TestCase):
             {"video_url": "https://scontent.cdninstagram.com/v.mp4"}, "x"), 123)
         with self.assertRaises(ErroGarimpo):
             g.baixar_video({"video_url": "https://evil.test/v.mp4"}, "x")
+
+
+class TestGarimpoPainel(unittest.TestCase):
+    def test_busca_por_link_e_importa_para_editor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            painel = Painel(os.path.join(tmp, "dados"))
+            painel.garimpo.inspecionar = lambda url: {
+                "url": url, "tipo": "publicacao", "titulo": "Reel teste",
+                "descricao": "Legenda do vídeo", "miniatura": "",
+                "video_url": "https://scontent.cdninstagram.com/video.mp4",
+                "disponivel": True, "observacao": "Mídia pública encontrada."
+            }
+
+            def baixar(item, destino, limite=0):
+                with open(destino, "wb") as arquivo:
+                    arquivo.write(b"video autorizado")
+                return 16
+
+            painel.garimpo.baixar_video = baixar
+            servidor = ThreadingHTTPServer(("127.0.0.1", 0), painel.handler())
+            threading.Thread(target=servidor.serve_forever, daemon=True).start()
+            porta = servidor.server_address[1]
+
+            def req(metodo, rota, corpo=None, cab=None):
+                conn = http.client.HTTPConnection("127.0.0.1", porta)
+                conn.request(metodo, rota, corpo, cab or {})
+                resp = conn.getresponse()
+                dados = resp.read()
+                headers = dict(resp.getheaders())
+                conn.close()
+                return resp.status, headers, dados
+
+            try:
+                _, headers, _ = req(
+                    "POST", "/login", "usuario=rafael&senha=senha-de-teste",
+                    {"Content-Type": "application/x-www-form-urlencoded"})
+                cookie = headers["Set-Cookie"].split(";")[0]
+                status, _, pagina = req("GET", "/garimpo", cab={"Cookie": cookie})
+                self.assertEqual(status, 200)
+                self.assertIn("links individuais".encode(), pagina)
+
+                status, _, pagina = req(
+                    "POST", "/garimpo/inspecionar", "links=https%3A%2F%2Fwww.instagram.com%2Freel%2FABC%2F",
+                    {"Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded"})
+                self.assertEqual(status, 200)
+                self.assertIn(b"Reel teste", pagina)
+                token = next(x.split('value="')[1].split('"')[0]
+                             for x in pagina.decode().split('name="token" value="')[1:])
+                with patch("sistema.web.preparar_item", return_value={}):
+                    status, headers, _ = req(
+                        "POST", "/garimpo/importar",
+                        "token=" + token + "&indices=0&autorizo=1",
+                        {"Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded"})
+                self.assertEqual(status, 303)
+                self.assertTrue(headers["Location"].startswith("/editor-lote/"))
+                lote_id = headers["Location"].rsplit("/", 1)[1]
+                itens = painel.banco.listar_lote_itens(lote_id)
+                self.assertEqual(len(itens), 1)
+                self.assertEqual(itens[0]["headline"], "Reel teste")
+                self.assertTrue(os.path.exists(itens[0]["arquivo_original"]))
+            finally:
+                servidor.shutdown()
+                servidor.server_close()
+
+
 
 
 if __name__ == "__main__":
