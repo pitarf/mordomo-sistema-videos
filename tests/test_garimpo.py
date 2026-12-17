@@ -72,6 +72,17 @@ class TestGarimpo(unittest.TestCase):
         self.assertEqual(itens[0]["descricao"], "Legenda via edge")
         self.assertTrue(itens[0]["disponivel"])
 
+    def test_json_muito_profundo_nao_derrruba_garimpo(self):
+        aninhado = "{}"
+        for _ in range(120):
+            aninhado = "{\"nivel\":" + aninhado + "}"
+        pagina = ("<script type=\"application/json\">" + aninhado + "</script>").encode()
+        g = GarimpoInstagram(abrir=lambda url: pagina)
+        itens = g.inspecionar_varios("@perfil")
+        self.assertEqual(len(itens), 1)
+        self.assertEqual(itens[0]["tipo"], "perfil")
+        self.assertFalse(itens[0]["disponivel"])
+
     def test_json_nao_autoriza_host_de_video_externo(self):
         pagina = b"""<script type="application/json">
         {"items":[{"shortcode":"ABC123","video_url":"https://evil.test/video.mp4"}]}
