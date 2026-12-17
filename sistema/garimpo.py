@@ -95,6 +95,7 @@ class _Metadados(HTMLParser):
         self.canonical = ""
         self.scripts = []
         self._script_tipo = ""
+        self._script_partes = []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -107,14 +108,18 @@ class _Metadados(HTMLParser):
             self.canonical = a.get("href", "")
         elif tag.lower() == "script":
             self._script_tipo = (a.get("type") or "script").lower()
+            self._script_partes = []
 
     def handle_data(self, data):
         if self._script_tipo:
-            self.scripts.append((self._script_tipo, data))
+            self._script_partes.append(data)
 
     def handle_endtag(self, tag):
         if tag.lower() == "script":
+            if self._script_tipo:
+                self.scripts.append((self._script_tipo, "".join(self._script_partes)))
             self._script_tipo = ""
+            self._script_partes = []
 
 
 class GarimpoInstagram:
@@ -235,7 +240,7 @@ class GarimpoInstagram:
             permalink = obj.get("permalink") or obj.get("url") or ""
             if not (isinstance(permalink, str) and
                     permalink.startswith("https://www.instagram.com/") and
-                    re.search(r"/(p|reel|tv)/", permalink)):
+                    re.search(r"/(p|reel|reels|tv)/", permalink)):
                 permalink = (f"https://www.instagram.com/reel/{codigo}/"
                              if isinstance(codigo, str) and
                              re.fullmatch(r"[A-Za-z0-9_-]{4,30}", codigo)
