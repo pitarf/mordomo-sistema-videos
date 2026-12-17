@@ -880,7 +880,7 @@ cookies, CAPTCHA ou tentativa de contornar bloqueios.</p>
 <label>Perfil ou @ (uma linha)</label>
 <input name="perfil" placeholder="@perfil ou https://www.instagram.com/perfil/">
 <p class="suave">O perfil é inspecionado, mas a página pública pode não fornecer a lista completa de vídeos.</p>
-<label>Ou cole links individuais, um por linha (até 20)</label>
+<label>Ou cole links individuais, um por linha (até 5)</label>
 <textarea name="links" rows="6" placeholder="https://www.instagram.com/reel/..."></textarea>
 <button>Pesquisar conteúdo público</button>
 </form></div>
@@ -895,8 +895,10 @@ ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
                 entradas = links if links else ([perfil] if perfil else [])
                 if not entradas:
                     return self._garimpo(erro="Informe um perfil ou pelo menos um link.")
-                if len(entradas) > 20:
-                    return self._garimpo(erro="O limite é de 20 links por pesquisa.")
+                # A consulta é síncrona no handler HTTP. Um teto baixo evita
+                # manter a thread ocupada por vários timeouts sequenciais.
+                if len(entradas) > 5:
+                    return self._garimpo(erro="O limite é de 5 links por pesquisa.")
                 resultados, erros = [], []
                 for entrada in entradas:
                     try:
