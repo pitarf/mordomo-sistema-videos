@@ -54,6 +54,39 @@ def _url_midia_ok(url):
     return p.scheme == "https" and any(host.endswith(s) for s in HOSTS_MIDIA)
 
 
+class _RedirectSeguro(urllib.request.HTTPRedirectHandler):
+    def __init__(self, hosts):
+        super().__init__()
+        self.hosts = tuple(hosts)
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        p = urllib.parse.urlparse(newurl)
+        host = (p.hostname or "").lower()
+        if p.scheme != "https" or not any(
+                host == h.lstrip(".") or host.endswith(h) for h in self.hosts):
+            raise ErroGarimpo("Redirecionamento para host não permitido.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _abrir_seguro(url, headers, hosts, timeout, limite=None, destino=None):
+    opener = urllib.request.build_opener(_RedirectSeguro(hosts))
+    req = urllib.request.Request(url, headers=headers)
+    with opener.open(req, timeout=timeout) as resp:
+        if destino is None:
+            return resp.read((limite or MAX_HTML) + 1)
+        total = 0
+        with open(destino, "wb") as f:
+            while True:
+                bloco = resp.read(1024 * 1024)
+                if not bloco:
+                    break
+                total += len(bloco)
+                if total > limite:
+                    raise ErroGarimpo("O vídeo excede o limite de importação.")
+                f.write(bloco)
+        return total
+
+
 class _Metadados(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -83,10 +116,12 @@ class GarimpoInstagram:
 
     @staticmethod
     def _abrir_real(url):
+        # O redirect handler impede que um redirect da página vire SSRF.
         req = urllib.request.Request(url, headers={
             "User-Agent": "Mozilla/5.0 (compatible; GarimpoConteudo/1.0)",
             "Accept": "text/html,application/xhtml+xml"})
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        opener = urllib.request.build_opener(_RedirectSeguro(HOSTS_INSTAGRAM))
+        with opener.open(req, timeout=12) as resp:
             tipo = resp.headers.get("Content-Type", "")
             if "text/html" not in tipo:
                 raise ErroGarimpo("O Instagram não retornou uma página HTML pública.")
@@ -145,20 +180,11 @@ class GarimpoInstagram:
 
     @staticmethod
     def _baixar_real(url, destino, limite):
-        req = urllib.request.Request(url, headers={
-            "User-Agent": "Mozilla/5.0 (compatible; GarimpoConteudo/1.0)"})
-        total = 0
         parcial = destino + ".parcial"
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp, open(parcial, "wb") as f:
-                while True:
-                    bloco = resp.read(1024 * 1024)
-                    if not bloco:
-                        break
-                    total += len(bloco)
-                    if total > limite:
-                        raise ErroGarimpo("O vídeo excede o limite de importação.")
-                    f.write(bloco)
+            total = _abrir_seguro(url, {
+                "User-Agent": "Mozilla/5.0 (compatible; GarimpoConteudo/1.0)"
+            }, HOSTS_MIDIA, 60, limite=limite, destino=parcial)
             if not total:
                 raise ErroGarimpo("O arquivo de vídeo veio vazio.")
             os.replace(parcial, destino)
