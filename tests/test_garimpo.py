@@ -9,6 +9,9 @@ from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("PAINEL_USUARIO", "rafael")
+os.environ.setdefault("PAINEL_SENHA", "senha-de-teste")
+os.environ.setdefault("RENDER_MODO", "local-exemplo")
 from sistema.garimpo import ErroGarimpo, GarimpoInstagram, normalizar_url
 from sistema.web import Painel
 
@@ -103,8 +106,7 @@ class TestGarimpoPainel(unittest.TestCase):
                     {"Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded"})
                 self.assertEqual(status, 200)
                 self.assertIn(b"Reel teste", pagina)
-                token = next(x.split('value="')[1].split('"')[0]
-                             for x in pagina.decode().split('name="token" value="')[1:])
+                token = pagina.decode().split("name=\"token\" value=\"")[1].split("\"")[0]
                 with patch("sistema.web.preparar_item", return_value={}):
                     status, headers, _ = req(
                         "POST", "/garimpo/importar",
