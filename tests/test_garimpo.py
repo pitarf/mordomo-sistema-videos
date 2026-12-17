@@ -72,7 +72,7 @@ class TestGarimpo(unittest.TestCase):
         self.assertEqual(itens[0]["descricao"], "Legenda via edge")
         self.assertTrue(itens[0]["disponivel"])
 
-    def test_json_muito_profundo_nao_derrruba_garimpo(self):
+    def test_json_muito_profundo_nao_derruba_garimpo(self):
         aninhado = "{}"
         for _ in range(120):
             aninhado = "{\"nivel\":" + aninhado + "}"
