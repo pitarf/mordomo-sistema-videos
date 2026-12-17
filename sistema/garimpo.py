@@ -223,13 +223,21 @@ class GarimpoInstagram:
 
     def _posts_embutidos(self, parser, perfil_url, limite=50):
         encontrados, vistos = [], set()
+        nos_visitados = 0
+        max_nos = 100000
+        max_profundidade = 80
 
-        def visitar(obj):
-            if len(encontrados) >= limite:
+        def visitar(obj, profundidade=0):
+            nonlocal nos_visitados
+            nos_visitados += 1
+            if (len(encontrados) >= limite or nos_visitados > max_nos
+                    or profundidade > max_profundidade):
                 return
             if isinstance(obj, list):
                 for filho in obj:
-                    visitar(filho)
+                    visitar(filho, profundidade + 1)
+                    if len(encontrados) >= limite or nos_visitados > max_nos:
+                        break
                 return
             if not isinstance(obj, dict):
                 return
@@ -266,7 +274,9 @@ class GarimpoInstagram:
                 })
             for valor in obj.values():
                 if isinstance(valor, (dict, list)):
-                    visitar(valor)
+                    visitar(valor, profundidade + 1)
+                    if len(encontrados) >= limite or nos_visitados > max_nos:
+                        break
 
         for tipo, conteudo in parser.scripts:
             if "json" not in tipo and not conteudo.lstrip().startswith(("{", "[")):
@@ -275,8 +285,12 @@ class GarimpoInstagram:
                 dados = json.loads(conteudo.strip())
             except (ValueError, TypeError):
                 continue
-            visitar(dados)
-            if len(encontrados) >= limite:
+            try:
+                visitar(dados)
+            except RecursionError:
+                # JSON excessivamente profundo não deve derrubar a requisição.
+                continue
+            if len(encontrados) >= limite or nos_visitados > max_nos:
                 break
         return encontrados
 
