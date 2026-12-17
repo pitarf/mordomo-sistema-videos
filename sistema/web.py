@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import zipfile
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,6 +100,45 @@ class Painel:
         self.fila = Fila(self.banco, pasta_dados)
         self.garimpo = GarimpoInstagram()
         self.garimpo_resultados = {}
+        self.garimpo_lock = threading.Lock()
+
+    def guardar_garimpo_resultados(self, token, itens, sessao):
+        """Armazena resultados temporários vinculados à sessão autenticada."""
+        agora_monotonico = time.monotonic()
+        expira_em = agora_monotonico + 15 * 60
+        with self.garimpo_lock:
+            expirados = [
+                chave for chave, valor in self.garimpo_resultados.items()
+                if valor["expira_em"] <= agora_monotonico
+            ]
+            for chave in expirados:
+                self.garimpo_resultados.pop(chave, None)
+            while len(self.garimpo_resultados) >= 20:
+                mais_antigo = min(
+                    self.garimpo_resultados,
+                    key=lambda chave: self.garimpo_resultados[chave]["criado_em"])
+                self.garimpo_resultados.pop(mais_antigo, None)
+            self.garimpo_resultados[token] = {
+                "itens": itens, "sessao": sessao,
+                "criado_em": agora_monotonico, "expira_em": expira_em,
+            }
+
+    def obter_garimpo_resultados(self, token, sessao, consumir=False):
+        """Retorna somente resultados válidos da mesma sessão."""
+        agora_monotonico = time.monotonic()
+        with self.garimpo_lock:
+            valor = self.garimpo_resultados.get(token)
+            if not valor:
+                return None
+            if (valor["expira_em"] <= agora_monotonico
+                    or not sessao
+                    or not __import__("hmac").compare_digest(
+                        valor["sessao"], sessao)):
+                self.garimpo_resultados.pop(token, None)
+                return None
+            if consumir:
+                self.garimpo_resultados.pop(token, None)
+            return valor["itens"]
 
     # -- seed de demonstração com os V7 existentes -------------------------
     def seed_demo(self):
@@ -908,7 +948,9 @@ ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
                 if not resultados:
                     return self._garimpo(erro=" | ".join(erros) or "Nenhum resultado.")
                 token = os.urandom(16).hex()
-                painel.garimpo_resultados[token] = resultados
+                jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+                sessao = jar["sessao"].value if jar.get("sessao") else ""
+                painel.guardar_garimpo_resultados(token, resultados, sessao)
                 return self._garimpo({"token": token, "itens": resultados},
                                      erro=" | ".join(erros))
 
@@ -916,7 +958,10 @@ ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
                 if form.get("autorizo") != "1":
                     return self._garimpo(erro="Confirme a autorização de uso dos vídeos.")
                 token = form.get("token", "")
-                itens = painel.garimpo_resultados.get(token)
+                jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+                sessao = jar["sessao"].value if jar.get("sessao") else ""
+                itens = painel.obter_garimpo_resultados(
+                    token, sessao, consumir=True)
                 if not itens:
                     return self._garimpo(erro="Pesquisa expirada. Faça uma nova consulta.")
                 indices = [int(x) for x in getattr(self, "_form_todos", {}).get("indices", [])
@@ -947,7 +992,6 @@ ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
                     except Exception as exc:
                         falhas.append(str(exc))
                         shutil.rmtree(pasta_item, ignore_errors=True)
-                painel.garimpo_resultados.pop(token, None)
                 if not importados:
                     painel.banco.apagar_lote(lote["id"])
                     shutil.rmtree(pasta_lote, ignore_errors=True)
