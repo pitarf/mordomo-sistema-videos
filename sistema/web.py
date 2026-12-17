@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from .auth import Auth
 from .db import Banco, agora
-from .instagram_import import ErroInstagram, InstagramImport
+from .garimpo import ErroGarimpo, GarimpoInstagram
 from .lote import (EXTENSOES_FOTO, EXTENSOES_VIDEO, MAX_VIDEOS_LOTE,
                    canais_para_texto, interpretar_canais, nome_seguro,
                    normalizar_config, preparar_item, processar_lote)
@@ -97,7 +97,8 @@ class Painel:
         self.banco = Banco(os.path.join(pasta_dados, "sistema.db"))
         self.auth = Auth()
         self.fila = Fila(self.banco, pasta_dados)
-        self.instagram = InstagramImport(pasta_dados)
+        self.garimpo = GarimpoInstagram()
+        self.garimpo_resultados = {}
 
     # -- seed de demonstração com os V7 existentes -------------------------
     def seed_demo(self):
@@ -238,7 +239,7 @@ class Painel:
 <title>{esc(titulo)} · Sistema de vídeos</title>
 <link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topo"><b>🎬 Sistema de vídeos</b>
-<nav><a href="/">Levas</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a>
+<nav><a href="/">Levas</a><a href="/garimpo">Garimpo</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a>
 <a href="/sair">Sair</a></nav></header>
 <main>{conteudo}</main><script src="/static/app.js"></script></body></html>"""
 
@@ -287,8 +288,8 @@ class Painel:
                     return self._zip_leva(m.group(1))
                 if rota == "/editor-lote":
                     return self._editor_lote()
-                if rota == "/editor-lote/instagram":
-                    return self._instagram()
+                if rota == "/garimpo":
+                    return self._garimpo()
                 m = re.fullmatch(r"/editor-lote/([\w-]+)", rota)
                 if m:
                     return self._lote(m.group(1))
@@ -394,13 +395,10 @@ class Painel:
                 m = re.fullmatch(r"/editor-lote/([\w-]+)/processar", rota)
                 if m:
                     return self._processar_lote(m.group(1), form)
-                if rota == "/editor-lote/instagram/token":
-                    return self._instagram_token(form)
-                if rota == "/editor-lote/instagram/desconectar":
-                    painel.instagram.desconectar()
-                    return self._redir("/editor-lote/instagram")
-                if rota == "/editor-lote/instagram/importar":
-                    return self._instagram_importar()
+                if rota == "/garimpo/inspecionar":
+                    return self._garimpo_inspecionar(form)
+                if rota == "/garimpo/importar":
+                    return self._garimpo_importar(form)
                 if rota == "/editor-lote/presets":
                     return self._salvar_preset(form)
                 m = re.fullmatch(r"/editor-lote/presets/([\w-]+)/apagar", rota)
@@ -869,145 +867,6 @@ de alcance ou de detecção de plataforma.</p>
 <button>Enviar lote e detectar bordas</button></form></div>"""))
 
             # -- importação oficial dos canais dele -------------------------
-            def _instagram(self, erro=""):
-                estado = painel.instagram.estado()
-                aviso = f'<div class="erro-msg">{esc(erro)}</div>' if erro else ""
-                if estado["conectado"]:
-                    conexao = f"""<p>Conectado: <b>@{esc(estado['username'])}</b>
-<span class="suave">({esc(estado['account_type'] or 'profissional')}) ·
-token guardado restrito no servidor, nunca exibido. Token de longa
-duração vale 60 dias; quando expirar, gere outro e cole de novo.</span></p>
-<form method="post" action="/editor-lote/instagram/desconectar">
-<button class="botao secundario">Desconectar canal</button></form>"""
-                    try:
-                        videos = painel.instagram.listar_videos(
-                            MAX_VIDEOS_LOTE)
-                    except ErroInstagram as exc:
-                        videos, aviso = [], (
-                            f'<div class="erro-msg">{esc(exc)}</div>')
-                    cartoes = ""
-                    for v in videos:
-                        thumb = (f'<img class="folha" src="{esc(v["thumbnail_url"])}" '
-                                 'alt="" loading="lazy">'
-                                 if v["thumbnail_url"].startswith("https://")
-                                 else "")
-                        legenda = (v["caption"] or "").strip().splitlines()
-                        cartoes += f"""<label class="cartao" style="display:block">
-<input type="checkbox" name="media_ids" value="{esc(v['id'])}" checked>
-{thumb}<span class="suave">{esc(v['timestamp'][:10])} ·
-{esc(v['media_product_type'] or 'VIDEO')}</span><br>
-{esc(legenda[0][:90] if legenda else '(sem legenda)')}</label>"""
-                    grade = f"""<h2>Vídeos do canal</h2>
-<p class="suave">Marque quais entram no lote (até {MAX_VIDEOS_LOTE}).
-Só aparecem vídeos que a API oficial devolve com arquivo; vídeo com
-áudio licenciado pode vir sem arquivo e fica de fora.</p>
-<form method="post" action="/editor-lote/instagram/importar">
-<p><button type="button" class="botao secundario" id="ig-todos">Selecionar todos</button>
-<button type="button" class="botao secundario" id="ig-nenhum">Selecionar nenhum</button></p>
-<div class="grade-selecao">{cartoes or '<p class="suave">Nenhum vídeo importável encontrado.</p>'}</div>
-<button>Importar escolhidos para um novo lote</button></form>
-<script>
-document.getElementById('ig-todos').onclick=function(){{document.querySelectorAll('[name=media_ids]').forEach(function(c){{c.checked=true}})}};
-document.getElementById('ig-nenhum').onclick=function(){{document.querySelectorAll('[name=media_ids]').forEach(function(c){{c.checked=false}})}};
-</script>"""
-                else:
-                    conexao = """<p class="suave">Nenhum canal conectado.
-Sem token oficial, a importação é só por upload ou pela exportação
-ZIP na tela do editor em lote.</p>"""
-                    grade = ""
-                self._enviar(self._pagina("Importar do Instagram", f"""
-<h1>Importar dos meus canais</h1>
-<p class="suave">Caminho oficial da Meta, sem senha do Instagram e
-sem scraping: só os vídeos da conta profissional dona do token.</p>
-{aviso}
-<div class="cartao"><h2>Canal conectado</h2>{conexao}</div>
-<div class="cartao"><h2>Conectar com token oficial</h2>
-<details open><summary>Passo a passo para gerar o token (uma vez por canal)</summary>
-<ol>
-<li>A conta precisa ser <b>profissional</b> (Business ou Creator);
-conta pessoal não é lida pela API.</li>
-<li>Em <b>developers.facebook.com</b>, crie um app do tipo Business e
-adicione o produto <b>Instagram</b> (Instagram API with Instagram Login).</li>
-<li>No painel do app, em <b>Instagram → API setup with Instagram
-login</b>, adicione a conta do canal como testadora/administradora e
-clique em <b>Generate token</b>, concedendo só a permissão
-<b>instagram_business_basic</b> (leitura do próprio perfil e mídias).</li>
-<li>O token gerado ali é de longa duração (60 dias). Copie e cole
-abaixo. Para canal seu, o acesso padrão basta, sem revisão do app;
-revisão só seria exigida para contas de terceiros, que não é o caso.</li>
-<li>Nunca cole a senha do Instagram aqui. Só o token. Ele fica
-guardado com permissão restrita e nunca é exibido.</li>
-</ol></details>
-<form method="post" action="/editor-lote/instagram/token">
-<label>Token de longa duração da Meta</label>
-<input name="token" type="password" autocomplete="off"
-placeholder="Cole o token gerado no painel do app">
-<button>Conectar canal</button></form></div>
-<div class="cartao">{grade or '<p class="suave">Conecte o canal para ver a grade de vídeos.</p>'}</div>
-<p><a href="/editor-lote">Voltar ao editor em lote</a></p>"""))
-
-            def _instagram_token(self, form):
-                try:
-                    painel.instagram.conectar(form.get("token", ""),
-                                              salvo_em=agora())
-                except ErroInstagram as exc:
-                    return self._instagram(erro=str(exc))
-                return self._redir("/editor-lote/instagram")
-
-            def _instagram_importar(self):
-                escolhidos = (getattr(self, "_form_todos", {})
-                              .get("media_ids") or [])
-                if not escolhidos:
-                    return self._instagram(
-                        erro="Marque pelo menos um vídeo na grade.")
-                if len(escolhidos) > MAX_VIDEOS_LOTE:
-                    return self._instagram(
-                        erro=f"Máximo de {MAX_VIDEOS_LOTE} vídeos por lote.")
-                try:
-                    videos = {v["id"]: v for v in
-                              painel.instagram.listar_videos(MAX_VIDEOS_LOTE)}
-                except ErroInstagram as exc:
-                    return self._instagram(erro=str(exc))
-                # só importa o que a API acabou de listar para este canal
-                fila = [videos[i] for i in escolhidos if i in videos]
-                if not fila:
-                    return self._instagram(
-                        erro="Os vídeos marcados não estão mais na lista "
-                             "oficial do canal.")
-                estado = painel.instagram.estado()
-                cfg = normalizar_config({
-                    "arroba": "@" + estado.get("username", ""),
-                    "nome_perfil": estado.get("username", "")})
-                lote = painel.banco.criar_lote(cfg)
-                pasta_lote = os.path.join(painel.pasta_dados, "lotes",
-                                          lote["id"])
-                os.makedirs(pasta_lote, exist_ok=True)
-                importados = 0
-                for i, v in enumerate(fila):
-                    pasta_item = os.path.join(pasta_lote, f"item-{i+1:02d}")
-                    os.makedirs(pasta_item, exist_ok=True)
-                    nome = f"instagram-{v['id']}.mp4"
-                    caminho = os.path.join(pasta_item, nome)
-                    try:
-                        painel.instagram.baixar_video(v["media_url"], caminho)
-                    except ErroInstagram:
-                        continue
-                    legenda = (v["caption"] or "").strip()
-                    item = painel.banco.criar_lote_item(
-                        lote["id"], importados + 1, nome, caminho,
-                        headline=(legenda.splitlines()[0][:120]
-                                  if legenda else ""),
-                        transcricao=legenda)
-                    preparar_item(painel.banco, item, cfg)
-                    importados += 1
-                if not importados:
-                    shutil.rmtree(pasta_lote, ignore_errors=True)
-                    painel.banco.apagar_lote(lote["id"])
-                    return self._instagram(
-                        erro="Nenhum vídeo escolhido pôde ser importado "
-                             "pela API oficial.")
-                return self._redir(f"/editor-lote/{lote['id']}")
-
             def _novo_lote(self):
                 tamanho = int(self.headers.get("Content-Length") or 0)
                 limite = int(os.environ.get("LOTE_MAX_BYTES", 2_000_000_000))
