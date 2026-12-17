@@ -152,41 +152,30 @@ sistema não promete isso, e não mascara vídeo de terceiros.
 - `sistema/parte2.py`: continua como biblioteca do @/descrição usada
   pelo editor em lote.
 
-## Importação dos canais dele (caminho oficial, 2026-12-16)
+## Garimpo de conteúdo (2026-12-17)
 
-Rafael quer facilitar: os vídeos dos canais dele já subirem para o
-sistema. Preparado local, sem deploy e sem gasto, só pelo caminho
-oficial, sem scraping, sem download de terceiros e sem pedir senha
-do Instagram:
+O usuário decidiu não utilizar a API da Meta. A integração oficial anterior
+foi removida desta branch. O novo módulo `sistema/garimpo.py` e a rota
+`/garimpo` fazem apenas requisições HTTPS comuns às páginas públicas,
+lendo metadados Open Graph que o próprio HTML disponibilizar.
 
-1. **Exportação oficial em ZIP** (já suportada): a tela do editor em
-   lote ganhou o passo a passo dentro dela. No app: perfil → menu →
-   Central de Contas (ou Conta Meta) → Suas informações e permissões →
-   Exportar suas informações → Criar exportação → perfil do canal →
-   Exportar para o dispositivo → mídia/período/qualidade → Iniciar
-   exportação. Baixar o ZIP em Downloads disponíveis (4 dias para
-   baixar; a Meta pode levar até 30 dias para liberar) e enviar no
-   campo de exportação do lote.
-2. **Conexão oficial Meta/Instagram** (`/editor-lote/instagram`,
-   `sistema/instagram_import.py`): Instagram API with Instagram Login,
-   conta profissional (Business/Creator), permissão
-   `instagram_business_basic`. Rafael gera o token de longa duração
-   (60 dias) no painel do app dele em developers.facebook.com
-   (app Business + produto Instagram → API setup with Instagram login
-   → adicionar a conta do canal → Generate token) e cola no painel.
-   Para canal dele, acesso padrão basta, sem revisão do app. O token
-   fica em `dados/instagram.json` com permissão 0600, nunca é exibido,
-   vai só no header Authorization para graph.instagram.com e erro da
-   Meta é traduzido sem vazar o token. Conectado, o sistema lista os
-   vídeos do próprio canal em grade com capa, data e legenda,
-   selecionar todos/nenhum, e importa os escolhidos direto para um
-   novo lote (headline e descrição a partir da legenda do post),
-   baixando só o `media_url` que a API devolve e só de host da Meta.
+- Aceita @/link de perfil e até 20 links individuais por pesquisa.
+- Para links individuais, mostra título, descrição, miniatura e, quando
+  disponível no HTML, URL direta de vídeo em CDN permitida.
+- Um perfil é inspecionado como página pública, mas não há garantia de
+  listagem completa de Reels: o HTML público frequentemente não fornece
+  essa lista. O painel informa essa limitação em vez de inventar resultados.
+- Resultados com mídia direta podem ser selecionados e importados para um
+  novo lote do Editor em lote, com headline/descrição preenchidas.
+- A importação exige confirmação explícita de que o usuário tem autorização
+  para baixar e reutilizar o conteúdo.
+- Não usa API Meta, sessão, cookies, login, endpoints privados, CAPTCHA,
+  proxies ou técnicas para contornar bloqueios e limites de acesso.
+- Respostas 401/403/429 são tratadas como restrição e interrompem o acesso.
+- Se não houver mídia direta, o usuário deve usar upload de arquivo próprio
+  ou ZIP autorizado no Editor em lote.
 
-Limites honestos: sem token oficial, só upload/exportação ZIP. Conta
-pessoal não é lida pela API. Vídeo com áudio licenciado pode vir sem
-`media_url` e fica fora da grade. Token expira em 60 dias e precisa
-ser gerado de novo e colado. Um canal conectado por vez. Nada foi
-testado contra a Meta de verdade (testes mock em
-`tests/test_instagram_import.py`, 3 testes); a prova real depende do
-Rafael gerar e colar o token do canal dele.
+O processamento e armazenamento ocorrem na VPS, sem dependências externas
+adicionais. A consulta é limitada a 20 links por requisição e o download
+individual é limitado a 500 MB. Testes automatizados simulam a resposta
+pública e não fazem scraping real nem download de terceiros.
