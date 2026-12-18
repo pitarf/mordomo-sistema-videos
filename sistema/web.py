@@ -6,12 +6,14 @@ Para um usuário e fila de um vídeo por vez, isso é mais robusto que
 FastAPI/Node: menos peça para quebrar, atualizar e pagar.
 """
 import html
+import hmac
 import io
 import json
 import os
 import re
 import shutil
 import threading
+import time
 import zipfile
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from .auth import Auth
 from .db import Banco, agora
-from .instagram_import import ErroInstagram, InstagramImport
+from .garimpo import ErroGarimpo, GarimpoInstagram
 from .lote import (EXTENSOES_FOTO, EXTENSOES_VIDEO, MAX_VIDEOS_LOTE,
                    canais_para_texto, interpretar_canais, nome_seguro,
                    normalizar_config, preparar_item, processar_lote)
@@ -35,6 +37,18 @@ def esc(x) -> str:
 
 def dinheiro(v) -> str:
     return "—" if v is None else f"US$ {float(v):.2f}"
+
+def indices_garimpo_validos(valores, itens):
+    """Valida integralmente a seleção antes de criar qualquer lote."""
+    valores = valores or []
+    if not valores or any(not str(valor).isdigit() for valor in valores):
+        raise ValueError("Selecione de 1 a 50 vídeos disponíveis.")
+    indices = sorted(set(int(valor) for valor in valores))
+    if (not indices or len(indices) > MAX_VIDEOS_LOTE
+            or any(i < 0 or i >= len(itens) for i in indices)
+            or any(not itens[i].get("disponivel") for i in indices)):
+        raise ValueError("Selecione de 1 a 50 vídeos disponíveis.")
+    return indices
 
 
 def analisar_multipart(corpo: bytes, tipo_conteudo: str):
@@ -97,7 +111,47 @@ class Painel:
         self.banco = Banco(os.path.join(pasta_dados, "sistema.db"))
         self.auth = Auth()
         self.fila = Fila(self.banco, pasta_dados)
-        self.instagram = InstagramImport(pasta_dados)
+        self.garimpo = GarimpoInstagram()
+        self.garimpo_resultados = {}
+        self.garimpo_lock = threading.Lock()
+
+    def guardar_garimpo_resultados(self, token, itens, sessao):
+        """Armazena resultados temporários vinculados à sessão autenticada."""
+        agora_monotonico = time.monotonic()
+        expira_em = agora_monotonico + 15 * 60
+        with self.garimpo_lock:
+            expirados = [
+                chave for chave, valor in self.garimpo_resultados.items()
+                if valor["expira_em"] <= agora_monotonico
+            ]
+            for chave in expirados:
+                self.garimpo_resultados.pop(chave, None)
+            while len(self.garimpo_resultados) >= 20:
+                mais_antigo = min(
+                    self.garimpo_resultados,
+                    key=lambda chave: self.garimpo_resultados[chave]["criado_em"])
+                self.garimpo_resultados.pop(mais_antigo, None)
+            self.garimpo_resultados[token] = {
+                "itens": itens, "sessao": sessao,
+                "criado_em": agora_monotonico, "expira_em": expira_em,
+            }
+
+    def obter_garimpo_resultados(self, token, sessao, consumir=False):
+        """Retorna somente resultados válidos da mesma sessão."""
+        agora_monotonico = time.monotonic()
+        with self.garimpo_lock:
+            valor = self.garimpo_resultados.get(token)
+            if not valor:
+                return None
+            if valor["expira_em"] <= agora_monotonico:
+                self.garimpo_resultados.pop(token, None)
+                return None
+            if (not sessao
+                    or not hmac.compare_digest(valor["sessao"], sessao)):
+                return None
+            if consumir:
+                self.garimpo_resultados.pop(token, None)
+            return valor["itens"]
 
     # -- seed de demonstração com os V7 existentes -------------------------
     def seed_demo(self):
@@ -238,7 +292,7 @@ class Painel:
 <title>{esc(titulo)} · Sistema de vídeos</title>
 <link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topo"><b>🎬 Sistema de vídeos</b>
-<nav><a href="/">Levas</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a>
+<nav><a href="/">Levas</a><a href="/garimpo">Garimpo</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a>
 <a href="/sair">Sair</a></nav></header>
 <main>{conteudo}</main><script src="/static/app.js"></script></body></html>"""
 
@@ -287,8 +341,8 @@ class Painel:
                     return self._zip_leva(m.group(1))
                 if rota == "/editor-lote":
                     return self._editor_lote()
-                if rota == "/editor-lote/instagram":
-                    return self._instagram()
+                if rota == "/garimpo":
+                    return self._garimpo()
                 m = re.fullmatch(r"/editor-lote/([\w-]+)", rota)
                 if m:
                     return self._lote(m.group(1))
@@ -394,13 +448,10 @@ class Painel:
                 m = re.fullmatch(r"/editor-lote/([\w-]+)/processar", rota)
                 if m:
                     return self._processar_lote(m.group(1), form)
-                if rota == "/editor-lote/instagram/token":
-                    return self._instagram_token(form)
-                if rota == "/editor-lote/instagram/desconectar":
-                    painel.instagram.desconectar()
-                    return self._redir("/editor-lote/instagram")
-                if rota == "/editor-lote/instagram/importar":
-                    return self._instagram_importar()
+                if rota == "/garimpo/inspecionar":
+                    return self._garimpo_inspecionar(form)
+                if rota == "/garimpo/importar":
+                    return self._garimpo_importar(form)
                 if rota == "/editor-lote/presets":
                     return self._salvar_preset(form)
                 m = re.fullmatch(r"/editor-lote/presets/([\w-]+)/apagar", rota)
@@ -528,6 +579,13 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <td>{esc(x['prompt_alteracao'])}</td>
 <td class="custo">{dinheiro(x['custo_estimado'])} → {dinheiro(x['custo_real'])}</td></tr>"""
                     for x in versoes)
+                form_reprocessar = ""
+                if v["status"] in ("falhou", "pronto"):
+                    form_reprocessar = (
+                        '<form method="post" action="/video/' + video_id + '/reprocessar" '
+                        'onsubmit="return confirm(\'Reprocessar este vídeo do zero? '
+                        'A versão atual fica preservada.\')">'
+                        '<button>↻ Reprocessar</button></form>')
 
                 self._enviar(self._pagina(v["titulo"] or v["ideia"], f"""
 <p><a href="/leva/{v['leva_id']}">← voltar para a leva</a></p>
@@ -537,9 +595,7 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <p class="custo">Custo por vídeo: GPU estimado <b>{dinheiro(v['custo_estimado'])}</b>
 de crédito · GPU real <b>{dinheiro(v['custo_real'])}</b> ·
 IA diretora <b>{dinheiro(v.get('custo_ia'))}</b> · bolso US$ 0.00</p>
-{('<form method="post" action="/video/' + video_id + '/reprocessar" '
-  'onsubmit="return confirm(\'Reprocessar este vídeo do zero? A versão atual fica preservada.\')">'
-  '<button>↻ Reprocessar</button></form>') if v['status'] in ('falhou', 'pronto') else ''}
+{form_reprocessar}
 <div class="duas"><div class="cartao"><h2>Vídeo</h2>{player or '<p class="suave">Ainda na fila ou gerando. Atualize a página.</p>'}</div>
 <div class="cartao">{folha or '<h2>Folha de frames</h2><p class="suave">Aparece quando o vídeo ficar pronto.</p>'}</div></div>
 {comparacao}
@@ -702,20 +758,11 @@ descrição pronta. Até 50 por vez e ZIP. Custo US$ 0. Sem baixar vídeo
 de terceiros: importação é por upload ou pela exportação oficial
 (ZIP) que ele mesmo fornecer.</p>
 <div class="cartao"><h2>Lotes</h2>{lotes or '<p class="suave">Nenhum lote ainda.</p>'}</div>
-<div class="cartao"><h2>Importar dos meus canais</h2>
-<p class="suave">Envie a exportação oficial em ZIP no formulário abaixo.</p>
-<details><summary>Como gerar a exportação oficial (ZIP)</summary>
-<ol>
-<li>No app: perfil → menu → <b>Central de Contas</b> (ou Conta Meta) →
-<b>Suas informações e permissões</b> → <b>Exportar suas informações</b>.</li>
-<li><b>Criar exportação</b> → escolha o perfil do canal →
-<b>Exportar para o dispositivo</b>.</li>
-<li>Marque o conteúdo de mídia, período, formato e qualidade alta →
-<b>Iniciar exportação</b> (a senha é pedida só pelo Instagram).</li>
-<li>Quando ficar pronta, baixe o ZIP em <b>Downloads disponíveis</b>
-(prazo de download de 4 dias; a Meta pode levar até 30 dias para
-liberar) e envie o arquivo no campo de exportação abaixo.</li>
-</ol></details></div>
+<div class="cartao"><h2>Garimpo de conteúdo</h2>
+<p>Pesquise perfis públicos ou cole links individuais para identificar publicações.</p>
+<p><a class="botao" href="/garimpo">Abrir Garimpo</a></p>
+<p class="suave">Sem API da Meta, login ou contorno de bloqueios. Se não houver mídia pública acessível,
+importe seus próprios arquivos ou ZIP autorizado.</p></div>
 <div class="cartao"><h2>Novo lote</h2>
 <form id="form-lote" method="post" action="/editor-lote/novo" enctype="multipart/form-data">
 <label>Arraste vídeos ou clique (até 50 · MP4, MOV, WebM)</label>
@@ -869,143 +916,105 @@ de alcance ou de detecção de plataforma.</p>
 <button>Enviar lote e detectar bordas</button></form></div>"""))
 
             # -- importação oficial dos canais dele -------------------------
-            def _instagram(self, erro=""):
-                estado = painel.instagram.estado()
+
+            def _garimpo(self, resultados=None, erro=""):
                 aviso = f'<div class="erro-msg">{esc(erro)}</div>' if erro else ""
-                if estado["conectado"]:
-                    conexao = f"""<p>Conectado: <b>@{esc(estado['username'])}</b>
-<span class="suave">({esc(estado['account_type'] or 'profissional')}) ·
-token guardado restrito no servidor, nunca exibido. Token de longa
-duração vale 60 dias; quando expirar, gere outro e cole de novo.</span></p>
-<form method="post" action="/editor-lote/instagram/desconectar">
-<button class="botao secundario">Desconectar canal</button></form>"""
-                    try:
-                        videos = painel.instagram.listar_videos(
-                            MAX_VIDEOS_LOTE)
-                    except ErroInstagram as exc:
-                        videos, aviso = [], (
-                            f'<div class="erro-msg">{esc(exc)}</div>')
-                    cartoes = ""
-                    for v in videos:
-                        thumb = (f'<img class="folha" src="{esc(v["thumbnail_url"])}" '
-                                 'alt="" loading="lazy">'
-                                 if v["thumbnail_url"].startswith("https://")
-                                 else "")
-                        legenda = (v["caption"] or "").strip().splitlines()
-                        cartoes += f"""<label class="cartao" style="display:block">
-<input type="checkbox" name="media_ids" value="{esc(v['id'])}" checked>
-{thumb}<span class="suave">{esc(v['timestamp'][:10])} ·
-{esc(v['media_product_type'] or 'VIDEO')}</span><br>
-{esc(legenda[0][:90] if legenda else '(sem legenda)')}</label>"""
-                    grade = f"""<h2>Vídeos do canal</h2>
-<p class="suave">Marque quais entram no lote (até {MAX_VIDEOS_LOTE}).
-Só aparecem vídeos que a API oficial devolve com arquivo; vídeo com
-áudio licenciado pode vir sem arquivo e fica de fora.</p>
-<form method="post" action="/editor-lote/instagram/importar">
-<p><button type="button" class="botao secundario" id="ig-todos">Selecionar todos</button>
-<button type="button" class="botao secundario" id="ig-nenhum">Selecionar nenhum</button></p>
-<div class="grade-selecao">{cartoes or '<p class="suave">Nenhum vídeo importável encontrado.</p>'}</div>
-<button>Importar escolhidos para um novo lote</button></form>
-<script>
-document.getElementById('ig-todos').onclick=function(){{document.querySelectorAll('[name=media_ids]').forEach(function(c){{c.checked=true}})}};
-document.getElementById('ig-nenhum').onclick=function(){{document.querySelectorAll('[name=media_ids]').forEach(function(c){{c.checked=false}})}};
-</script>"""
-                else:
-                    conexao = """<p class="suave">Nenhum canal conectado.
-Sem token oficial, a importação é só por upload ou pela exportação
-ZIP na tela do editor em lote.</p>"""
-                    grade = ""
-                self._enviar(self._pagina("Importar do Instagram", f"""
-<h1>Importar dos meus canais</h1>
-<p class="suave">Caminho oficial da Meta, sem senha do Instagram e
-sem scraping: só os vídeos da conta profissional dona do token.</p>
+                grade = ""
+                if resultados:
+                    cards = []
+                    for idx, item in enumerate(resultados["itens"]):
+                        imagem = (f'<img class="folha" loading="lazy" src="{esc(item["miniatura"])}" alt="">'
+                                  if item.get("miniatura", "").startswith("https://") else "")
+                        acao = (f'<label><input type="checkbox" name="indices" value="{idx}" checked> Selecionar para importar</label>'
+                                if item.get("disponivel") else '<span class="suave">Sem arquivo direto disponível</span>')
+                        cards.append(f'<article class="cartao">{imagem}<p><b>{esc(item.get("titulo") or item["tipo"].title())}</b></p><p class="suave">{esc(item.get("descricao", "")[:500])}</p><p><a target="_blank" rel="noopener noreferrer" href="{esc(item["url"])}">Abrir publicação</a></p><p>{esc(item["observacao"])}</p>{acao}</article>')
+                    grade = f'<div class="cartao"><h2>Resultados ({len(cards)})</h2><form method="post" action="/garimpo/importar"><input type="hidden" name="token" value="{esc(resultados["token"])}">{"".join(cards)}<label><input type="checkbox" name="autorizo" value="1" required> Confirmo que tenho autorização para baixar e reutilizar os vídeos selecionados.</label><p><button>Importar selecionados para o Editor em lote</button></p></form></div>'
+                self._enviar(self._pagina("Garimpo", f"""
+<h1>Garimpo de conteúdo</h1>
+<p class="suave">Pesquise publicações expostas pela própria página pública, incluindo dados JSON incorporados. Sem API da Meta, login,
+cookies, CAPTCHA ou tentativa de contornar bloqueios.</p>
 {aviso}
-<div class="cartao"><h2>Canal conectado</h2>{conexao}</div>
-<div class="cartao"><h2>Conectar com token oficial</h2>
-<details open><summary>Passo a passo para gerar o token (uma vez por canal)</summary>
-<ol>
-<li>A conta precisa ser <b>profissional</b> (Business ou Creator);
-conta pessoal não é lida pela API.</li>
-<li>Em <b>developers.facebook.com</b>, crie um app do tipo Business e
-adicione o produto <b>Instagram</b> (Instagram API with Instagram Login).</li>
-<li>No painel do app, em <b>Instagram → API setup with Instagram
-login</b>, adicione a conta do canal como testadora/administradora e
-clique em <b>Generate token</b>, concedendo só a permissão
-<b>instagram_business_basic</b> (leitura do próprio perfil e mídias).</li>
-<li>O token gerado ali é de longa duração (60 dias). Copie e cole
-abaixo. Para canal seu, o acesso padrão basta, sem revisão do app;
-revisão só seria exigida para contas de terceiros, que não é o caso.</li>
-<li>Nunca cole a senha do Instagram aqui. Só o token. Ele fica
-guardado com permissão restrita e nunca é exibido.</li>
-</ol></details>
-<form method="post" action="/editor-lote/instagram/token">
-<label>Token de longa duração da Meta</label>
-<input name="token" type="password" autocomplete="off"
-placeholder="Cole o token gerado no painel do app">
-<button>Conectar canal</button></form></div>
-<div class="cartao">{grade or '<p class="suave">Conecte o canal para ver a grade de vídeos.</p>'}</div>
-<p><a href="/editor-lote">Voltar ao editor em lote</a></p>"""))
+<div class="cartao"><form method="post" action="/garimpo/inspecionar">
+<label>Perfil ou @ (uma linha)</label>
+<input name="perfil" placeholder="@perfil ou https://www.instagram.com/perfil/">
+<p class="suave">No perfil, o sistema também procura vídeos nos dados JSON já incorporados à página pública. Só aparecem os itens que o Instagram entregar no HTML.</p>
+<label>Ou cole links individuais, um por linha (até 5)</label>
+<textarea name="links" rows="6" placeholder="https://www.instagram.com/reel/..."></textarea>
+<button>Pesquisar conteúdo público</button>
+</form></div>
+{grade}
+<div class="cartao"><p><b>Quando não houver arquivo disponível:</b> use upload de vídeos próprios/autorizados
+ou ZIP no <a href="/editor-lote">Editor em lote</a>.</p></div>
+"""))
 
-            def _instagram_token(self, form):
-                try:
-                    painel.instagram.conectar(form.get("token", ""),
-                                              salvo_em=agora())
-                except ErroInstagram as exc:
-                    return self._instagram(erro=str(exc))
-                return self._redir("/editor-lote/instagram")
-
-            def _instagram_importar(self):
-                escolhidos = (getattr(self, "_form_todos", {})
-                              .get("media_ids") or [])
-                if not escolhidos:
-                    return self._instagram(
-                        erro="Marque pelo menos um vídeo na grade.")
-                if len(escolhidos) > MAX_VIDEOS_LOTE:
-                    return self._instagram(
-                        erro=f"Máximo de {MAX_VIDEOS_LOTE} vídeos por lote.")
-                try:
-                    videos = {v["id"]: v for v in
-                              painel.instagram.listar_videos(MAX_VIDEOS_LOTE)}
-                except ErroInstagram as exc:
-                    return self._instagram(erro=str(exc))
-                # só importa o que a API acabou de listar para este canal
-                fila = [videos[i] for i in escolhidos if i in videos]
-                if not fila:
-                    return self._instagram(
-                        erro="Os vídeos marcados não estão mais na lista "
-                             "oficial do canal.")
-                estado = painel.instagram.estado()
-                cfg = normalizar_config({
-                    "arroba": "@" + estado.get("username", ""),
-                    "nome_perfil": estado.get("username", "")})
-                lote = painel.banco.criar_lote(cfg)
-                pasta_lote = os.path.join(painel.pasta_dados, "lotes",
-                                          lote["id"])
-                os.makedirs(pasta_lote, exist_ok=True)
-                importados = 0
-                for i, v in enumerate(fila):
-                    pasta_item = os.path.join(pasta_lote, f"item-{i+1:02d}")
-                    os.makedirs(pasta_item, exist_ok=True)
-                    nome = f"instagram-{v['id']}.mp4"
-                    caminho = os.path.join(pasta_item, nome)
+            def _garimpo_inspecionar(self, form):
+                perfil = (form.get("perfil") or "").strip()
+                links = [x.strip() for x in (form.get("links") or "").splitlines() if x.strip()]
+                entradas = links if links else ([perfil] if perfil else [])
+                if not entradas:
+                    return self._garimpo(erro="Informe um perfil ou pelo menos um link.")
+                # A consulta é síncrona no handler HTTP. Um teto baixo evita
+                # manter a thread ocupada por vários timeouts sequenciais.
+                if len(entradas) > 5:
+                    return self._garimpo(erro="O limite é de 5 links por pesquisa.")
+                resultados, erros = [], []
+                for entrada in entradas:
                     try:
-                        painel.instagram.baixar_video(v["media_url"], caminho)
-                    except ErroInstagram:
+                        resultados.extend(painel.garimpo.inspecionar_varios(entrada))
+                    except ErroGarimpo as exc:
+                        erros.append(f"{entrada}: {exc}")
+                if not resultados:
+                    return self._garimpo(erro=" | ".join(erros) or "Nenhum resultado.")
+                token = os.urandom(16).hex()
+                jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+                sessao = jar["sessao"].value if jar.get("sessao") else ""
+                painel.guardar_garimpo_resultados(token, resultados, sessao)
+                return self._garimpo({"token": token, "itens": resultados},
+                                     erro=" | ".join(erros))
+
+            def _garimpo_importar(self, form):
+                if form.get("autorizo") != "1":
+                    return self._garimpo(erro="Confirme a autorização de uso dos vídeos.")
+                token = form.get("token", "")
+                jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
+                sessao = jar["sessao"].value if jar.get("sessao") else ""
+                itens = painel.obter_garimpo_resultados(
+                    token, sessao, consumir=True)
+                if not itens:
+                    return self._garimpo(erro="Pesquisa expirada. Faça uma nova consulta.")
+                try:
+                    indices = indices_garimpo_validos(
+                        getattr(self, "_form_todos", {}).get("indices", []), itens)
+                except ValueError as exc:
+                    return self._garimpo(erro=str(exc))
+                cfg = normalizar_config({})
+                lote = painel.banco.criar_lote(cfg)
+                pasta_lote = os.path.join(painel.pasta_dados, "lotes", lote["id"])
+                os.makedirs(pasta_lote, exist_ok=True)
+                importados, falhas = [], []
+                for idx in indices:
+                    item = itens[idx]
+                    if not item.get("disponivel"):
                         continue
-                    legenda = (v["caption"] or "").strip()
-                    item = painel.banco.criar_lote_item(
-                        lote["id"], importados + 1, nome, caminho,
-                        headline=(legenda.splitlines()[0][:120]
-                                  if legenda else ""),
-                        transcricao=legenda)
-                    preparar_item(painel.banco, item, cfg)
-                    importados += 1
+                    pasta_item = os.path.join(pasta_lote, f"item-{len(importados)+1:02d}")
+                    os.makedirs(pasta_item, exist_ok=True)
+                    destino = os.path.join(pasta_item, f"garimpo-{idx+1}.mp4")
+                    try:
+                        painel.garimpo.baixar_video(item, destino)
+                        registro = painel.banco.criar_lote_item(
+                            lote["id"], len(importados)+1, os.path.basename(destino),
+                            destino, headline=(item.get("titulo") or "")[:180],
+                            transcricao=item.get("descricao") or "")
+                        preparar_item(painel.banco, registro, cfg)
+                        importados.append(destino)
+                    except Exception as exc:
+                        falhas.append(str(exc))
+                        shutil.rmtree(pasta_item, ignore_errors=True)
                 if not importados:
-                    shutil.rmtree(pasta_lote, ignore_errors=True)
                     painel.banco.apagar_lote(lote["id"])
-                    return self._instagram(
-                        erro="Nenhum vídeo escolhido pôde ser importado "
-                             "pela API oficial.")
+                    shutil.rmtree(pasta_lote, ignore_errors=True)
+                    return self._garimpo(erro="Nenhum vídeo importado. " +
+                                         (" | ".join(falhas) or "A página não expôs mídia direta."))
                 return self._redir(f"/editor-lote/{lote['id']}")
 
             def _novo_lote(self):
