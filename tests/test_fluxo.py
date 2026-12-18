@@ -112,10 +112,17 @@ class TestFluxoPainel(unittest.TestCase):
         return resp.status, dict(resp.getheaders()), dados
 
     def test_fluxo_completo(self):
-        # sem login: raiz serve o SPA premium e a API responde 401
+        # Sem login: se o build premium estiver presente, a raiz serve o SPA.
+        # No CI/testes sem os artefatos do frontend, a rota protegida redireciona.
+        premium = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "premium", "web", "dist", "index.html")
         status, cab, corpo = self._req("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn(b'id="root"', corpo)
+        if os.path.exists(premium):
+            self.assertEqual(status, 200)
+            self.assertIn(b'id="root"', corpo)
+        else:
+            self.assertEqual(status, 303)
+            self.assertEqual(cab.get("Location"), "/login")
         status, _, _ = self._req("GET", "/api/dashboard")
         self.assertEqual(status, 401)
         # login errado e certo
