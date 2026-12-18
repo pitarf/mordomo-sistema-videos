@@ -583,8 +583,8 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
                 if v["status"] in ("falhou", "pronto"):
                     form_reprocessar = (
                         '<form method="post" action="/video/' + video_id + '/reprocessar" '
-                        'onsubmit="return confirm(\\'Reprocessar este vídeo do zero? '
-                        'A versão atual fica preservada.\\')">'
+                        'onsubmit="return confirm(\'Reprocessar este vídeo do zero? '
+                        'A versão atual fica preservada.\')">'
                         '<button>↻ Reprocessar</button></form>')
 
                 self._enviar(self._pagina(v["titulo"] or v["ideia"], f"""
