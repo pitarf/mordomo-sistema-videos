@@ -88,6 +88,27 @@ class TestFluxoPainel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(dir=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        # Fixtures locais para o modo de demonstração: o CI não possui
+        # os vídeos privados da máquina de desenvolvimento.
+        import subprocess
+        import sistema.worker as worker_module
+        pasta_exemplos = os.path.join(cls.tmp, "exemplos")
+        os.makedirs(pasta_exemplos, exist_ok=True)
+        amostra = os.path.join(pasta_exemplos, "amostra.mp4")
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+             "testsrc2=size=360x640:rate=24:duration=5",
+             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt",
+             "yuv420p", amostra],
+            check=True, capture_output=True, timeout=30)
+        for nome in (
+            "01-dinossauros-v7-leve.mp4",
+            "02-segunda-lua-v7-leve.mp4",
+            "03-vulcoes-v7-leve.mp4",
+        ):
+            shutil.copy2(amostra, os.path.join(pasta_exemplos, nome))
+        worker_module.PASTA_V7 = pasta_exemplos
+
         cls.painel = Painel(cls.tmp)
         cls.servidor = cls.painel.servir("127.0.0.1", 0)
         cls.porta = cls.servidor.server_address[1]
