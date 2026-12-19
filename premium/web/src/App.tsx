@@ -133,7 +133,8 @@ function Garimpo({recarregar,abrir}:any){
   {(v.caption||'(sem legenda)').split('\n')[0].slice(0,90)}<br/>
   {v.permalink&&<a href={v.permalink} target="_blank" rel="noreferrer">Ver no Instagram</a>}</label>)}</div>
  {!busca.videos.length&&<p className="small muted">Nenhum vídeo encontrado para este perfil.</p>}
- <Button variant="primary" type="button" disabled={ocupado||!sel.length} onClick={importar} style={{marginTop:14}}>Importar selecionados</Button></>}
+ <Button variant="primary" type="button" disabled={ocupado||!sel.length} onClick={importar} style={{marginTop:14}}>{ocupado?'Importando vídeos…':'Importar selecionados'}</Button></>}
+ {estado&&<div role="status" style={{position:'fixed',bottom:20,right:20,zIndex:9999,background:'var(--card,#18181b)',border:'1px solid var(--gold,#e5b84b)',color:'var(--fg,#fff)',padding:'12px 16px',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,0.45)',maxWidth:360,fontSize:14}}>{estado}</div>}
  </Card>
 }
 function EditorLote({dados,recarregar}:any){
@@ -204,6 +205,7 @@ function EditorLote({dados,recarregar}:any){
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
  {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<img src={i.antes_url} style={{width:'100%',borderRadius:10}}/>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
+ {i.tipo_midia!=='foto'&&i.final_url&&<video controls src={i.final_url} style={{width:'100%',maxHeight:360,borderRadius:10,marginTop:10}}/>}
  <Field label="Headline"><input className="input" name={`headline_${i.id}`} defaultValue={i.headline}/></Field>
  <Field label="Transcrição"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} defaultValue={i.transcricao||''}/></Field>
  <input type="hidden" name={`crop_${i.id}`} value={i.crop_manual||''}/>
