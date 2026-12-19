@@ -146,6 +146,7 @@ function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
+ const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('')
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
  const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
@@ -166,14 +167,17 @@ function EditorLote({dados,recarregar}:any){
   <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>2. Montar lote</button>
   <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>3. Lotes ({dados.lotes.length})</button>
  </div>
+ {detalhe?.lote&&<div className="card" style={{padding:'8px 14px',marginBottom:14,border:'1px solid var(--gold,#e5b84b)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+  <span className="small"><b>Lote ativo:</b> {detalhe.lote.config?.arroba||detalhe.lote.id} · {detalhe.itens?.length||0} item(ns) · {detalhe.lote.status}</span>
+ </div>}
  <div className="grid lote-layout"><div className="grid">
  <div style={{display:etapa==='novo'?'block':'none'}}><form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
- <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple/></Field>
+ <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple onChange={e=>{const f=e.target.files?.[0];if(f&&f.type.startsWith('image/'))setArquivoPreview(URL.createObjectURL(f))}}/></Field>
  <Field label="Exportação oficial em ZIP (opcional)"><input className="input" type="file" name="exportacao_zip" accept=".zip"/></Field>
  <div className="tabs">{abas.map(([n,Icon])=><button type="button" key={n} className="tab" aria-selected={aba===n} onClick={()=>setAba(n)}><span className="rowflex" style={{gap:6}}><Icon size={14}/>{n}</span></button>)}</div>
- <div style={{marginTop:18,display:aba==='Bordas'?'block':'none'}}><Field label="Zoom %"><input className="input" type="range" name="zoom" min="50" max="300" defaultValue="100"/></Field>
- <div className="grid cols2"><Field label="Posição horizontal %"><input className="input" type="range" name="pos_x" min="0" max="100" defaultValue="50"/></Field>
- <Field label="Posição vertical %"><input className="input" type="range" name="pos_y" min="0" max="100" defaultValue="50"/></Field></div>
+ <div style={{marginTop:18,display:aba==='Bordas'?'block':'none'}}><Field label={`Zoom ${zoom}%`}><input className="input" type="range" name="zoom" min="50" max="300" value={zoom} onChange={e=>setZoom(+e.target.value)}/></Field>
+ <div className="grid cols2"><Field label={`Posição horizontal ${posX}%`}><input className="input" type="range" name="pos_x" min="0" max="100" value={posX} onChange={e=>setPosX(+e.target.value)}/></Field>
+ <Field label={`Posição vertical ${posY}%`}><input className="input" type="range" name="pos_y" min="0" max="100" value={posY} onChange={e=>setPosY(+e.target.value)}/></Field></div>
  <Field label="Fundo"><select className="select" name="fundo"><option value="cor">Cor sólida</option><option value="desfocado">Desfocado</option><option value="preencher">Preencher</option><option value="imagem">Imagem enviada</option></select></Field>
  <div className="grid cols2"><Field label="Cor do fundo"><input className="input" type="color" name="cor_fundo" value={cor} onChange={e=>setCor(e.target.value)}/></Field>
  <Field label="Cor do texto"><input className="input" type="color" name="cor_texto" defaultValue="#000000"/></Field></div>
@@ -205,7 +209,7 @@ function EditorLote({dados,recarregar}:any){
  <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
  </Card></form></div>
  <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote}/></div>
- <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrirLote(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
+ <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" style={loteId===l.id?{border:'1px solid var(--gold,#e5b84b)',background:'rgba(229,184,75,0.08)'}:undefined} onClick={()=>abrirLote(l.id)}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
  {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
  {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
@@ -224,7 +228,7 @@ function EditorLote({dados,recarregar}:any){
  </Card></div></div>
  <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
  <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
- <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video"><Play size={42}/><span style={{position:'absolute',bottom:12,fontWeight:800}}>{rodape}</span></div>
+ <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden'}}>{(arquivoPreview||detalhe?.itens?.[0]?.antes_url)?<img src={arquivoPreview||detalhe?.itens?.[0]?.antes_url} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`}}/>:<Play size={42}/>}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
  {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
  onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
  onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}
