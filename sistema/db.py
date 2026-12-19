@@ -7,6 +7,8 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
+from .estilos import ESTILO_PADRAO, exigir_estilo_ativo, normalizar_estilo
+
 _lock = threading.Lock()
 
 
@@ -48,6 +50,9 @@ class Banco:
                 criado_em TEXT NOT NULL);
             """)
             colunas = [r[1] for r in c.execute("PRAGMA table_info(videos)")]
+            if "estilo" not in colunas:
+                c.execute("ALTER TABLE videos ADD COLUMN estilo TEXT "
+                          f"DEFAULT '{ESTILO_PADRAO}'")
             if "custo_ia" not in colunas:
                 c.execute("ALTER TABLE videos ADD COLUMN custo_ia REAL")
             # Parte 2: @ do perfil, marca d'água e descrição do post.
@@ -139,7 +144,8 @@ class Banco:
             "ideia": campos["ideia"].strip(), "roteiro": campos.get("roteiro", ""),
             "duracao_s": float(campos.get("duracao_s") or 60),
             "personagens": campos.get("personagens", ""), "cenario": campos.get("cenario", ""),
-            "tom": campos.get("tom", ""), "nao_pode_faltar": campos.get("nao_pode_faltar", ""),
+            "tom": campos.get("tom", ""),
+            "estilo": exigir_estilo_ativo(campos.get("estilo")), "nao_pode_faltar": campos.get("nao_pode_faltar", ""),
             "evitar": campos.get("evitar", ""), "titulo": campos.get("titulo", ""),
             "legenda": 1 if campos.get("legenda", True) else 0,
             "status": "na-fila", "detalhe_status": "", "plano_json": "",
@@ -149,11 +155,11 @@ class Banco:
         }
         self._exec(
             "INSERT INTO videos (id,leva_id,ideia,roteiro,duracao_s,personagens,"
-            "cenario,tom,nao_pode_faltar,evitar,titulo,legenda,status,"
+            "cenario,tom,estilo,nao_pode_faltar,evitar,titulo,legenda,status,"
             "detalhe_status,plano_json,custo_estimado,custo_real,custo_ia,criado_em,"
             "arroba,marca_json,descricao_post) "
             "VALUES (:id,:leva_id,:ideia,:roteiro,:duracao_s,:personagens,:cenario,"
-            ":tom,:nao_pode_faltar,:evitar,:titulo,:legenda,:status,:detalhe_status,"
+            ":tom,:estilo,:nao_pode_faltar,:evitar,:titulo,:legenda,:status,:detalhe_status,"
             ":plano_json,:custo_estimado,:custo_real,:custo_ia,:criado_em,"
             ":arroba,:marca_json,:descricao_post)", video)
         return video

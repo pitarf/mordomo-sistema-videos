@@ -110,6 +110,10 @@ Sem senha configurada, o painel gera uma temporária e mostra no log de subida.
 - Vários prompts por leva: ideia obrigatória; roteiro opcional corrido ou
   com `[marcações]`; duração, título, personagens, cenário, tom, legenda,
   "não pode faltar" e "evitar" opcionais.
+- Seletor de estilo por vídeo ("em qual estilo é para montar?"): Rick
+  bean-head 2D no 3D (padrão) ou Sen Yapardın 2.5D pintado, cada um uma
+  skill separada trabalhando junto; estilo salvo no banco e no plano e
+  passado para direção/QA. Como adicionar estilo novo: `ESTILOS.md`.
 - Fila de um vídeo por vez com status: na-fila → roteiro → direção →
   construção → render → conferência → pronto (ou falhou com motivo).
 - Plano de cenas estruturado por beat (contrato em

@@ -17,6 +17,7 @@ import re
 import urllib.error
 import urllib.request
 
+from .estilos import normalizar_estilo, obter_estilo, regra_estilo
 from .plano import _frases
 from .regras import CAMERAS, EXPRESSOES, TRANSICOES
 
@@ -35,7 +36,7 @@ EXPRESSÃO: atuação por beat, nunca carimbo. Biblioteca ampla (neutro, curioso
 BICHO: animal sempre 2D cartoon detalhado (gato laranja de contorno grosso, listras, olho grande, barriga branca), nunca modelo 3D low-poly facetado; integrado com sombra de contato e luz da cena; dinossauro e qualquer animal também 2D.
 OBJETO/CENÁRIO: mesa é mesa, carro é carro, árvore é árvore. Asset pronto e acabado ou desenho 2D detalhado integrado; nunca primitivas visíveis juntadas (esfera+cubo+cone) sugerindo o objeto, nunca objeto solto aleatório sem relação com a frase (relógio/livro/chave/globo genéricos são o defeito clássico, proibido). Forma geométrica só quando o objeto real tem aquela forma e mesmo assim acabado (cone de trânsito com base, faixa refletiva e topo arredondado; esfera só se for bola, cubo só se for caixa). Objeto herói gigante em primeiro plano com perspectiva quando a frase pede, sem tampar o rosto. Placa/documento/mapa com arte completa e texto legível em português contando a piada (carimbo, preço riscado, "você está aqui"), texto inteiro dentro do quadro, nunca cortado, nunca espelhado; objeto e placa são parte da piada, não enfeite. Objeto pode virar personagem 2D com rosto e bracinhos quando a história pede. Cenário detalhado em camadas com profundidade até o horizonte, fundo nunca lendo como ilustração chapada, nunca limpo demais (fio, detrito, cinza, poça, fundo em camadas); casa com janela/porta de verdade, nunca placa preta; veículo com roda, vidro, farol e lataria; vulcão com encosta irregular, rocha e rio de lava, nunca cone liso; Lua com cratera, Terra com continente e nuvem parcial (nuvem não cobre a Terra de branco).
 ESPAÇO: lógica espacial declarada por cena (dentro/fora, frente/fundo, o que oclui o quê). Nenhum corpo atravessa parede, janela, chão ou outro corpo; Lua nunca dentro da casa; janela é abertura com moldura que oclui, céu e Lua fora e longe com parallax menor que o quarto. Pé plantado com chão de verdade e sola no piso (erro do pier: boneco sobre a água com deck desconectado é proibido), sombra de contato coerente com a luz, escala coerente, contato mão-objeto real: segurar, entregar, empurrar, usar, filmar; nunca só apontar de perto. Nada flutuando ou cortado na borda sem intenção; planta em floreira/vaso, regador reconhecível como regador (não balde), helicóptero em voo nivelado com um rotor só e sem placa solta.
-DIREÇÃO: imaginação a partir de prompt curto; cada cena montada com objeto entrando, fazendo algo e saindo, ação e expressão ligadas à frase falada naquele beat; nada de poucos cenários reciclados trocando adereço; composição nova a cada ~2 segundos (câmera e enquadramento mudam dentro do beat), câmera em movimento quase contínuo, poucos ou nenhum corte seco; transições dirigidas variadas sem repetir em sequência (zoom entrando no olho e saindo em outra cena, papel em close jogado para o lado revelando cena, câmera atravessando porta/janela/objeto, objeto gigante tampando a tela e saindo, chicote seguindo objeto em movimento, mergulho céu-chão e inverso, giro ao redor do boneco); gancho nos primeiros 3 segundos (frame 0 já é a imagem do gancho), virada perto de 75% do tempo, fechamento com frase de efeito; duração perto do pedido.
+DIREÇÃO: imaginação a partir de prompt curto; cada cena montada com objeto entrando, fazendo algo e saindo, ação e expressão ligadas à frase falada naquele beat; nada de poucos cenários reciclados trocando adereço; ritmo de corte do motor: plano novo a cada ~0,85s dentro do beat (médio, close de rosto, objeto, reação, médio invertido); rosto em close é a piada, expressão muda a cada plano e reação cai na palavra forte, câmera em movimento quase contínuo, poucos ou nenhum corte seco; transições dirigidas variadas sem repetir em sequência (zoom entrando no olho e saindo em outra cena, papel em close jogado para o lado revelando cena, câmera atravessando porta/janela/objeto, objeto gigante tampando a tela e saindo, chicote seguindo objeto em movimento, mergulho céu-chão e inverso, giro ao redor do boneco); gancho nos primeiros 3 segundos (frame 0 já é a imagem do gancho), virada perto de 75% do tempo, fechamento com frase de efeito; duração perto do pedido.
 MOVIMENTO VIVO: nada congelado por 4+ frames. Câmera sempre deslizando (o motor faz creep, mas dê cameraFim diferente da camera), boneco respirando/piscando/reagindo (o kit faz idle), ação com antecipação -> impacto -> acomodação usando kit.antecipa(u)/kit.impacto(u)/kit.mola(u), movimento secundário quando a cena pede (poeira/folhas/fagulhas via kit.particulas, kit.chuva, água, fogueira, pano balançando). Reação visual cai na palavra que a provoca, nunca depois. Movimento linear constante é robô: proibido como animação principal.
 LUZ/MATERIAL/ATMOSFERA: luz com direção e sombra suave coerente, contraluz/rim no boneco 2D integrado à luz da cena, céu de verdade, névoa com profundidade quando pede, material com textura pintada e desgaste, sem estouro de branco (banheiro/terminal estourado é defeito), sem cena escura ilegível, grade de cor consistente por clima.
 DEFEITOS DE RENDER PROIBIDOS (todos já vistos): distorção progressiva de cabeça/membro ao longo dos frames, sombra pontilhada, cunha escura desenhada, z-fighting de planos sobrepostos na mesma altura, sombra dupla desenhada, casa placa preta, objeto cortado na borda, planta flutuando, legenda vazando da tela ou tampando rosto/objeto, mensagem vazando da tela do celular, texto de cenário cortado, cabeça fundida com objeto atrás, figurante cortado, despertador/objeto importante fora de quadro, placa escondida atrás de contêiner/objeto, vazio sob deck/calçadão, nuvem pesada tampando a cena.
@@ -47,7 +48,8 @@ API_KIT = """API DO KIT (motor/kit.js) — você escreve UMA função JavaScript
 function cena(kit, beat, i) {
   // monta a cena do beat i e devolve:
   return { grupo, atualizar(t, u, beat) {}, camera: [x,y,z], alvo: [x,y,z],
-           cameraFim: [x,y,z], alvoFim: [x,y,z] };
+           cameraFim: [x,y,z], alvoFim: [x,y,z],
+           focoRosto: [x,y,z], focoObjeto: [x,y,z] }; // focos do ritmo de corte: cabeça do boneco e objeto herói
 }
 
 - t = tempo absoluto em segundos; u = progresso do beat (0 a 1). Tudo determinístico em função de t/u, sem Math.random sem semente, sem setTimeout, sem fetch, sem import.
@@ -62,7 +64,7 @@ function cena(kit, beat, i) {
 
 - ASSETS 3D PRONTOS (biblioteca motor/assets, modelo real com licença registrada; PREFIRA asset ao kit desenhado quando existir o objeto): kit.asset(nome, altura?) clona normalizado com origem no chão e centro em x/z; altura padrão já é a escala certa, só passe altura para herói gigante ou fundo. Nomes válidos, só estes: casa, predio, predio-b, arranha-ceu, carro, taxi, onibus, caminhao, pickup, aviao, helicoptero, drone, barco, navio, conteiner, guindaste, arvore, palmeira, pinheiro, montanhas, milho, cerca, cerca-metal, barreira, cone, poste, farol, telescopio, caixa-correio, prateleira, mesa-real, cadeira-real, cama-real, criado-mudo, banco-real, estante-real, despertador, barril. Ex.: kit.em(kit.asset("carro"), 1.0, 0, -1.9), kit.em(kit.asset("navio", 3.2), 1.0, 0.1, -2.4), kit.em(kit.asset("mesa-real"), 0.8, 0, -0.8). Asset é objeto de verdade: carro é carro, casa é casa, mesa é mesa. Não monte com primitivas o que existe em asset. Não invente nome de asset fora da lista.
 - REPROVAÇÃO É ORDEM DE CORREÇÃO: beat reprovado ou quebrado é refeito pelo sistema até entregar; beat aprovado fica travado e não muda. Escreva código simples e garantido por beat, só com funções listadas, para nunca quebrar: cena certa e simples vale mais que cena complexa quebrada.
-- Boneco 2D: kit.boneco({figurino:'cidadao'|'cidada'|'cientista'|'turista'|'soldado'|'fazendeiro'|'crianca'|'pistoleiro'|'capitao'|'operador', expressao: nome da lista, pose:'em-pe'|'apontando'|'apontando-esq'|'segurando'|'segurando-alto'|'assustado'|'comemorando'|'andando'|'correndo'|'empurrando'|'filmando'|'sentado'|'flutuando'|'caindo'|'nadando'|'mao-na-cabeca'|'rezando', escala, sombra:true, olhar:0.45}) — origem nos pés, altura ~2.48*escala. Posicione com kit.em(boneco, x, y, z). Para segurar objeto, coloque o objeto na altura da mão (y≈1.35*escala, ao lado do boneco).
+- Boneco 2D: kit.boneco({figurino:'cidadao'|'cidada'|'cientista'|'turista'|'soldado'|'fazendeiro'|'crianca'|'pistoleiro'|'capitao'|'operador', expressao: nome OU lista de nomes (troca a cada plano de ~0,85s, rosto é a piada; ex.: ['curioso','surpreso','feliz']), pose:'em-pe'|'apontando'|'apontando-esq'|'segurando'|'segurando-alto'|'assustado'|'comemorando'|'andando'|'correndo'|'empurrando'|'filmando'|'sentado'|'flutuando'|'caindo'|'nadando'|'mao-na-cabeca'|'rezando', escala, sombra:true, olhar:0.45}) — origem nos pés, altura ~2.48*escala. Posicione com kit.em(boneco, x, y, z). Para segurar objeto, coloque o objeto na altura da mão (y≈1.35*escala, ao lado do boneco).
 - Bicho 2D: kit.bicho('gato'|'cachorro'|'passaro'|'gaivota'|'peixe'|'dinossauro', {escala, sombra}) — origem nos pés, largura ~1.7*escala.
 - Primitivas só como material de construção de peça acabada, nunca como objeto final: kit.box(w,h,d,kit.M(cor),x,y,z), kit.cyl(rt,rb,h,mat,x,y,z), kit.sph(r,mat,x,y,z), kit.cone(r,h,mat,x,y,z), kit.torus(r,t,mat,x,y,z), kit.M(cor, rugosidade, {metalness, emissive, emissiveIntensity, transparent, opacity}).
 - Animação da cena: no atualizar(t,u,beat), mova/rotacione/escale as peças que você guardou em variáveis. Ex.: flutuar = y sobe com u e gira devagar; cair = y despenca no fim do beat; objeto entra de um lado, faz algo e sai.
@@ -206,6 +208,7 @@ PEDIDO DO USUÁRIO
 - Personagens: {video.get('personagens') or "(você decide)"}
 - Cenário/época: {video.get('cenario') or "(você decide)"}
 - Tom: {video.get('tom') or "curioso e exagerado"}
+- Estilo visual escolhido: {obter_estilo(video.get('estilo'))['nome']} ({normalizar_estilo(video.get('estilo'))})
 - Não pode faltar: {video.get('nao_pode_faltar') or "-"}
 - Evitar: {video.get('evitar') or "-"}
 
@@ -214,6 +217,8 @@ TAREFA
 2. Quebre em {n_beats} beats (um por frase ou trecho curto). Para cada beat, dirija a cena com imaginação: onde acontece, qual objeto de verdade aparece grande, o que o boneco faz com ele, expressão, câmera e transição. A cena precisa ilustrar a frase falada naquele beat.
 3. Escolha o céu predominante: "dia", "noite", "por-do-sol", "espaco", "interior" ou "tempestade".
 4. Escolha UM figurino para o protagonista e use o mesmo em todos os beats: "cidadao", "cidada", "cientista", "turista", "soldado", "fazendeiro", "crianca", "pistoleiro", "capitao" ou "operador". Trocar de figurino entre cenas é defeito grave.
+
+{regra_estilo(video.get('estilo'))}
 
 {REGRAS_VISUAIS}
 
@@ -280,6 +285,8 @@ Responda SOMENTE com JSON válido neste formato, sem texto fora dele:
                    ("dia", "noite", "por-do-sol", "espaco", "interior", "tempestade") else "dia",
             "roteiro_final": str(dados.get("roteiro_final") or
                                  " ".join(b["frase"] for b in beats)),
+            "estilo": normalizar_estilo(video.get("estilo")),
+            "estilo_nome": obter_estilo(video.get("estilo"))["nome"],
             "nao_pode_faltar": video.get("nao_pode_faltar") or "",
             "evitar": video.get("evitar") or "",
             "direcao": "ia-diretora",
@@ -314,6 +321,8 @@ DIREÇÃO POR BEAT:
 {beats_txt}
 NÃO PODE FALTAR: {plano.get('nao_pode_faltar') or '-'} | EVITAR: {plano.get('evitar') or '-'}
 
+{regra_estilo(plano.get('estilo'))}
+
 {REGRAS_VISUAIS}
 
 {API_KIT}
@@ -346,6 +355,8 @@ Responda SOMENTE com o código JavaScript da função cena, dentro de um bloco `
 
 {beats_txt}
 NÃO PODE FALTAR: {plano.get('nao_pode_faltar') or '-'} (ausência é grave) | EVITAR: {plano.get('evitar') or '-'} (presença é grave)
+
+{regra_estilo(plano.get('estilo'), 'qa')}
 
 {REGRAS_VISUAIS}
 

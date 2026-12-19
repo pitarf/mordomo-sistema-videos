@@ -38,10 +38,13 @@ const port = server.address().port;
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/chromium",
   headless: true,
-  args: ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio",
-    "--enable-gpu-rasterization", "--ignore-gpu-blocklist",
-    "--enable-webgl", "--disable-software-rasterizer",
-    "--use-gl=angle", "--use-angle=gl-egl"],
+  args: process.env.PERMITIR_SOFTWARE === "1"
+    ? ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio",
+       "--use-gl=angle", "--use-angle=swiftshader"]
+    : ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio",
+       "--enable-gpu-rasterization", "--ignore-gpu-blocklist",
+       "--enable-webgl", "--disable-software-rasterizer",
+       "--use-gl=angle", "--use-angle=gl-egl"],
 });
 const page = await browser.newPage();
 let erroPagina = "";
@@ -69,7 +72,7 @@ const gl = await page.evaluate(() => {
 });
 console.log("GL_RENDERER:", gl.renderer);
 const software = /swiftshader|llvmpipe|software|angle \(google/i.test(`${gl.vendor} ${gl.renderer}`);
-if (software || gl.error) {
+if ((software || gl.error) && process.env.PERMITIR_SOFTWARE !== "1") {
   await browser.close(); server.close();
   console.error("FALHA: WebGL caiu para software. Render invalido, abortando.");
   process.exit(2);

@@ -33,3 +33,8 @@ venv/
 modelos/
 *.onnx
 *.onnx.json
+
+# scratch e logs locais
+.deploy-scratch/
+app/jobs/
+*.log

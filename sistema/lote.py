@@ -29,8 +29,57 @@ import textwrap
 from .parte2 import gerar_descricao, normalizar_arroba
 
 MAX_VIDEOS_LOTE = 50
+MAX_FOTO_BYTES = 20 * 1024 * 1024
+MAX_VIDEO_BYTES = 500 * 1024 * 1024
 EXTENSOES_VIDEO = (".mp4", ".mov", ".mkv", ".webm", ".m4v")
 EXTENSOES_FOTO = (".jpg", ".jpeg", ".png", ".webp")
+EXTENSOES_MIDIA = EXTENSOES_VIDEO + EXTENSOES_FOTO
+
+
+def tipo_midia(nome="", dados=None, caminho="", estrito=False):
+    """Foto ou vídeo pelo conteúdo, não só pela extensão."""
+    cab = b""
+    if dados is not None:
+        cab = bytes(dados[:64])
+    elif caminho and os.path.exists(caminho):
+        with open(caminho, "rb") as f:
+            cab = f.read(64)
+    if cab.startswith(b"\xff\xd8\xff") or cab.startswith(b"\x89PNG\r\n\x1a\n") or (cab[:4] == b"RIFF" and cab[8:12] == b"WEBP"):
+        return "foto"
+    if len(cab) >= 12 and cab[4:8] == b"ftyp":
+        return "video"
+    if cab.startswith(b"\x1a\x45\xdf\xa3"):
+        return "video"
+    if estrito:
+        return ""
+    ext = os.path.splitext(nome or caminho)[1].lower()
+    if ext in EXTENSOES_FOTO:
+        return "foto"
+    if ext in EXTENSOES_VIDEO:
+        return "video"
+    return ""
+
+
+def validar_midia(nome, dados):
+    """Valida conteúdo e tamanho. Devolve foto/video ou erro simples."""
+    tipo = tipo_midia(nome, dados, estrito=True)
+    ext = os.path.splitext(nome or "")[1].lower()
+    if not dados:
+        raise ValueError(f"{nome}: arquivo vazio. Envie uma foto ou um vídeo.")
+    if tipo == "foto":
+        if ext not in EXTENSOES_FOTO:
+            raise ValueError(f"{nome}: parece foto, mas a extensão não é JPG, PNG ou WebP.")
+        if len(dados) > MAX_FOTO_BYTES:
+            raise ValueError(f"{nome}: foto grande demais. O limite é 20 MB por foto.")
+        return tipo
+    if tipo == "video":
+        if ext not in EXTENSOES_VIDEO:
+            raise ValueError(f"{nome}: parece vídeo, mas a extensão não é MP4, MOV, MKV ou WebM.")
+        if len(dados) > MAX_VIDEO_BYTES:
+            raise ValueError(f"{nome}: vídeo grande demais. O limite é 500 MB por vídeo.")
+        return tipo
+    raise ValueError(f"{nome}: não reconheci como foto nem vídeo. Envie JPG, PNG, WebP, MP4, MOV, MKV ou WebM.")
+
 
 FONTES = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
           "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
@@ -108,6 +157,7 @@ def config_padrao() -> dict:
         "marca_pos_x": 6,          # % da largura (arrastável no preview)
         "marca_pos_y": 88,         # % da altura (arrastável no preview)
         "marca_tamanho": 34,       # referência em 1000px de largura
+        "marca_cor": "#ffffff",    # cor do @ sobre foto ou vídeo
         "logo": "",                # caminho local da logo própria
         "logo_pos_x": 84,          # % (centro da logo)
         "logo_pos_y": 8,           # % (centro da logo)
@@ -138,7 +188,7 @@ def normalizar_config(bruto: dict | None) -> dict:
     if cfg["fundo"] not in ("cor", "imagem", "desfocado", "preencher"):
         cfg["fundo"] = "cor"
     for cor in ("cor_fundo", "cor_texto", "cor_nome", "cor_arroba",
-                "inferior_cor"):
+                "inferior_cor", "marca_cor"):
         if cfg[cor] and not re.fullmatch(
                 r"[a-zA-Z]{3,20}|#[0-9a-fA-F]{6}", str(cfg[cor])):
             cfg[cor] = config_padrao()[cor]
@@ -291,18 +341,18 @@ def sondar(arquivo: str) -> dict:
          "-show_entries", "format=duration", "-of", "json", arquivo],
         capture_output=True, text=True, timeout=60)
     if proc.returncode != 0:
-        raise RuntimeError("arquivo não é um vídeo legível")
+        raise RuntimeError("arquivo não é uma foto nem um vídeo legível")
     dados = json.loads(proc.stdout or "{}")
     fluxo = (dados.get("streams") or [{}])[0]
     if not fluxo.get("width"):
-        raise RuntimeError("arquivo sem faixa de vídeo")
+        raise RuntimeError("arquivo sem imagem legível")
     tem_audio = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "a",
          "-show_entries", "stream=index", "-of", "csv=p=0", arquivo],
         capture_output=True, text=True, timeout=60).stdout.strip() != ""
     return {"largura": int(fluxo["width"]), "altura": int(fluxo["height"]),
             "duracao_s": float((dados.get("format") or {}).get("duration") or 0),
-            "audio": tem_audio}
+            "audio": tem_audio, "tipo_midia": tipo_midia(caminho=arquivo)}
 
 
 def _cropdetect_amostra(arquivo, instante, inverter):
@@ -427,6 +477,26 @@ def _quebrar(texto: str, largura_px: int, tamanho_fonte: int, max_linhas=3):
     return "\n".join(linhas[:max_linhas])
 
 
+def posicao_marca(cfg, largura=None, altura=None):
+    """Posição final do @ em px, sempre inteira dentro do canvas.
+
+    A tela guarda x/y em % do canto superior esquerdo do texto. Aqui a
+    largura estimada do @ entra na conta para posição rápida à direita
+    ou arrasto até a borda nunca cortar o texto no arquivo final.
+    """
+    W = int(largura or cfg["largura"])
+    H = int(altura or cfg["altura"])
+    tamanho = max(12, int(cfg["marca_tamanho"] * W / 1000))
+    largura_texto = int(len(cfg.get("arroba") or "") * tamanho * 0.68)
+    margem_x = max(8, int(W * 0.02))
+    margem_y = max(8, int(H * 0.012))
+    x = int(W * cfg["marca_pos_x"] / 100)
+    y = int(H * cfg["marca_pos_y"] / 100)
+    x = min(max(margem_x, x), max(margem_x, W - largura_texto - margem_x))
+    y = min(max(margem_y, y), max(margem_y, H - tamanho - margem_y))
+    return x, y, tamanho
+
+
 def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
                   caixa=None, logo=""):
     """PNG transparente do canvas: perfil no topo, headline abaixo,
@@ -521,12 +591,13 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
             fundo_texto=cfg["inferior_fundo"]))
     # -- @ marca d'água na posição arrastada no preview (% do canvas) ---
     if cfg["marca_dagua"] and cfg["arroba"]:
-        tamanho = int(cfg["marca_tamanho"] * W / 1000)
+        marca_x, marca_y, tamanho = posicao_marca(cfg, W, H)
+        cor_marca = cfg.get("marca_cor") or "#ffffff"
+        if cor_marca.startswith("#"):
+            cor_marca += "@0.92"
         filtros.append(_drawtext(
-            cfg["arroba"], tamanho,
-            str(int(W * cfg["marca_pos_x"] / 100)),
-            str(int(H * cfg["marca_pos_y"] / 100)),
-            "white@0.92", nome_fonte=fonte, contorno=True,
+            cfg["arroba"], tamanho, str(marca_x), str(marca_y),
+            cor_marca, nome_fonte=fonte, contorno=True,
             fundo_texto=True))
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r=1"]
@@ -617,6 +688,20 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
     gerar_overlay(overlay, cfg, headline, pasta_tmp, foto_perfil,
                   caixa=caixa, logo=logo or cfg.get("logo") or "")
     velocidade = cfg["velocidade"]
+    if info.get("tipo_midia") == "foto":
+        grafo = grafo_base + ";[base][1:v]overlay=0:0[out]"
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", origem, "-i", overlay]
+        if usa_imagem:
+            cmd += ["-i", cfg["imagem_fundo"]]
+        cmd += ["-filter_complex", grafo, "-map", "[out]", "-frames:v", "1"]
+        if cfg["limpar_metadados"]:
+            cmd += ["-map_metadata", "-1"]
+        cmd += ["-q:v", "2", destino]
+        _rodar(cmd)
+        return {"crop": crop, "info": info, "caixa": caixa,
+                "tipo_midia": "foto", "velocidade": 1.0,
+                "espelhar": cfg["espelhar"],
+                "metadados_limpos": cfg["limpar_metadados"]}
     pos = f"setpts=PTS/{velocidade}" if abs(velocidade - 1.0) > 0.001 else "null"
     grafo = grafo_base + f";[base]{pos}[vel];[vel][1:v]overlay=0:0:shortest=1[out]"
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", origem, "-loop", "1",
@@ -634,7 +719,7 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
         cmd += ["-map_metadata", "-1", "-map_chapters", "-1"]
     cmd += ["-movflags", "+faststart", destino]
     _rodar(cmd)
-    return {"crop": crop, "info": info, "caixa": caixa,
+    return {"crop": crop, "info": info, "caixa": caixa, "tipo_midia": "video",
             "velocidade": velocidade,
             "espelhar": cfg["espelhar"],
             "metadados_limpos": cfg["limpar_metadados"]}
@@ -691,9 +776,9 @@ def preparar_item(banco, item, cfg):
         banco.atualizar_lote_item(
             item["id"], crop_json=json.dumps(crop), antes=antes,
             status="aguardando",
-            detalhe_status=("bordas detectadas: corta para "
-                            f"{crop['w']}x{crop['h']} em {crop['x']},{crop['y']}"
-                            if crop.get("cortou") else "sem bordas para remover"))
+            detalhe_status=(("foto pronta para editar. " if info.get("tipo_midia") == "foto" else "vídeo pronto para editar. ") +
+                            (f"bordas detectadas: corta para {crop['w']}x{crop['h']} em {crop['x']},{crop['y']}"
+                             if crop.get("cortou") else "sem bordas para remover")))
         return crop
     except Exception as exc:
         banco.atualizar_lote_item(item["id"], status="falhou",
@@ -733,15 +818,20 @@ def processar_lote(banco, lote_id):
                 if canal and canal.get("headline"):
                     headline = canal["headline"].replace(
                         "{headline}", headline)
+                eh_foto = info.get("tipo_midia") == "foto"
                 destino = os.path.join(
                     pasta_canal,
-                    nome_seguro(item["nome_original"]) + "-editado.mp4")
+                    nome_seguro(item["nome_original"]) +
+                    ("-editado.jpg" if eh_foto else "-editado.mp4"))
                 processar_item(item["arquivo_original"], destino, cfg_canal,
                                headline=headline, crop=crop,
                                foto_perfil=lote.get("foto_perfil") or "",
                                pasta_tmp=pasta_canal)
                 depois_canal = os.path.join(pasta_canal, "depois.jpg")
-                extrair_frame(destino, depois_canal)
+                if eh_foto:
+                    depois_canal = destino
+                else:
+                    extrair_frame(destino, depois_canal)
                 descricao = descricao_item(
                     headline, cfg, item["nome_original"],
                     transcricao=item.get("transcricao") or "", canal=canal)

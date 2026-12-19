@@ -1,0 +1,22 @@
+import puppeteer from "/home/hatch/workspace/prova-2d-dentro-3d/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js";
+const browser = await puppeteer.launch({executablePath:"/home/hatch/workspace/prova-2d-dentro-3d/tools/browsers/chrome-headless-shell/linux-159.0.8154.59/chrome-headless-shell-linux64/chrome-headless-shell",args:["--no-sandbox"]});
+const page = await browser.newPage();
+await page.setViewport({width:1280,height:900});
+await page.goto("http://127.0.0.1:8765/login",{waitUntil:"networkidle0"});
+await page.type('input[name=usuario]',"rafael");
+await page.type('input[name=senha]',"demo-local");
+await Promise.all([page.waitForNavigation({waitUntil:"networkidle0"}),page.click("button")]);
+await page.screenshot({path:"screenshot-levas.png"});
+// entra na leva demo e no primeiro vídeo
+await page.click('.grade a');
+await page.waitForSelector('table');
+await new Promise(r=>setTimeout(r,6000));
+await page.reload({waitUntil:"networkidle0"});
+await page.screenshot({path:"screenshot-leva.png"});
+const link = await page.$('table a');
+await link.click();
+await page.waitForSelector('video');
+await new Promise(r=>setTimeout(r,2500));
+await page.screenshot({path:"screenshot-video.png",fullPage:false});
+console.log("ok", page.url());
+await browser.close();

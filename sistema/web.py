@@ -19,10 +19,17 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from .auth import Auth
 from .db import Banco, agora
+from .estilos import (listar_estilos, listar_estilos_info,
+                      normalizar_estilo, obter_estilo)
+from .fila_agente import (STATUS, FilaAgente, token_ok, validar_folha,
+                          validar_video)
+from .kit_backend import manifesto as kit_manifesto
+from .kit_backend import pacote_zip as kit_pacote_zip
 from .instagram_import import ErroInstagram, InstagramImport
-from .lote import (EXTENSOES_FOTO, EXTENSOES_VIDEO, MAX_VIDEOS_LOTE,
-                   canais_para_texto, interpretar_canais, nome_seguro,
-                   normalizar_config, preparar_item, processar_lote)
+from .lote import (EXTENSOES_FOTO, EXTENSOES_MIDIA, EXTENSOES_VIDEO,
+                   MAX_VIDEOS_LOTE, canais_para_texto, interpretar_canais,
+                   nome_seguro, normalizar_config, preparar_item,
+                   processar_lote, tipo_midia, validar_midia)
 from .plano import beats_no_trecho, custo_estimado_credito
 from .worker import ErroRender, Fila
 
@@ -33,8 +40,99 @@ def esc(x) -> str:
     return html.escape(str(x or ""), quote=True)
 
 
+CAMPOS_ROBLOX = ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
+                 "nome_canal", "elenco", "palavra_comentario", "voz",
+                 "ritmo", "observacoes", "foco_simulacao", "regra_cidade", "personagem")
+
+
+def extras_do_form(form) -> dict:
+    return {n: form.get(n, "") for n in CAMPOS_ROBLOX if form.get(n, "") != ""}
+
+
 def dinheiro(v) -> str:
     return "—" if v is None else f"US$ {float(v):.2f}"
+
+
+def botao_info_estilo(estilo_id) -> str:
+    """Ícone de info que abre o modal de instruções daquele estilo."""
+    estilo = obter_estilo(estilo_id)
+    rotulo = esc(f"Como preparar um pedido no estilo {estilo['nome']}")
+    return (f'<button type="button" class="info-estilo-btn" '
+            f'data-info-estilo="{esc(estilo["id"])}" '
+            f'aria-label="{rotulo}" title="{rotulo}">'
+            '<span aria-hidden="true">i</span></button>')
+
+
+def linha_info_estilos() -> str:
+    """Um chip por estilo, com o ícone de info ao lado de cada um."""
+    chips = "".join(
+        f'<span class="estilo-info-chip{" pausado" if not e["ativo"] else ""}">'
+        f'<span>{esc(e["nome"])}{" (pausado)" if not e["ativo"] else ""}</span>'
+        f'{botao_info_estilo(e["id"])}</span>'
+        for e in listar_estilos_info())
+    return f'<div class="estilos-info-linha">{chips}</div>'
+
+
+def modal_info_estilo() -> str:
+    """Modal acessível com as instruções de cada estilo, em JSON."""
+    dados = json.dumps(listar_estilos_info(), ensure_ascii=False)
+    dados = dados.replace("</", "<\\/")
+    return f"""
+<script type="application/json" id="info-estilos-json">{dados}</script>
+<div class="info-estilo-fundo" id="info-estilo-fundo" hidden>
+<div class="info-estilo-modal" role="dialog" aria-modal="true"
+ aria-labelledby="info-estilo-titulo">
+<div class="info-estilo-topo"><div><h2 id="info-estilo-titulo"></h2>
+<span class="status" id="info-estilo-pausado" hidden>estilo pausado</span></div>
+<button type="button" class="info-estilo-fechar" id="info-estilo-fechar"
+ aria-label="Fechar instruções">×</button></div>
+<div class="info-estilo-corpo" id="info-estilo-corpo"></div>
+</div></div>"""
+
+
+_MARCADORES_IDEIA = (
+    (re.compile(r"regra\s+absurda\s*:", re.I), "Regra absurda"),
+    (re.compile(r"onde\s+piora\s*:", re.I), "Onde piora"),
+    (re.compile(r"virada\s*:", re.I), "Virada"),
+)
+
+
+def separar_ideia(ideia: str, roteiro: str = ""):
+    """Título curto + partes da ideia, para exibição.
+
+    Pedidos antigos vieram com título e prompt juntos no campo ideia
+    ("E se...? Regra absurda: ... Onde piora: ... Virada: ...").
+    Devolve (titulo, [(rotulo, texto), ...]) sem mexer no pedido.
+    """
+    texto = (ideia or "").strip()
+    fonte = texto
+    if not any(rx.search(texto) for rx, _ in _MARCADORES_IDEIA) and \
+            roteiro and any(rx.search(roteiro)
+                            for rx, _ in _MARCADORES_IDEIA):
+        fonte = texto + " " + roteiro.strip()
+    achados = []
+    for rx, rotulo in _MARCADORES_IDEIA:
+        m = rx.search(fonte)
+        if m:
+            achados.append((m.start(), m.end(), rotulo))
+    achados.sort()
+    antes = fonte[:achados[0][0]].strip() if achados else fonte
+    resto = ""
+    if len(antes) > 140 or not achados:
+        m = re.search(r"[?.!]\s", antes)
+        if m and m.start() < 140:
+            resto = antes[m.start() + 1:].strip()
+            antes = antes[:m.start() + 1].strip()
+    titulo = antes or texto[:120]
+    partes = []
+    if resto:
+        partes.append(("Ideia", resto))
+    for i, (_, fim, rotulo) in enumerate(achados):
+        limite = achados[i + 1][0] if i + 1 < len(achados) else len(fonte)
+        trecho = fonte[fim:limite].strip()
+        if trecho:
+            partes.append((rotulo, trecho))
+    return titulo, partes
 
 
 def analisar_multipart(corpo: bytes, tipo_conteudo: str):
@@ -90,6 +188,25 @@ def _presets_pos_lote(prefixo):
     return f'<p>{botoes}</p>'
 
 
+def _posicoes_marca_lote():
+    posicoes = (
+        ("Topo esquerda", "topo", "esquerda"),
+        ("Topo centro", "topo", "centro"),
+        ("Topo direita", "topo", "direita"),
+        ("Meio esquerda", "meio", "esquerda"),
+        ("Meio centro", "meio", "centro"),
+        ("Meio direita", "meio", "direita"),
+        ("Rodapé esquerda", "rodape", "esquerda"),
+        ("Rodapé centro", "rodape", "centro"),
+        ("Rodapé direita", "rodape", "direita"),
+    )
+    botoes = "".join(
+        f'<button type="button" class="botao secundario posicao-marca" '
+        f'data-vertical="{vertical}" data-horizontal="{horizontal}">'
+        f'{rotulo}</button>' for rotulo, vertical, horizontal in posicoes)
+    return f'<div class="posicoes-marca" aria-label="Posição rápida do @">{botoes}</div>'
+
+
 class Painel:
     def __init__(self, pasta_dados: str):
         self.pasta_dados = pasta_dados
@@ -97,6 +214,8 @@ class Painel:
         self.banco = Banco(os.path.join(pasta_dados, "sistema.db"))
         self.auth = Auth()
         self.fila = Fila(self.banco, pasta_dados)
+        self.pedidos = FilaAgente(self.banco.caminho, pasta_dados)
+        self.auth.conferir_externo = self.pedidos.conferir_usuario
         self.instagram = InstagramImport(pasta_dados)
 
     # -- seed de demonstração com os V7 existentes -------------------------
@@ -147,15 +266,71 @@ class Painel:
                 self._form_todos = parse_qs(bruto.decode())
                 return {k: v[0] for k, v in self._form_todos.items()}
 
-            def _logado(self):
+            def _usuario(self):
                 jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
                 pedaco = jar.get("sessao")
-                return painel.auth.sessao_ok(pedaco.value if pedaco else None)
+                login = painel.auth.sessao_usuario(
+                    pedaco.value if pedaco else None)
+                if not login:
+                    return None
+                if login == painel.auth.usuario:
+                    return {"login": login, "nome": "Admin", "admin": True}
+                usuario = painel.pedidos.obter_usuario(login)
+                return usuario if usuario and usuario["ativo"] else None
+
+            def _logado(self):
+                return self._usuario() is not None
+
+            def _admin(self):
+                usuario = self._usuario()
+                return bool(usuario and usuario["admin"])
+
+            def _usuarios_admin(self):
+                principal = {"login": painel.auth.usuario, "nome": "Admin",
+                             "admin": True, "ativo": True, "principal": True,
+                             **painel.pedidos.contagens_dono(
+                                 painel.auth.usuario)}
+                # Pedidos antigos do dono 'admin' contam para o principal.
+                if painel.auth.usuario != "admin":
+                    extra = painel.pedidos.contagens_dono("admin")
+                    principal["perfis"] += extra["perfis"]
+                    principal["pedidos"] += extra["pedidos"]
+                return [principal] + painel.pedidos.listar_usuarios()
 
             def _json(self, dados, codigo=200, extras=None):
                 return self._enviar(json.dumps(dados, ensure_ascii=False),
                                     "application/json; charset=utf-8",
                                     codigo=codigo, extras=extras)
+
+            def _worker_ok(self):
+                return token_ok(self.headers.get("X-Worker-Token"))
+
+            def _sinal(self, acao, padrao="muse-matheus",
+                       agente_id="", agente_nome="", perfil_id="",
+                       registrar_versao=True):
+                identidade = (self.headers.get("X-Mordomo-Identidade")
+                              or padrao)
+                versao_kit = self.headers.get("X-Mordomo-Kit-Versao", "")
+                if versao_kit and registrar_versao:
+                    painel.pedidos.registrar_versao_kit(
+                        identidade, versao_kit)
+                painel.pedidos.registrar_sinal(
+                    identidade, acao,
+                    agente_id=agente_id or self.headers.get(
+                        "X-Mordomo-Agente", ""),
+                    agente_nome=agente_nome or self.headers.get(
+                        "X-Mordomo-Agente-Nome", ""),
+                    perfil_id=perfil_id or self.headers.get(
+                        "X-Mordomo-Perfil", ""))
+
+            def _custo(self, form, nome):
+                bruto = (form.get(nome) or "").strip()
+                if not bruto:
+                    return None
+                valor = float(bruto.replace(",", "."))
+                if valor < 0 or valor > 1000:
+                    raise ValueError("custo fora do limite")
+                return valor
 
             def _premium(self, rota):
                 dist = os.path.join(RAIZ, "premium", "web", "dist")
@@ -183,10 +358,12 @@ class Painel:
                         atual = versoes[-1] if versoes else None
                         videos.append({
                             **{k: v.get(k) for k in (
-                                "id","leva_id","ideia","roteiro","duracao_s",
+                                "id","leva_id","ideia","roteiro","duracao_s","estilo",
                                 "titulo","status","detalhe_status",
                                 "custo_estimado","custo_real","custo_ia",
                                 "criado_em","descricao_post")},
+                            "estilo": normalizar_estilo(v.get("estilo")),
+                            "estilo_nome": obter_estilo(v.get("estilo"))["nome"],
                             "leva_nome": leva["nome"],
                             "versao": atual["numero"] if atual else 0,
                             "arquivo_url": (f"/arquivo/{v['id']}/{atual['numero']}"
@@ -205,8 +382,22 @@ class Painel:
                 presets = [{**{k: x.get(k) for k in ("id","nome","criado_em")},
                             "config": json.loads(x["config_json"] or "{}")}
                            for x in painel.banco.listar_presets_overlay()]
-                return self._json({"usuario": os.environ.get("PAINEL_USUARIO","admin"),
+                usuario = self._usuario() or {}
+                if not usuario.get("admin"):
+                    return self._json({
+                        "usuario": usuario.get("login", ""),
+                        "nome": usuario.get("nome", ""), "admin": False,
+                        "levas": [], "videos": [],
+                        "estilos": listar_estilos(),
+                        "estilos_info": listar_estilos_info(),
+                        "lotes": [],
+                        "presets": []})
+                return self._json({"usuario": usuario.get("login", "admin"),
+                                   "nome": usuario.get("nome", "Admin"),
+                                   "admin": True,
                                    "levas": levas, "videos": videos,
+                                   "estilos": listar_estilos(),
+                                   "estilos_info": listar_estilos_info(),
                                    "lotes": lotes, "presets": presets})
 
             def _api_lote(self, lote_id):
@@ -220,6 +411,7 @@ class Painel:
                     itens.append({**{k:i.get(k) for k in (
                         "id","ordem","nome_original","headline","transcricao",
                         "descricao_post","crop_manual","status","detalhe_status")},
+                        "tipo_midia": tipo_midia(i.get("nome_original") or "", caminho=i.get("arquivo_original") or ""),
                         "antes_url": f"/lote-arquivo/{i['id']}/antes" if i["antes"] else None,
                         "depois_url": f"/lote-arquivo/{i['id']}/depois" if i["depois"] else None,
                         "final_url": f"/lote-arquivo/{i['id']}/final" if i["arquivo_final"] else None,
@@ -238,7 +430,7 @@ class Painel:
 <title>{esc(titulo)} · Sistema de vídeos</title>
 <link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topo"><b>🎬 Sistema de vídeos</b>
-<nav><a href="/">Levas</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a>
+<nav><a href="/">Levas</a><a href="/pedidos">Pedir vídeo</a><a href="/recados">Recados</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a><a href="/usuarios">Usuários</a>
 <a href="/sair">Sair</a></nav></header>
 <main>{conteudo}</main><script src="/static/app.js"></script></body></html>"""
 
@@ -264,9 +456,67 @@ class Painel:
                 if rota == "/sair":
                     return self._redir("/login", {
                         "Set-Cookie": "sessao=; Path=/; Max-Age=0; HttpOnly"})
+                if rota in ("/api/worker/kit/manifest",
+                            "/api/worker/kit/pacote"):
+                    # Atualização do kit pelo próprio mordomo, só com o
+                    # token do worker. Sem segredo no pacote, lista
+                    # fechada de arquivos em sistema/kit_backend.py.
+                    if not self._worker_ok():
+                        return self._json({"erro": "token inválido"}, 401)
+                    self._sinal("conferiu a versão do kit")
+                    try:
+                        if rota.endswith("/manifest"):
+                            return self._json(kit_manifesto())
+                        return self._enviar(
+                            kit_pacote_zip(), "application/zip", extras={
+                                "Content-Disposition":
+                                'attachment; filename="kit-backend.zip"'})
+                    except (OSError, ValueError) as e:
+                        return self._json({"erro": str(e)}, 500)
+                if rota == "/api/fila-agente/resumo":
+                    # Só contagens, sem conteúdo: o hook do agente consulta
+                    # isto para saber se há pedido esperando. Com token e
+                    # identidade, a leitura vira sinal de vida no painel.
+                    if self._worker_ok():
+                        self._sinal("leu a fila")
+                    return self._json(painel.pedidos.resumo())
                 if rota.startswith("/api/"):
                     if not self._logado():
                         return self._json({"erro":"não autenticado"}, 401)
+                    if rota == "/api/pedidos":
+                        usuario = self._usuario()
+                        dono = (parse_qs(urlparse(self.path).query)
+                                .get("dono") or [""])[0]
+                        return self._json({
+                            "usuario": usuario,
+                            "pedidos": painel.pedidos.listar(
+                                usuario_id=usuario["login"],
+                                admin=usuario["admin"],
+                                dono=dono if usuario["admin"] else None),
+                            "estilos": listar_estilos(),
+                            "estilos_info": listar_estilos_info(),
+                            "perfis": painel.pedidos.listar_perfis(
+                                usuario["login"], usuario["admin"]),
+                            "usuarios": (self._usuarios_admin()
+                                         if usuario["admin"] else []),
+                            "log_admin": (painel.pedidos.listar_log_admin()
+                                          if usuario["admin"] else []),
+                            "recados": (painel.pedidos.listar_recados()
+                                        if usuario["admin"] else []),
+                            "monitoramento": painel.pedidos.monitoramento(
+                                admin=usuario["admin"],
+                                usuario_id=usuario["login"])})
+                    if rota == "/api/usuarios":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        return self._json(
+                            {"usuarios": self._usuarios_admin(),
+                             "log_admin": painel.pedidos.listar_log_admin()})
+                    if rota == "/api/recados":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        return self._json(
+                            {"recados": painel.pedidos.listar_recados()})
                     if rota in ("/api/me", "/api/dashboard"):
                         return self._api_dashboard()
                     m = re.fullmatch(r"/api/lotes/([\w-]+)", rota)
@@ -275,10 +525,23 @@ class Painel:
                     return self._json({"erro":"não encontrado"}, 404)
                 if not self._logado():
                     return self._redir("/login")
+                if not self._admin() and not (
+                        rota in ("/pedidos",) or
+                        rota.startswith("/pedido-arquivo/")):
+                    return self._redir("/pedidos")
+                if rota == "/usuarios":
+                    return self._usuarios()
                 if rota in ("/", "/classico"):
                     return self._levas()
                 if rota == "/biblioteca":
                     return self._biblioteca()
+                if rota == "/pedidos":
+                    return self._pedidos()
+                if rota == "/recados":
+                    return self._recados()
+                m = re.fullmatch(r"/pedido-arquivo/([\w-]+)/(video|folha|previa|capa)", rota)
+                if m:
+                    return self._arquivo_pedido(m.group(1), m.group(2))
                 m = re.fullmatch(r"/leva/([\w-]+)", rota)
                 if m:
                     return self._leva(m.group(1))
@@ -311,6 +574,8 @@ class Painel:
 
             def do_POST(self):
                 rota = urlparse(self.path).path
+                if rota.startswith("/api/worker/"):
+                    return self._worker(rota)
                 if rota == "/api/lotes/novo":
                     if not self._logado():
                         return self._json({"erro":"não autenticado"}, 401)
@@ -322,9 +587,13 @@ class Painel:
                     return self._novo_lote()
                 form = self._form()
                 if rota == "/api/login":
-                    if painel.auth.login_ok(form.get("usuario",""), form.get("senha","")):
-                        return self._json({"ok":True}, extras={"Set-Cookie":
-                            f"sessao={painel.auth.cookie_sessao()}; Path=/; HttpOnly; SameSite=Lax"})
+                    autenticado = painel.auth.autenticar(
+                        form.get("usuario", ""), form.get("senha", ""))
+                    if autenticado:
+                        return self._json(
+                            {"ok": True, "usuario": autenticado},
+                            extras={"Set-Cookie":
+                            f"sessao={painel.auth.cookie_sessao(autenticado['login'])}; Path=/; HttpOnly; SameSite=Lax"})
                     return self._json({"erro":"Usuário ou senha errados."}, 401)
                 if rota.startswith("/api/"):
                     if not self._logado():
@@ -332,6 +601,158 @@ class Painel:
                     if rota == "/api/logout":
                         return self._json({"ok":True}, extras={
                             "Set-Cookie":"sessao=; Path=/; Max-Age=0; HttpOnly"})
+                    if not self._admin() and rota not in (
+                            "/api/pedidos", "/api/perfis", "/api/dashboard",
+                            "/api/me") and not re.fullmatch(
+                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder)", rota):
+                        return self._json({"erro": "só o admin"}, 403)
+                    if rota == "/api/pedidos":
+                        usuario = self._usuario()
+                        try:
+                            pedido = painel.pedidos.criar(
+                                form.get("ideia", ""), form.get("roteiro", ""),
+                                form.get("estilo", ""), extras_do_form(form),
+                                form.get("perfil_id", ""),
+                                usuario_id=usuario["login"],
+                                admin=usuario["admin"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        return self._json({"pedido": pedido})
+                    if rota == "/api/usuarios":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        try:
+                            novo = painel.pedidos.criar_usuario(
+                                form.get("nome", ""), form.get("login", ""),
+                                form.get("senha", ""),
+                                admin=form.get("admin") == "1")
+                            painel.pedidos.registrar_admin(
+                                self._usuario()["login"], "criar_usuario",
+                                novo["login"],
+                                "admin" if novo["admin"] else "comum")
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        return self._json({"usuario": novo,
+                                           "usuarios": self._usuarios_admin()})
+                    m = re.fullmatch(
+                        r"/api/usuarios/([\w.-]+)/(editar|ativo|senha|remover)",
+                        rota)
+                    if m:
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        quem = self._usuario()["login"]
+                        alvo, acao = m.group(1), m.group(2)
+                        try:
+                            if acao == "editar":
+                                resultado = painel.pedidos.editar_usuario(
+                                    alvo, nome=form.get("nome"),
+                                    admin=(form.get("admin") == "1"
+                                           if "admin" in form else None),
+                                    quem=quem)
+                            elif acao == "ativo":
+                                resultado = painel.pedidos.definir_ativo_usuario(
+                                    alvo, form.get("ativo") == "1", quem=quem)
+                            elif acao == "senha":
+                                resultado = painel.pedidos.redefinir_senha_usuario(
+                                    alvo, form.get("senha", ""), quem=quem)
+                            else:
+                                resultado = painel.pedidos.remover_usuario(
+                                    alvo, quem=quem,
+                                    confirmacao=form.get("confirmacao", ""),
+                                    destino=form.get("destino", "transferir"))
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        return self._json({"usuario": resultado,
+                                           "usuarios": self._usuarios_admin()})
+                    if rota == "/api/recados":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        try:
+                            recado = painel.pedidos.enviar_recado(
+                                form.get("remetente", "rafael"),
+                                form.get("destinatario", ""),
+                                form.get("assunto", ""), form.get("texto", ""),
+                                form.get("tipo", "recado"),
+                                form.get("referencia", ""))
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        return self._json({"recado": recado})
+                    if rota == "/api/perfis":
+                        modelo = extras_do_form(form)
+                        for campo in ("legenda", "capa", "descricao", "regras"):
+                            if form.get(campo):
+                                modelo[campo] = form[campo]
+                        try:
+                            usuario = self._usuario()
+                            dono = (form.get("usuario_id", "")
+                                    if usuario["admin"]
+                                    else usuario["login"])
+                            perfil = painel.pedidos.criar_perfil(
+                                form.get("nome", ""), form.get("estilo", ""),
+                                modelo,
+                                usuario_id=dono or usuario["login"],
+                                agente_nome=form.get("agente_nome", ""),
+                                agente_instrucoes=form.get(
+                                    "agente_instrucoes", ""))
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        return self._json({"perfil": perfil})
+                    m = re.fullmatch(r"/api/pedidos/([\w-]+)/cancelar", rota)
+                    if m:
+                        usuario = self._usuario()
+                        try:
+                            pedido = painel.pedidos.cancelar(
+                                m.group(1), usuario["login"],
+                                usuario["admin"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        if not pedido:
+                            return self._json({"erro": "pedido não encontrado"}, 404)
+                        return self._json({"pedido": pedido})
+                    m = re.fullmatch(r"/api/pedidos/([\w-]+)/autorizacao", rota)
+                    if m:
+                        usuario = self._usuario()
+                        decisao = (form.get("decisao") or "").strip().lower()
+                        if decisao not in ("aprovar", "nao_aprovar"):
+                            return self._json(
+                                {"erro": "decisão: aprovar ou nao_aprovar"}, 400)
+                        try:
+                            pedido = painel.pedidos.responder_autorizacao(
+                                m.group(1), decisao == "aprovar",
+                                usuario["login"], usuario["admin"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        if not pedido:
+                            return self._json({"erro": "pedido não encontrado"}, 404)
+                        return self._json({"pedido": pedido})
+                    m = re.fullmatch(r"/api/pedidos/([\w-]+)/responder", rota)
+                    if m:
+                        usuario = self._usuario()
+                        try:
+                            pedido = painel.pedidos.responder_etapa(
+                                m.group(1), form.get("decisao", ""),
+                                form.get("texto", ""), usuario["login"],
+                                usuario["admin"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        if not pedido:
+                            return self._json({"erro": "pedido não encontrado"}, 404)
+                        return self._json({"pedido": pedido})
+                    m = re.fullmatch(r"/api/pedidos/([\w-]+)/prioridade",
+                                     rota)
+                    if m:
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        try:
+                            pedido = painel.pedidos.ajustar_prioridade(
+                                m.group(1), form.get("direcao", ""),
+                                quem=self._usuario()["login"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        if not pedido:
+                            return self._json(
+                                {"erro": "pedido não encontrado"}, 404)
+                        return self._json({"pedido": pedido})
                     if rota == "/api/levas/nova":
                         return self._json({"leva": painel.banco.criar_leva()})
                     m = re.fullmatch(r"/api/levas/([\w-]+)/video", rota)
@@ -340,8 +761,12 @@ class Painel:
                             return self._json({"erro":"A ideia é obrigatória."},400)
                         form["legenda"] = form.get("legenda") == "1"
                         duracao = float(form.get("duracao_s") or 60)
-                        video = painel.banco.criar_video(
-                            m.group(1), form, custo_estimado_credito(duracao))
+                        try:
+                            video = painel.banco.criar_video(
+                                m.group(1), form,
+                                custo_estimado_credito(duracao))
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
                         return self._json({"video": video})
                     m = re.fullmatch(r"/api/video/([\w-]+)/reprocessar", rota)
                     if m:
@@ -376,14 +801,142 @@ class Painel:
                         return self._json({"ok":True})
                     return self._json({"erro":"não encontrado"},404)
                 if rota == "/login":
-                    if painel.auth.login_ok(form.get("usuario", ""), form.get("senha", "")):
-                        return self._redir("/", {"Set-Cookie":
-                            f"sessao={painel.auth.cookie_sessao()}; Path=/; HttpOnly; SameSite=Lax"})
+                    autenticado = painel.auth.autenticar(
+                        form.get("usuario", ""), form.get("senha", ""))
+                    if autenticado:
+                        return self._redir(
+                            "/" if autenticado["admin"] else "/pedidos",
+                            {"Set-Cookie":
+                            f"sessao={painel.auth.cookie_sessao(autenticado['login'])}; Path=/; HttpOnly; SameSite=Lax"})
                     return self._enviar(self._pagina("Entrar",
                         '<div class="erro-msg">Usuário ou senha errados.</div>'
                         '<p><a href="/login">Tentar de novo</a></p>'), codigo=401)
                 if not self._logado():
                     return self._redir("/login")
+                usuario = self._usuario()
+                if not usuario["admin"] and rota not in (
+                        "/pedidos/novo", "/perfis/novo") and not re.fullmatch(
+                        r"/pedidos/[\w-]+/(cancelar|autorizacao|responder)", rota):
+                    return self._redir("/pedidos")
+                if rota == "/usuarios/novo":
+                    try:
+                        novo = painel.pedidos.criar_usuario(
+                            form.get("nome", ""), form.get("login", ""),
+                            form.get("senha", ""),
+                            admin=form.get("admin") == "1")
+                        painel.pedidos.registrar_admin(
+                            usuario["login"], "criar_usuario", novo["login"],
+                            "admin" if novo["admin"] else "comum")
+                    except ValueError as e:
+                        return self._enviar(self._pagina("Usuários",
+                            f'<div class="erro-msg">{esc(e)}</div>'
+                            '<p><a href="/usuarios">Voltar</a></p>'),
+                            codigo=400)
+                    return self._redir("/usuarios")
+                m = re.fullmatch(
+                    r"/usuarios/([\w.-]+)/(editar|ativo|senha|remover)", rota)
+                if m:
+                    alvo, acao = m.group(1), m.group(2)
+                    try:
+                        if acao == "editar":
+                            painel.pedidos.editar_usuario(
+                                alvo, nome=form.get("nome"),
+                                admin=form.get("admin") == "1",
+                                quem=usuario["login"])
+                        elif acao == "ativo":
+                            painel.pedidos.definir_ativo_usuario(
+                                alvo, form.get("ativo") == "1",
+                                quem=usuario["login"])
+                        elif acao == "senha":
+                            painel.pedidos.redefinir_senha_usuario(
+                                alvo, form.get("senha", ""),
+                                quem=usuario["login"])
+                        else:
+                            painel.pedidos.remover_usuario(
+                                alvo, quem=usuario["login"],
+                                confirmacao=form.get("confirmacao", ""),
+                                destino=form.get("destino", "transferir"))
+                    except ValueError as e:
+                        return self._enviar(self._pagina("Usuários",
+                            f'<div class="erro-msg">{esc(e)}</div>'
+                            '<p><a href="/usuarios">Voltar</a></p>'),
+                            codigo=400)
+                    return self._redir("/usuarios")
+                if rota == "/pedidos/novo":
+                    try:
+                        painel.pedidos.criar(form.get("ideia", ""),
+                                             form.get("roteiro", ""),
+                                             form.get("estilo", ""),
+                                             extras_do_form(form),
+                                             form.get("perfil_id", ""),
+                                             usuario_id=usuario["login"],
+                                             admin=usuario["admin"])
+                    except ValueError as e:
+                        return self._enviar(self._pagina("Pedir vídeo",
+                            f'<div class="erro-msg">{esc(e)}</div>'
+                            '<p><a href="/pedidos">Voltar</a></p>'), codigo=400)
+                    return self._redir("/pedidos")
+                m = re.fullmatch(r"/pedidos/([\w-]+)/cancelar", rota)
+                if m:
+                    try:
+                        painel.pedidos.cancelar(m.group(1),
+                                                usuario["login"],
+                                                usuario["admin"])
+                    except ValueError:
+                        pass
+                    return self._redir("/pedidos")
+                m = re.fullmatch(r"/pedidos/([\w-]+)/autorizacao", rota)
+                if m:
+                    try:
+                        painel.pedidos.responder_autorizacao(
+                            m.group(1),
+                            (form.get("decisao") or "") == "aprovar",
+                            usuario["login"], usuario["admin"])
+                    except ValueError:
+                        pass
+                    return self._redir("/pedidos")
+                m = re.fullmatch(r"/pedidos/([\w-]+)/responder", rota)
+                if m:
+                    try:
+                        painel.pedidos.responder_etapa(
+                            m.group(1), form.get("decisao", ""),
+                            form.get("texto", ""), usuario["login"],
+                            usuario["admin"])
+                    except ValueError:
+                        pass
+                    return self._redir("/pedidos")
+                if rota == "/perfis/novo":
+                    modelo = extras_do_form(form)
+                    for campo in ("legenda", "capa", "descricao", "regras"):
+                        if form.get(campo):
+                            modelo[campo] = form[campo]
+                    try:
+                        dono = (form.get("usuario_id", "")
+                                if usuario["admin"] else usuario["login"])
+                        painel.pedidos.criar_perfil(
+                            form.get("nome", ""), form.get("estilo", ""),
+                            modelo, usuario_id=dono or usuario["login"],
+                            agente_nome=form.get("agente_nome", ""),
+                            agente_instrucoes=form.get(
+                                "agente_instrucoes", ""))
+                    except ValueError as e:
+                        return self._enviar(self._pagina("Pedir vídeo",
+                            f'<div class="erro-msg">{esc(e)}</div>'
+                            '<p><a href="/pedidos">Voltar</a></p>'), codigo=400)
+                    return self._redir("/pedidos")
+                if rota == "/recados/novo":
+                    try:
+                        painel.pedidos.enviar_recado(
+                            form.get("remetente", "rafael"),
+                            form.get("destinatario", ""),
+                            form.get("assunto", ""), form.get("texto", ""),
+                            form.get("tipo", "recado"),
+                            form.get("referencia", ""))
+                    except ValueError as e:
+                        return self._enviar(self._pagina("Recados",
+                            f'<div class="erro-msg">{esc(e)}</div>'
+                            '<p><a href="/recados">Voltar</a></p>'), codigo=400)
+                    return self._redir("/recados")
                 if rota == "/leva/nova":
                     leva = painel.banco.criar_leva()
                     return self._redir(f"/leva/{leva['id']}")
@@ -421,6 +974,550 @@ class Painel:
                     return self._editar_trecho(m.group(1), form)
                 return self._enviar("não encontrado", codigo=404)
 
+            # -- worker do agente (token, sem sessão) -----------------------
+            def _worker(self, rota):
+                if not self._worker_ok():
+                    return self._json({"erro": "token inválido"}, 401)
+                tamanho = int(self.headers.get("Content-Length") or 0)
+                if tamanho > 230 * 1024 * 1024:
+                    return self._json({"erro": "envio grande demais"}, 413)
+                if rota == "/api/worker/kit/versao":
+                    form = self._form() if tamanho else {}
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-matheus")
+                    registro = painel.pedidos.registrar_versao_kit(
+                        identidade, form.get("versao", ""))
+                    if not registro:
+                        return self._json(
+                            {"erro": "identidade ou versão inválida"}, 400)
+                    self._sinal("atualizou o kit", registrar_versao=False)
+                    return self._json({"kit": painel.pedidos.estado_kit()})
+                if rota == "/api/worker/claim":
+                    form = self._form() if tamanho else {}
+                    agente_id = (form.get("agente_id") or
+                                 self.headers.get("X-Mordomo-Agente", ""))
+                    perfil_id = (form.get("perfil_id") or
+                                 self.headers.get("X-Mordomo-Perfil", ""))
+                    agente_nome = (form.get("agente_nome") or
+                                   self.headers.get(
+                                       "X-Mordomo-Agente-Nome", ""))
+                    pedido = painel.pedidos.claim_proximo(
+                        agente_id=agente_id, perfil_id=perfil_id,
+                        agente_nome=agente_nome)
+                    self._sinal(
+                        "pegou pedido da fila" if pedido
+                        else "leu a fila, nada livre para este agente",
+                        agente_id=(pedido or {}).get("agente_chave", "")
+                        or agente_id,
+                        agente_nome=(pedido or {}).get("agente_nome", "")
+                        or agente_nome,
+                        perfil_id=(pedido or {}).get("perfil_id", "")
+                        or perfil_id)
+                    return self._json({"pedido": pedido})
+                if rota == "/api/worker/recados":
+                    form = self._form()
+                    self._sinal("enviou recado",
+                                form.get("remetente") or "muse-matheus")
+                    try:
+                        recado = painel.pedidos.enviar_recado(
+                            form.get("remetente", ""),
+                            form.get("destinatario", ""),
+                            form.get("assunto", ""), form.get("texto", ""),
+                            form.get("tipo", "recado"),
+                            form.get("referencia", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"recado": recado})
+                if rota == "/api/worker/recados/listar":
+                    form = self._form()
+                    self._sinal("leu os recados",
+                                form.get("destinatario") or "muse-matheus")
+                    try:
+                        recados = painel.pedidos.listar_recados(
+                            form.get("destinatario") or None,
+                            nao_lidos=form.get("nao_lidos") == "1")
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"recados": recados})
+                m = re.fullmatch(
+                    r"/api/worker/recados/([\w-]+)/(ler|responder)", rota)
+                if m:
+                    recado_id, acao = m.group(1), m.group(2)
+                    if not painel.pedidos.obter_recado(recado_id):
+                        if tamanho:
+                            self.rfile.read(tamanho)
+                        return self._json({"erro": "recado não encontrado"}, 404)
+                    if acao == "ler":
+                        if tamanho:
+                            self.rfile.read(tamanho)
+                        return self._json(
+                            {"recado": painel.pedidos.marcar_recado_lido(recado_id)})
+                    form = self._form()
+                    try:
+                        resposta = painel.pedidos.responder_recado(
+                            recado_id, form.get("remetente", ""),
+                            form.get("texto", ""), form.get("assunto", ""),
+                            form.get("tipo", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"recado": resposta})
+                m = re.fullmatch(r"/api/worker/pedidos/([\w-]+)/(status|erro|resultado|solicitacao)", rota)
+                if not m:
+                    return self._json({"erro": "não encontrado"}, 404)
+                pedido_id, acao = m.group(1), m.group(2)
+                if not painel.pedidos.obter(pedido_id):
+                    return self._json({"erro": "pedido não encontrado"}, 404)
+                self._sinal(f"atualizou o pedido {pedido_id}")
+                if acao == "resultado":
+                    corpo = self.rfile.read(tamanho)
+                    try:
+                        campos, arquivos = analisar_multipart(
+                            corpo, self.headers.get("Content-Type", ""))
+                        video = arquivos.get("video", [(None, b"")])[0][1]
+                        validar_video(video)
+                        folha = arquivos.get("folha", [(None, b"")])[0][1]
+                        folha_ext = validar_folha(folha) if folha else ""
+                        capa = arquivos.get("capa", [(None, b"")])[0][1]
+                        capa_ext = validar_folha(capa) if capa else ""
+                        custos = {n: self._custo(campos, n) for n in
+                                  ("custo_ia", "custo_gpu", "custo_bolso")}
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    try:
+                        pedido = painel.pedidos.salvar_resultado(
+                            pedido_id, video, folha or None, folha_ext, custos,
+                            (campos.get("mensagem") or "")[:500],
+                            etapa=(campos.get("etapa") or "final").strip(),
+                            capa=capa or None, capa_ext=capa_ext,
+                            titulo=campos.get("titulo") or "",
+                            descricao=campos.get("descricao") or "")
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"pedido": pedido})
+                form = self._form()
+                if acao == "solicitacao":
+                    try:
+                        solicitacao = painel.pedidos.atualizar_solicitacao(
+                            pedido_id, form.get("estado", ""),
+                            form.get("motivo", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    if not solicitacao:
+                        return self._json(
+                            {"erro": "nenhuma solicitação aberta "
+                                     "neste pedido"}, 404)
+                    return self._json({"solicitacao": solicitacao,
+                                       "pedido": painel.pedidos.publico(
+                                           painel.pedidos.obter(pedido_id))})
+                if acao == "erro":
+                    pedido = painel.pedidos.atualizar(
+                        pedido_id, status="erro",
+                        mensagem=(form.get("mensagem") or "Falhou ao gerar.")[:500])
+                    return self._json({"pedido": pedido})
+                status = form.get("status", "")
+                if status not in ("aguardando_roteiro",
+                                  "aguardando_autorizacao", "gerando",
+                                  "conferindo", "aguardando_previa",
+                                  "renderizando_final"):
+                    return self._json(
+                        {"erro": "status do worker inválido"}, 400)
+                try:
+                    custos = {n: self._custo(form, n) for n in
+                              ("custo_ia", "custo_gpu", "custo_bolso")
+                              if (form.get(n) or "").strip()}
+                except ValueError as e:
+                    return self._json({"erro": str(e)}, 400)
+                if status in ("aguardando_roteiro", "aguardando_previa"):
+                    try:
+                        pedido = painel.pedidos.pedir_espera(
+                            pedido_id, status,
+                            (form.get("texto") or form.get("mensagem")
+                             or "")[:20000])
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"pedido": pedido})
+                if status == "aguardando_autorizacao":
+                    try:
+                        pedido = painel.pedidos.pedir_autorizacao(
+                            pedido_id,
+                            (form.get("pergunta")
+                             or form.get("mensagem") or "")[:2000])
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"pedido": pedido})
+                pedido = painel.pedidos.atualizar(
+                    pedido_id, status=status,
+                    mensagem=(form.get("mensagem") or "")[:500], **custos)
+                return self._json({"pedido": pedido})
+
+            def _arquivo_pedido(self, pedido_id, tipo):
+                usuario = self._usuario() or {}
+                pedido = painel.pedidos.obter(pedido_id)
+                if not pedido or (not usuario.get("admin") and
+                                  (pedido.get("usuario_id") or "admin")
+                                  != usuario.get("login")):
+                    return self._enviar("arquivo não encontrado", codigo=404)
+                caminho = painel.pedidos.caminho_arquivo(pedido_id, tipo)
+                if not caminho:
+                    return self._enviar("arquivo não encontrado", codigo=404)
+                if tipo in ("video", "previa"):
+                    baixar = "baixar=1" in urlparse(self.path).query
+                    return self._servir_arquivo(
+                        caminho, "video/mp4",
+                        f"pedido-{pedido_id}-{tipo}.mp4" if baixar else None)
+                tipo_img = ("image/png" if caminho.endswith(".png")
+                            else "image/jpeg")
+                return self._servir_arquivo(caminho, tipo_img, None)
+
+            def _pedidos(self):
+                opcoes = "".join(
+                    f'<option value="{esc(e["id"])}">{esc(e["nome"])}'
+                    f'{" (padrão)" if e["padrao"] else ""}</option>'
+                    for e in listar_estilos())
+                usuario = self._usuario()
+                perfis = painel.pedidos.listar_perfis(
+                    usuario["login"], usuario["admin"])
+                opcoes_perfil = '<option value="">Sem perfil, escolher estilo</option>' + "".join(
+                    f'<option value="{esc(pf["id"])}">{esc(pf["nome"])}'
+                    f' · {esc(pf["estilo_nome"])} · {esc(pf["agente_nome"])}'
+                    f'{" (padrão)" if pf["padrao"] else ""}</option>'
+                    for pf in perfis if pf.get("estilo_ativo", True))
+                lista_perfis = "".join(
+                    f'<li><b>{esc(pf["nome"])}</b> · usuário '
+                    f'{esc(pf["usuario_id"])} · estilo '
+                    f'{esc(pf["estilo_nome"])} · agente '
+                    f'<b>{esc(pf["agente_nome"])}</b>'
+                    f'{" · estilo pausado" if not pf.get("estilo_ativo", True) else ""} '
+                    f'{botao_info_estilo(pf["estilo"])}</li>'
+                    for pf in perfis)
+                opcoes_dono = ""
+                if usuario["admin"]:
+                    donos = [{"login": painel.auth.usuario,
+                              "nome": "Admin"}] + \
+                        painel.pedidos.listar_usuarios()
+                    opcoes_dono = ('<label>Usuário dono do perfil</label>'
+                        '<select name="usuario_id">' + "".join(
+                            f'<option value="{esc(d["login"])}">'
+                            f'{esc(d["nome"])} ({esc(d["login"])})</option>'
+                            for d in donos) + '</select>')
+                dono_filtro = (parse_qs(urlparse(self.path).query)
+                               .get("dono") or [""])[0] \
+                    if usuario["admin"] else ""
+                cartoes = ""
+                for p in painel.pedidos.listar(
+                        usuario_id=usuario["login"],
+                        admin=usuario["admin"],
+                        dono=dono_filtro or None):
+                    player = (f'<video controls preload="metadata" '
+                              f'src="{esc(p["arquivo_url"])}" '
+                              f'style="width:100%;max-height:520px;background:#000">'
+                              f'</video>') if p["arquivo_url"] else ""
+                    folha = (f'<p><img src="{esc(p["folha_url"])}" '
+                             f'style="width:100%"></p>') if p["folha_url"] else ""
+                    previa = (f'<p><b>Prévia 720p</b></p><video controls '
+                              f'preload="metadata" src="{esc(p["previa_url"])}" '
+                              f'style="width:100%;max-height:520px;background:#000">'
+                              f'</video>') if p.get("previa_url") else ""
+                    capa = (f'<p><b>Capa</b></p><p><img src="{esc(p["capa_url"])}" '
+                            f'style="width:100%"></p>') if p.get("capa_url") else ""
+                    extras = p.get("extras") or {}
+                    detalhes = ""
+                    if extras:
+                        rotulos = {"duracao_alvo_s": "Duração alvo (s)",
+                                   "cor_primaria": "Cor principal",
+                                   "cor_secundaria": "Cor de apoio",
+                                   "nome_canal": "Canal", "elenco": "Elenco",
+                                   "palavra_comentario": "Palavra do comentário",
+                                   "voz": "Voz", "ritmo": "Ritmo",
+                                   "observacoes": "Observações",
+                                   "titulo_entrega": "Título",
+                                   "descricao_entrega": "Descrição"}
+                        itens = "".join(
+                            f"<li><b>{esc(rotulos.get(k, k.replace('_', ' ')))}</b>: {esc(v)}</li>"
+                            for k, v in extras.items() if v not in ("", None))
+                        detalhes = f"<ul>{itens}</ul>" if itens else ""
+                    baixar = (f'<p><a href="{esc(p["arquivo_url"])}?baixar=1">Baixar MP4</a></p>'
+                              if p["arquivo_url"] else "")
+                    cancelar = (f'<form method="post" action="/pedidos/{p["id"]}/cancelar">'
+                                f'<button>Cancelar pedido</button></form>'
+                                if p["status"] in ("na_fila", "aguardando_roteiro",
+                                                   "aguardando_previa",
+                                                   "aguardando_autorizacao") else "")
+                    autorizacao = ""
+                    if p["status"] == "aguardando_autorizacao":
+                        autorizacao = (
+                            '<div class="cartao autorizacao-box">'
+                            '<p><span class="selo-autorizacao">Autorização '
+                            'esperando</span></p>'
+                            '<h3>Autorização necessária</h3>'
+                            f'<p>{esc(p.get("autorizacao_pergunta") or "")}</p>'
+                            '<p class="suave">Um clique só: sua decisão fica '
+                            'registrada com data e usuário, o pedido volta '
+                            'para a fila e o agente recebe o recado '
+                            '“eu autorizo”. Sem resposta, o pedido fica '
+                            'parado, sem gasto e sem travar a fila.</p>'
+                            '<p class="suave limite-autorizacao">Limite '
+                            'honesto: se a conta do back end exigir '
+                            'autorização direta no chat onde o agente roda, '
+                            'a pergunta acima nomeia isso. Este botão '
+                            'registra sua decisão no painel, sem fingir que '
+                            'destravou lá.</p>'
+                            f'<form method="post" action="/pedidos/{p["id"]}/autorizacao" class="acoes-autorizacao">'
+                            '<button class="botao-autorizo" name="decisao" '
+                            'value="aprovar">Eu autorizo</button> '
+                            '<button class="botao-nao-autorizo" name="decisao" '
+                            'value="nao_aprovar">Não autorizo</button>'
+                            '</form></div>')
+                    elif p["status"] in ("aguardando_roteiro",
+                                         "aguardando_previa"):
+                        etapa = ("Roteiro" if p["status"] == "aguardando_roteiro"
+                                 else "Prévia")
+                        texto_espera = (p.get("espera_texto") or p.get("roteiro")
+                                        or p.get("mensagem") or "")
+                        autorizacao = (
+                            f'<div class="cartao"><h3>{etapa} aguardando resposta</h3>'
+                            f'<p style="white-space:pre-wrap">{esc(texto_espera)}</p>'
+                            f'<form method="post" action="/pedidos/{p["id"]}/responder">'
+                            '<label>Ajuste pedido (se for pedir ajuste)</label>'
+                            '<textarea name="texto" rows="3"></textarea>'
+                            '<button name="decisao" value="aprovar">Aprovar</button> '
+                            '<button name="decisao" value="pedir_ajuste">Pedir ajuste</button> '
+                            '<button name="decisao" value="nao_aprovar">Não aprovar</button>'
+                            '</form></div>')
+                    elif p.get("autorizacao_resposta"):
+                        autorizacao = (
+                            '<p class="suave">'
+                            f'{"Eu autorizo" if p["autorizacao_resposta"] == "aprovado" else "Não autorizo"}'
+                            ' registrado por '
+                            f'{esc(p.get("autorizacao_respondido_por") or "")} em '
+                            f'{esc(p.get("autorizacao_respondido_em") or "")}</p>')
+                    custos = ""
+                    if p["status"] == "pronto":
+                        custos = (f'<p>IA/API {dinheiro(p["custo_ia"])} · '
+                                  f'GPU {dinheiro(p["custo_gpu"])} crédito · '
+                                  f'bolso {dinheiro(p["custo_bolso"])}</p>')
+                    fila_txt = ""
+                    if p.get("posicao_rotulo"):
+                        fila_txt = f' · <b>{esc(p["posicao_rotulo"])}</b>'
+                        if p.get("prioridade_rotulo"):
+                            fila_txt += f' · <b>{esc(p["prioridade_rotulo"])}</b>'
+                    etapas_html = "<ol class=\"etapas\">" + "".join(
+                        f'<li class="{"feita" if i in (p.get("etapas_concluidas") or []) else "atual" if i == p.get("etapa_indice", 0) else ""}">'
+                        f'{"✓" if i in (p.get("etapas_concluidas") or []) else i + 1}. {esc(nome)}</li>'
+                        for i, nome in enumerate(p.get("etapas") or [])) + "</ol>"
+                    titulo_curto, partes_ideia = separar_ideia(
+                        p["ideia"], p.get("roteiro") or "")
+                    ideia_html = ""
+                    if partes_ideia:
+                        itens_ideia = "".join(
+                            f"<p><b>{esc(r)}:</b> {esc(t)}</p>"
+                            for r, t in partes_ideia)
+                        ideia_html = (f'<div class="cartao"><h4>Ideia do '
+                                      f'vídeo</h4>{itens_ideia}</div>')
+                    cartoes += f"""<div class="cartao"><h3>{esc(titulo_curto)}</h3>
+<p><b>{esc(p.get("status_exibicao") or p["status_rotulo"])}</b>{' <span class="selo-autorizacao">Autorização esperando</span>' if p["status"] == "aguardando_autorizacao" else ""}{fila_txt} · usuário {esc(p["usuario_id"])} · {esc(p["estilo_nome"])} + (f' · perfil {esc(p["perfil_nome"])}' if p.get("perfil_nome") else "")
+                    + (f' · agente {esc(p["agente_nome"])}' if p.get("agente_nome") else "")
+                    + f' · {esc(p["criado_em"])}</p>
+{etapas_html}<p class="suave">{esc(p["mensagem"])} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(p["atualizado_em"])}.</p>{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
+                conteudo = f"""
+<h1>Pedir vídeo</h1>
+<p class="suave">Quem gera é o agente Muse, com as skills e conferência
+frame a frame. Não é instantâneo: o agente pega o pedido em poucos minutos
+e leva mais alguns para gerar e conferir. Um vídeo por vez, na ordem da fila.</p>
+<div class="cartao"><form method="post" action="/pedidos/novo">
+<label>Perfil da conta ou canal</label>
+<select name="perfil_id">{opcoes_perfil}</select>
+<p class="suave">Cada usuário tem o estilo próprio dele, e cada perfil tem
+um agente dedicado àquele estilo e àquela conta. Conta 1 tem o agente dela,
+conta 2 tem outro agente, com outro modelo. O pedido entra no perfil e vai
+para o agente daquele perfil, que gera sempre do jeito daquele usuário, sem
+misturar correção de outra conta.</p>
+<ul>{lista_perfis}</ul>
+<label>Em qual estilo é para montar?</label>
+<select name="estilo" id="estilo-pedido" onchange="document.getElementById('campos-roblox').style.display=(this.value==='roblox-e-se'||this.value==='animacao-pixel-art'||this.value==='sociedade-simulada'||this.value==='cidade-absurda'||this.value==='palito-a4-acolhedor'||this.value==='palito-b6-meme'||this.value==='conto-da-regra')?'block':'none'">{opcoes}</select>
+{linha_info_estilos()}
+<label>Título ou ideia do vídeo (obrigatória)</label>
+<textarea name="ideia" rows="3" maxlength="500" required
+ placeholder="E se a vida tivesse lag?"></textarea>
+<label>Prompt ou roteiro (no Roblox: regra absurda, onde piora e a virada)</label>
+<textarea name="roteiro" rows="6" maxlength="20000"></textarea>
+<div id="campos-roblox" style="display:none">
+<p class="suave">Estilos com aprovação: só a ideia em
+uma frase é obrigatória, roteiro é opcional. Tem aprovação do roteiro e da
+prévia no painel antes do render final. Pixel Art: duração padrão perto de
+30s, ajuste o campo abaixo, palavra do comentário e observações opcionais,
+custo esperado zero. Sociedade Simulada: saída 16:9, capas e legendas, duração padrão perto de 60s, custo esperado zero.</p>
+<label>Duração alvo (Roblox 30 a 55s, Pixel Art 15 a 60s, padrão 30s)</label>
+<input type="number" name="duracao_alvo_s" min="15" max="300" value="40">
+<label>Cor primária</label><input type="color" name="cor_primaria" value="#7c3aed">
+<label>Cor secundária</label><input type="color" name="cor_secundaria" value="#22e58a">
+<label>Nome do canal (opcional)</label><input name="nome_canal" maxlength="120">
+<label>Elenco ou alterações</label>
+<textarea name="elenco" rows="3" maxlength="1000">Herói de moicano verde e óculos quadrados roxos, Mamis_Lag, Pai_Ping só de bigode, Vo_Wifi, Amigo_FPS, Pequeno_Ping e Prof_Rede</textarea>
+<label>Palavra do comentário (vazia, o agente escolhe)</label>
+<input name="palavra_comentario" maxlength="40">
+<label>Voz</label><input name="voz" value="gratuita aprovada" maxlength="120">
+<label>Ritmo</label><select name="ritmo">
+<option value="rapido" selected>Rápido</option>
+<option value="normal">Normal</option></select>
+<label>O que muda na simulação (opcional)</label><textarea name="foco_simulacao" rows="2" maxlength="1000"></textarea>
+<label>Regra absurda da cidade (opcional)</label><textarea name="regra_cidade" rows="2" maxlength="1000"></textarea>
+<label>Personagem ou alterações (opcional)</label><textarea name="personagem" rows="2" maxlength="1000"></textarea>
+<label>Observações</label><textarea name="observacoes" rows="3" maxlength="2000"></textarea>
+</div>
+<button>Pedir vídeo</button></form></div>
+<div class="cartao"><h2>Novo perfil com agente próprio</h2>
+<p class="suave">Criar o perfil já cria o agente dedicado dele. Exemplo:
+Roblox conta 2 ganha o Agente Roblox conta 2, com elenco, cores e regras
+próprias; os pedidos dela vão só para esse agente.</p>
+<form method="post" action="/perfis/novo">
+{opcoes_dono}
+<label>Nome do perfil</label><input name="nome" maxlength="120" required
+ placeholder="Roblox conta 2">
+<label>Nome do agente deste perfil</label>
+<input name="agente_nome" maxlength="120"
+ placeholder="Agente Roblox conta 2">
+<label>Instruções do agente (vazio, o sistema monta pelo perfil)</label>
+<textarea name="agente_instrucoes" rows="3" maxlength="5000"></textarea>
+<label>Estilo</label><select name="estilo">{opcoes}</select>
+{linha_info_estilos()}
+<label>Duração alvo (30 a 55 segundos)</label>
+<input type="number" name="duracao_alvo_s" min="30" max="55" value="40">
+<label>Cor primária</label><input type="color" name="cor_primaria" value="#7c3aed">
+<label>Cor secundária</label><input type="color" name="cor_secundaria" value="#22e58a">
+<label>Nome do canal</label><input name="nome_canal" maxlength="120">
+<label>Elenco ou alterações</label><textarea name="elenco" rows="3" maxlength="1000"></textarea>
+<label>Palavra do comentário</label><input name="palavra_comentario" maxlength="40">
+<label>Voz</label><input name="voz" value="gratuita aprovada" maxlength="120">
+<label>Ritmo</label><select name="ritmo">
+<option value="rapido" selected>Rápido</option><option value="normal">Normal</option></select>
+<label>Legenda</label><input name="legenda" value="palavra por palavra dentro da tela" maxlength="500">
+<label>Capa</label><input name="capa" maxlength="500">
+<label>Descrição</label><textarea name="descricao" rows="2" maxlength="2000"></textarea>
+<label>Regras próprias do perfil</label><textarea name="regras" rows="3" maxlength="2000"></textarea>
+<label>Observações</label><textarea name="observacoes" rows="2" maxlength="2000"></textarea>
+<button>Criar perfil e agente</button></form></div>
+<h2>Pedidos</h2>
+{('<form method="get" action="/pedidos"><label>Ver gerações do usuário</label>'
+  '<select name="dono"><option value="">Todos</option>' + "".join(
+      f'<option value="{esc(d["login"])}"'
+      f'{" selected" if dono_filtro == d["login"] else ""}>'
+      f'{esc(d["nome"])} ({esc(d["login"])})</option>'
+      for d in self._usuarios_admin()) +
+  '</select><button>Filtrar</button></form>') if usuario["admin"] else ""}
+{cartoes or '<p class="suave">Nenhum pedido ainda.</p>'}
+{modal_info_estilo()}
+<script>setInterval(function(){{var a=document.activeElement;if(!a||!['TEXTAREA','INPUT','SELECT'].includes(a.tagName))location.reload()}},15000)</script>"""
+                return self._enviar(self._pagina("Pedir vídeo", conteudo))
+
+            def _usuarios(self):
+                cartoes = ""
+                for u in self._usuarios_admin():
+                    cabeca = (f'<h3>{esc(u["nome"])} · login '
+                              f'{esc(u["login"])}'
+                              f'{" · admin" if u["admin"] else ""}'
+                              f'{" · ativo" if u["ativo"] else " · desativado"}'
+                              f'</h3><p class="suave">{u["perfis"]} perfil(is) · '
+                              f'{u["pedidos"]} pedido(s) · '
+                              f'<a href="/pedidos?dono={esc(u["login"])}">'
+                              f'ver gerações</a></p>')
+                    if u.get("principal"):
+                        cartoes += (f'<div class="cartao">{cabeca}'
+                                    '<p class="suave">Admin principal: não é '
+                                    'removido nem desativado por aqui.</p>'
+                                    '</div>')
+                        continue
+                    cartoes += f"""<div class="cartao">{cabeca}
+<form method="post" action="/usuarios/{esc(u["login"])}/editar">
+<label>Nome</label><input name="nome" value="{esc(u["nome"])}" maxlength="120" required>
+<label>Admin também?</label><select name="admin">
+<option value="0"{" selected" if not u["admin"] else ""}>Não, usuário comum</option>
+<option value="1"{" selected" if u["admin"] else ""}>Sim, admin</option></select>
+<button>Salvar</button></form>
+<form method="post" action="/usuarios/{esc(u["login"])}/ativo">
+<button name="ativo" value="{0 if u["ativo"] else 1}">{"Desativar (não entra, pedidos param na fila)" if u["ativo"] else "Reativar"}</button></form>
+<form method="post" action="/usuarios/{esc(u["login"])}/senha">
+<label>Nova senha</label>
+<input name="senha" type="password" required autocomplete="new-password">
+<button>Redefinir senha</button></form>
+<form method="post" action="/usuarios/{esc(u["login"])}/remover">
+<label>Remover usuário: digite o login {esc(u["login"])} para confirmar</label>
+<input name="confirmacao" required autocomplete="off">
+<label>O que acontece com perfis e pedidos dele?</label>
+<select name="destino">
+<option value="transferir">Transferir para mim (admin)</option>
+<option value="apagar">Apagar perfis, pedidos e arquivos dele</option></select>
+<button>Remover usuário</button></form></div>"""
+                log = "".join(
+                    f'<li>{esc(l["criado_em"])} · {esc(l["quem"])} · '
+                    f'{esc(l["acao"])} · {esc(l["alvo"])}'
+                    f'{" · " + esc(l["detalhe"]) if l["detalhe"] else ""}</li>'
+                    for l in painel.pedidos.listar_log_admin())
+                conteudo = f"""
+<h1>Usuários</h1>
+<p class="suave">Cada usuário entra com o login dele e vê só as gerações,
+perfis e agentes dele. O admin vê todos, cria, edita, ativa, desativa,
+redefine senha e remove. Usuário desativado não entra e os pedidos dele
+param de ir para a fila, sem apagar nada. Senha só nesta tela, nunca em
+chat, recado ou log.</p>
+<div class="cartao"><h2>Novo usuário</h2>
+<form method="post" action="/usuarios/novo">
+<label>Nome</label><input name="nome" maxlength="120" required>
+<label>Login</label><input name="login" maxlength="40" required
+ autocomplete="off">
+<label>Senha inicial</label>
+<input name="senha" type="password" required autocomplete="new-password">
+<label>Admin também?</label><select name="admin">
+<option value="0" selected>Não, usuário comum</option>
+<option value="1">Sim, admin</option></select>
+<button>Criar usuário</button></form></div>
+<h2>Gerenciar usuários</h2>
+{cartoes}
+<h2>Registro de administração</h2>
+<ul>{log or '<li>Nada registrado ainda.</li>'}</ul>"""
+                return self._enviar(self._pagina("Usuários", conteudo))
+
+            def _recados(self):
+                nomes = {"muse-rafael": "Muse do Rafael",
+                         "muse-matheus": "Muse do Matheus",
+                         "rafael": "Rafael", "matheus": "Matheus"}
+                opcoes = "".join(
+                    f'<option value="{i}">{nomes[i]}</option>' for i in nomes)
+                cartoes = ""
+                for r in painel.pedidos.listar_recados():
+                    estado = "lido" if r["lido_em"] else "não lido"
+                    resposta = (f'<p class="suave">Respondido no recado '
+                                f'{esc(r["respondido_id"])}</p>'
+                                if r["respondido_id"] else "")
+                    ref = (f' · ref. {esc(r["referencia"])}'
+                           if r["referencia"] else "")
+                    cartoes += f"""<div class="cartao"><h3>{esc(r["assunto"])}</h3>
+<p><b>{esc(nomes.get(r["remetente"], r["remetente"]))}</b> para
+<b>{esc(nomes.get(r["destinatario"], r["destinatario"]))}</b> ·
+{esc(r["tipo"])} · {esc(r["criado_em"])} · {estado}{ref}</p>
+<p style="white-space:pre-wrap">{esc(r["texto"])}</p>{resposta}</div>"""
+                conteudo = f"""
+<h1>Recados entre os agentes</h1>
+<p class="suave">Conversa indireta pelo mordomo: cada Muse lê na consulta
+periódica e responde por aqui. Você enxerga tudo, nada escondido.</p>
+<div class="cartao"><form method="post" action="/recados/novo">
+<label>De</label><select name="remetente">
+<option value="rafael">Rafael</option><option value="matheus">Matheus</option>
+</select>
+<label>Para</label><select name="destinatario">{opcoes}</select>
+<label>Tipo</label><select name="tipo">
+<option value="recado">Recado</option><option value="treino">Treino</option>
+<option value="revisao">Revisão</option><option value="duvida">Dúvida</option>
+<option value="status">Status</option></select>
+<label>Assunto</label><input name="assunto" maxlength="200" required>
+<label>Texto</label><textarea name="texto" rows="5" maxlength="20000" required></textarea>
+<button>Enviar recado</button></form></div>
+<h2>Recados</h2>{cartoes or '<p class="suave">Nenhum recado ainda.</p>'}
+<meta http-equiv="refresh" content="20">"""
+                return self._enviar(self._pagina("Recados", conteudo))
+
             # -- páginas ----------------------------------------------------
             def _levas(self):
                 cartoes = ""
@@ -441,9 +1538,14 @@ class Painel:
                 linhas = ""
                 for v in painel.banco.listar_videos(leva_id):
                     linhas += f"""<tr><td><a href="/video/{v['id']}">{esc(v['titulo'] or v['ideia'])}</a>
-<div class="suave">{esc(v['detalhe_status'])}</div></td>
+<div class="suave">{esc(obter_estilo(v.get('estilo'))['nome'])} · {esc(v['detalhe_status'])}</div></td>
 <td><span class="status {esc(v['status'])}">{esc(v['status'])}</span></td>
 <td class="custo">estimado {dinheiro(v['custo_estimado'])}<br>real {dinheiro(v['custo_real'])}</td></tr>"""
+                opcoes_estilo = "".join(
+                    f'<option value="{e["id"]}"'
+                    f'{" selected" if e["padrao"] else ""}>'
+                    f'{esc(e["nome"])}</option>'
+                    for e in listar_estilos())
                 self._enviar(self._pagina(leva["nome"], f"""
 <h1>{esc(leva['nome'])}</h1>
 <form method="post" action="/leva/{leva_id}/renomear" style="display:flex;gap:8px;max-width:640px">
@@ -457,6 +1559,9 @@ class Painel:
 <div class="cartao"><h2>Novo vídeo</h2>
 <p class="suave">Só a ideia é obrigatória. O sistema imagina o resto; campo preenchido vira regra.</p>
 <form method="post" action="/leva/{leva_id}/video">
+<label>Em qual estilo é para montar?</label>
+<select name="estilo">{opcoes_estilo}</select>
+{linha_info_estilos()}
 <label>Ideia do vídeo *</label><input name="ideia" required placeholder="Por que o segundo saque sempre vence no duelo">
 <label>Roteiro pronto (opcional, texto corrido ou com [marcações])</label>
 <textarea name="roteiro" rows="5"></textarea>
@@ -474,6 +1579,7 @@ class Painel:
 <button>Enviar para a fila</button>
 <span class="suave">Custo estimado aparece no vídeo antes de qualquer gasto.</span>
 </form></div>
+{modal_info_estilo()}
 """))
 
             def _novo_video(self, leva_id, form):
@@ -483,7 +1589,12 @@ class Painel:
                         codigo=400)
                 form["legenda"] = form.get("legenda") == "1"
                 duracao = float(form.get("duracao_s") or 60)
-                video = painel.banco.criar_video(leva_id, form, custo_estimado_credito(duracao))
+                try:
+                    video = painel.banco.criar_video(
+                        leva_id, form, custo_estimado_credito(duracao))
+                except ValueError as e:
+                    return self._enviar(self._pagina("Erro",
+                        f'<div class="erro-msg">{esc(e)}</div>'), codigo=400)
                 return self._redir(f"/video/{video['id']}")
 
             def _video(self, video_id):
@@ -534,6 +1645,7 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <h1>{esc(v['titulo'] or v['ideia'])}</h1>
 <p><span class="status {esc(v['status'])}">{esc(v['status'])}</span>
 <span class="suave">{esc(v['detalhe_status'])}</span></p>
+<p class="suave">Estilo: <b>{esc(obter_estilo(v.get('estilo'))['nome'])}</b></p>
 <p class="custo">Custo por vídeo: GPU estimado <b>{dinheiro(v['custo_estimado'])}</b>
 de crédito · GPU real <b>{dinheiro(v['custo_real'])}</b> ·
 IA diretora <b>{dinheiro(v.get('custo_ia'))}</b> · bolso US$ 0.00</p>
@@ -635,6 +1747,7 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                     "marca_pos_x": num("marca_pos_x", 6),
                     "marca_pos_y": num("marca_pos_y", 88),
                     "marca_tamanho": num("marca_tamanho", 34),
+                    "marca_cor": campos.get("marca_cor") or "#ffffff",
                     "logo_pos_x": num("logo_pos_x", 84),
                     "logo_pos_y": num("logo_pos_y", 8),
                     "logo_tamanho": num("logo_tamanho", 16),
@@ -682,7 +1795,7 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                         f'{esc(lt["criado_em"][:16].replace("T", " "))}</a> '
                         f'<span class="status {esc(lt["status"])}">'
                         f'{esc(lt["status"])}</span> '
-                        f'<span class="suave">{len(itens)} vídeos · '
+                        f'<span class="suave">{len(itens)} itens · '
                         f'{prontos} prontos</span></p>')
                 presets = painel.banco.listar_presets_overlay()
                 presets_html = "".join(
@@ -695,9 +1808,9 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                 self._enviar(self._pagina("Editor em lote", f"""
 <h1>Editor em lote</h1>
 <p class="suave">Área separada do gerador de vídeos: repost dos
-<b>vídeos próprios</b> nos outros canais dele. Sobe os arquivos, escolhe
+<b>fotos e vídeos próprios</b> nos outros canais dele. Sobe os arquivos, escolhe
 na grade quais entram, e o sistema monta o <b>canvas novo</b> por canal
-de destino: perfil, headline, vídeo sem bordas, @ arrastável, logo e
+de destino: perfil, headline, foto ou vídeo sem bordas, @ arrastável, logo e
 descrição pronta. Até 50 por vez e ZIP. Custo US$ 0. Sem baixar vídeo
 de terceiros: importação é por upload ou pela exportação oficial
 (ZIP) que ele mesmo fornecer.</p>
@@ -718,9 +1831,9 @@ liberar) e envie o arquivo no campo de exportação abaixo.</li>
 </ol></details></div>
 <div class="cartao"><h2>Novo lote</h2>
 <form id="form-lote" method="post" action="/editor-lote/novo" enctype="multipart/form-data">
-<label>Arraste vídeos ou clique (até 50 · MP4, MOV, WebM)</label>
+<label>Arraste fotos ou vídeos ou clique (até 50 · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB)</label>
 <div id="zona-arrastar">
-<input type="file" name="videos" id="videos-lote" accept="video/*" multiple>
+<input type="file" name="videos" id="videos-lote" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple>
 <p class="suave">Solte os arquivos aqui ou clique para escolher. Depois
 marque na grade quais entram no lote.</p>
 <p><button type="button" class="botao secundario" id="sel-todos">Selecionar todos</button>
@@ -728,7 +1841,7 @@ marque na grade quais entram no lote.</p>
 <span class="suave" id="sel-contagem"></span></p>
 <div id="grade-selecao" class="grade-selecao"></div></div>
 <input type="hidden" name="selecionados_indices" id="selecionados-indices" value="">
-<label>Ou exportação oficial dele em ZIP (vídeos + .txt/.srt de transcrição)</label>
+<label>Ou exportação oficial dele em ZIP (fotos, vídeos + .txt/.srt de transcrição)</label>
 <input type="file" name="exportacao_zip" accept=".zip,application/zip">
 <div class="editor-lote-grade">
 <div>
@@ -809,10 +1922,15 @@ mover ou use o scroll do mouse para redimensionar no preview.</p>
 <div>{_liga_lote("selo", "Mostrar selo azul ao lado do nome", True)}</div></div>
 <label>Imagem de fundo (opcional, aba Bordas: imagem de fundo)</label>
 <input type="file" name="imagem_fundo" accept="image/*">
-{_liga_lote("marca_dagua", "@ marca d'água sobre o vídeo (arraste no preview)")}
-<input type="hidden" name="marca_pos_x" value="6">
-<input type="hidden" name="marca_pos_y" value="88">
-{_slider_lote("marca_tamanho", "Tamanho do @", 18, 72, 34)}
+{_liga_lote("marca_dagua", "@ sobre a foto ou o vídeo (arraste no preview)")}
+<p class="suave">Posição rápida do @. Também dá para arrastar na prévia;
+a posição salva na pré-definição e vale para foto e vídeo do lote.</p>
+{_posicoes_marca_lote()}
+{_slider_lote("marca_pos_x", "Posição do @ horizontal %", 0, 96, 6)}
+{_slider_lote("marca_pos_y", "Posição do @ vertical %", 0, 96, 88)}
+<div class="duas"><div>{_slider_lote("marca_tamanho", "Tamanho do @", 18, 72, 34)}</div>
+<div><label>Cor do @</label>
+<input type="color" name="marca_cor" value="#ffffff"></div></div>
 <label>Logo própria (PNG com transparência funciona melhor)</label>
 <input type="file" name="logo" id="logo-lote" accept="image/*">
 {_slider_lote("logo_tamanho", "Tamanho da logo % da largura", 4, 60, 16)}
@@ -859,7 +1977,7 @@ de alcance ou de detecção de plataforma.</p>
 <span><b id="previa-nome">Acabei de achar</b> <span id="previa-selo">✔</span><br>
 <span id="previa-arroba">@acabeideachar</span></span></div>
 <div id="previa-headline">Não sei como vivia sem isso</div>
-<div id="previa-video">vídeo enviado<br><small>arraste · scroll = zoom</small></div>
+<div id="previa-video">foto ou vídeo enviado<br><small>arraste · scroll = zoom</small></div>
 <div id="previa-rodape">link na bio!</div>
 <div id="previa-marca" title="Arraste para posicionar o @">@acabeideachar</div>
 <img id="previa-logo" alt="" style="display:none">
@@ -1023,7 +2141,7 @@ placeholder="Cole o token gerado no painel do app">
                     return self._enviar(self._pagina("Erro",
                         f'<div class="erro-msg">{esc(exc)}</div>'), codigo=400)
                 videos = [(n, d) for n, d in arquivos.get("videos", [])
-                          if n.lower().endswith(EXTENSOES_VIDEO)]
+                          if n and d]
                 # grade de seleção: índices marcados entram; vazio = todos
                 # (compatível com envio sem JS). "nenhum" é bloqueado na tela.
                 indices = campos.get("selecionados_indices", "").strip()
@@ -1045,7 +2163,7 @@ placeholder="Cole o token gerado no painel do app">
                                     continue
                                 if info_zip.file_size > limite:
                                     continue
-                                if nome.lower().endswith(EXTENSOES_VIDEO):
+                                if nome.lower().endswith(EXTENSOES_MIDIA):
                                     videos.append((nome, z.read(info_zip)))
                                 elif nome.lower().endswith((".txt", ".srt")):
                                     texto = z.read(info_zip).decode(
@@ -1061,14 +2179,28 @@ placeholder="Cole o token gerado no painel do app">
                             '<div class="erro-msg">ZIP de exportação '
                             'inválido.</div>'), codigo=400)
                 if not videos:
+                    erro = ("Envie e selecione pelo menos uma foto "
+                            "(JPG, PNG ou WebP até 20 MB) ou um vídeo "
+                            "(MP4, MOV, MKV ou WebM até 500 MB), ou a "
+                            "exportação oficial em ZIP.")
+                    if getattr(self, "_api_json", False):
+                        return self._json({"erro": erro}, 400)
                     return self._enviar(self._pagina("Erro",
-                        '<div class="erro-msg">Envie e selecione pelo '
-                        'menos um vídeo (mp4, mov, mkv ou webm), ou a '
-                        'exportação oficial em ZIP.</div>'), codigo=400)
+                        f'<div class="erro-msg">{erro}</div>'), codigo=400)
                 if len(videos) > MAX_VIDEOS_LOTE:
+                    erro = f"Máximo de {MAX_VIDEOS_LOTE} fotos ou vídeos por lote."
+                    if getattr(self, "_api_json", False):
+                        return self._json({"erro": erro}, 400)
                     return self._enviar(self._pagina("Erro",
-                        f'<div class="erro-msg">Máximo de {MAX_VIDEOS_LOTE} '
-                        'vídeos por lote.</div>'), codigo=400)
+                        f'<div class="erro-msg">{erro}</div>'), codigo=400)
+                try:
+                    for nome_midia, dados_midia in videos:
+                        validar_midia(nome_midia, dados_midia)
+                except ValueError as exc:
+                    if getattr(self, "_api_json", False):
+                        return self._json({"erro": str(exc)}, 400)
+                    return self._enviar(self._pagina("Erro",
+                        f'<div class="erro-msg">{esc(exc)}</div>'), codigo=400)
                 if "tema" in campos and "cor_fundo" not in campos:
                     campos["cor_fundo"], campos["cor_texto"] = (
                         campos["tema"].split(":") + ["black"])[:2]
@@ -1184,9 +2316,9 @@ data-alvo="desc-{item['id']}-0">Copiar descrição</button></p>"""
 <span class="suave">{esc(item['detalhe_status'])}</span></p>
 <div class="duas"><div><h4>Antes (retângulo = corte)</h4>{antes}</div>
 <div><h4>Depois</h4>{depois}</div></div>
-<label>Headline deste vídeo</label>
+<label>Headline deste item</label>
 <input name="headline_{item['id']}" value="{esc(item['headline'])}">
-<label>Transcrição deste vídeo (para a descrição do post)</label>
+<label>Transcrição ou texto deste item (para a descrição do post)</label>
 <textarea name="transcricao_{item['id']}" rows="3">{esc(item.get('transcricao'))}</textarea>
 <label>Ajuste manual do corte x,y,largura,altura (vazio = automático)</label>
 <input name="crop_{item['id']}" value="{esc(item['crop_manual'])}"
@@ -1205,10 +2337,10 @@ onsubmit="return confirm('Limpar a fila? Apaga este lote e os arquivos dele.')">
 <button class="botao secundario">Limpar fila</button></form>
 {'<p class="suave">Processando… atualize a página para acompanhar.</p>' if processando else ''}
 <p><a class="botao secundario" href="/editor-lote/{lote_id}/zip">
-Baixar lote em ZIP (vídeos + descrições)</a></p>
+Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
 <form method="post" action="/editor-lote/{lote_id}/processar">
 {cartoes}
-<button {'disabled' if processando else ''}>Processar todos ({len(itens_lote)} vídeos)</button>
+<button {'disabled' if processando else ''}>Processar todos ({len(itens_lote)} itens)</button>
 <span class="suave">Headline e ajuste de corte acima valem nesta rodada.</span>
 </form>"""))
 
@@ -1252,18 +2384,22 @@ Baixar lote em ZIP (vídeos + descrições)</a></p>
                     if not caminho or not os.path.exists(caminho):
                         return self._enviar("arquivo não encontrado",
                                             codigo=404)
+                    ext = os.path.splitext(caminho)[1].lower() or ".mp4"
+                    tipo_arq = "image/jpeg" if ext in (".jpg", ".jpeg") else "video/mp4"
                     return self._servir_arquivo(
-                        caminho, "video/mp4",
+                        caminho, tipo_arq,
                         nome_seguro(item["nome_original"]) + "-" +
-                        nome_seguro(var.get("canal"), "canal") + ".mp4")
+                        nome_seguro(var.get("canal"), "canal") + ext)
                 caminho = {"antes": item["antes"], "depois": item["depois"],
                            "final": item["arquivo_final"]}[tipo]
                 if not caminho or not os.path.exists(caminho):
                     return self._enviar("arquivo não encontrado", codigo=404)
                 if tipo == "final":
+                    ext = os.path.splitext(caminho)[1].lower() or ".mp4"
+                    tipo_arq = "image/jpeg" if ext in (".jpg", ".jpeg") else "video/mp4"
                     self._servir_arquivo(
-                        caminho, "video/mp4",
-                        nome_seguro(item["nome_original"]) + "-editado.mp4")
+                        caminho, tipo_arq,
+                        nome_seguro(item["nome_original"]) + "-editado" + ext)
                 else:
                     self._servir_arquivo(caminho, "image/jpeg", None)
 
@@ -1286,15 +2422,17 @@ Baixar lote em ZIP (vídeos + descrições)</a></p>
                                     var.get("canal"), "principal")
                                 if var.get("arquivo") and os.path.exists(
                                         var["arquivo"]):
+                                    ext = os.path.splitext(var["arquivo"])[1].lower() or ".mp4"
                                     z.write(var["arquivo"],
-                                            f"{pasta_zip}/{base}-editado.mp4")
+                                            f"{pasta_zip}/{base}-editado{ext}")
                                 if var.get("descricao"):
                                     z.writestr(
                                         f"{pasta_zip}/{base}-descricao.txt",
                                         var["descricao"])
                             continue
                         if item["arquivo_final"] and os.path.exists(item["arquivo_final"]):
-                            z.write(item["arquivo_final"], base + "-editado.mp4")
+                            ext = os.path.splitext(item["arquivo_final"])[1].lower() or ".mp4"
+                            z.write(item["arquivo_final"], base + "-editado" + ext)
                         if item["descricao_post"]:
                             z.writestr(base + "-descricao.txt",
                                        item["descricao_post"])

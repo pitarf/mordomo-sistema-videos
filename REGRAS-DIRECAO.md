@@ -251,3 +251,36 @@ como mancha, frames pretos, congelamento. [P,Q,V,K]
 - Luz/material: quente/frio, HDRI/PBR, bloom contido sem estourar rosto, grade por mood interpolada, rim separando 2D do fundo sem halo, boneco tingido pela luz do mood, sombra projetada com silhueta do desenho na direção da luz + oclusão de contato, cel com volume; tint de modelo sem escurecer até preto, casa matte com janela acesa; água com espuma/reflexo sem faixa branca, poça escura refletiva; Lua/Terra com textura, terminador e nuvem parcial; névoa com profundidade sem lavar o fundo. [K,P,Q]
 - Render: z-fighting é plano sobreposto na mesma altura, não shadow acne; shadow map 2048 com normalBias; cunha é sombra desenhada opaca, usar alpha suave ancorado nos pés; distorção progressiva é rotação acumulada por frame, corrigir restaurando pose antes do update, nunca trocar modelo sem corrigir a causa; helicóptero nivelado com rotor como malha separada e nada solto; eixo do modelo conferido; NaN de normal degenerada gera frame preto; captura com gl.finish; render nativo 720p sem upscale borrado; partícula redonda/cristal, nunca quadrada; comentário nunca engole código. [K,P,Q,V]
 - Processo/custo: plano de cenas antes de renderizar; roteiro na íntegra quando enviado; determinístico como função de t; stills antes do render final em várias rodadas; varredura do vídeo inteiro em sequência e tiras densas em resolução cheia; comparação referência x versão e anterior x nova nos mesmos tempos; contact sheet relida depois do render; detector de frame preto/luminância; validação em código do que é contável; ffprobe e volume conferidos; versão anterior preservada; defeito descarta a passada e corrige na causa; trava anti-software com GPU real no log; custo por vídeo e por rodada incluindo stills e passadas descartadas; nenhum frame/áudio/arte da referência no vídeo final; licença conferida e crédito registrado. [W,Q,V]
+
+## Ritmo e acabamento (2026-12-17, útil de cada skill sem copiar licenciado)
+- Regra do Rafael em 2026-12-17 13:29: cena muda a cada 1,5s a 2s,
+  no máximo 2s por cena, corte ou enquadramento novo mesmo dentro
+  do beat (aberto, close na mão no objeto, reação, insert, outro
+  ângulo); movimento de câmera sozinho não conta. Cerca de 30s com
+  15 a 20 shots, 60s com 30 a 40. QA mede maior tempo sem corte,
+  número de shots e duração; shot acima de 2s reprova. Ritmo de
+  interação: ação, corte, reação, corte, consequência.
+- Ritmo de corte no motor: plano novo a cada ~0,85s dentro do beat
+  (médio, close de rosto, objeto, reação, médio invertido), com punch
+  de entrada; cena declara `focoRosto`/`focoObjeto`. Nada de beat
+  inteiro num enquadramento só. [K,P]
+- Rosto é a piada: `expressao` aceita lista e troca a cada plano com
+  pop de squash; reação na palavra forte. [K,P,Q]
+- Visual pintado quente da prova 2.5D no grade do motor: saturação/
+  contraste suaves, véu de luz, brilho contido, névoa perto em camadas,
+  desfoque de profundidade nas bordas com centro nítido e contorno de
+  tinta marrom mais presente, sem apagar ação nem legenda. [K]
+- Legenda palavra por palavra com pop na palavra atual, pilula escura
+  atrás e título com entrada; sempre dentro da tela. [K]
+- Boneco bean-head, objeto de verdade, espaço, transição dirigida e QA
+  frame a frame seguem as regras acima; estilo novo continua separado
+  no seletor, o útil dele entra no motor como código nosso. [K,P,Q]
+
+## Nível ponte (2026-12-17)
+- Céu por beat: `beat.ceu`/`ceuFim` interpolam céu, névoa e luz dentro
+  do beat (dia vira noite, amanhecer clareia). Nunca noite o vídeo
+  inteiro quando a história muda de luz.
+- Rua densa em camadas dos dois lados, calçada, prédio com cornija,
+  telhado, caixilho, vitrine e toldo. Fundo vazio reprova.
+- Multidão em profundidade reagindo ao evento, câmera própria por
+  beat (baixa, alta, lateral), protagonista grande em primeiro plano.

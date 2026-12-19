@@ -1,0 +1,515 @@
+#!/usr/bin/env python3
+"""Worker local do agente: fala com a fila de pedidos do mordomo.digital.
+
+Uso (o Muse roda isto; o token nunca é impresso):
+  worker.py resumo                 # só contagens, sem token
+  worker.py claim --perfil <id>    # pega o próximo pedido deste agente
+  worker.py claim                  # próximo livre, trava por agente
+  worker.py status <id> conferindo "mensagem"
+  worker.py status <id> aguardando_roteiro "roteiro na caixa de recados"
+  worker.py autorizacao <id> "pergunta exata para o usuário responder no painel"
+  worker.py previa <id> previa-720p.mp4 folha.jpg --capa capa.jpg
+  worker.py status <id> renderizando_final "prévia aprovada, render final"
+  worker.py resultado <id> video.mp4 folha.jpg --ia 0 --gpu 0.05 --bolso 0
+  worker.py resultado <id> final.mp4 folha.jpg --capa capa.jpg --titulo "..." --descricao "..."
+  worker.py erro <id> "o que falhou"
+  worker.py solicitacao <id> recebida|lida|iniciar|concluir|falhar ["motivo"]
+      # retorno visível no painel da solicitação do usuário:
+      # recebida ao ler a caixa, lida ao abrir, iniciar ao começar,
+      # concluir ao entregar a etapa, falhar com motivo simples
+  worker.py atualizar              # baixa o kit novo do mordomo com o
+                                   # token, confere hash, troca só os
+                                   # arquivos do kit e prova com --help
+  worker.py versao                 # versão local do kit
+  worker.py recado enviar muse-matheus "Assunto" "texto" --tipo treino
+  worker.py recados listar --nao-lidos
+  worker.py recado ler <id>
+  worker.py recado responder <id> "texto da resposta"
+
+Token: variável AGENTE_WORKER_TOKEN ou arquivo
+~/.config/mordomo/worker-token (permissão 600, fora do git).
+Agente dedicado: MORDOMO_PERFIL_ID ou MORDOMO_AGENTE_ID no ambiente
+do chat daquele agente, ou claim --perfil/--agente. Cada agente gera
+1 por vez; agentes diferentes geram em paralelo.
+Identidade nos recados: variável MORDOMO_IDENTIDADE ou arquivo
+~/.config/mordomo/identidade contendo muse-rafael ou muse-matheus.
+Base: variável MORDOMO_URL (padrão https://mordomo.digital).
+
+Rede: a saída daqui para o mordomo falha na maioria das tentativas com
+reset no túnel do proxy, cerca de 10s, antes de chegar ao servidor, e
+passa de vez em quando. Por isso erro de rede/túnel/timeout e HTTP 5xx
+tentam de novo com espera crescente. HTTP 4xx, incluindo 401 de token,
+não repete. Configuração: MORDOMO_TENTATIVAS (padrão 8, máximo 30),
+MORDOMO_ESPERA_INICIAL em segundos (padrão 2, dobra até 30) e
+MORDOMO_TIMEOUT por tentativa (padrão 120; resumo usa 20).
+Enviar/responder recado repete no máximo 3 vezes e, antes de repetir,
+confere se um recado idêntico já entrou, para não duplicar se o servidor
+processou e a resposta se perdeu. Risco residual: se essa conferência
+também falhar na rede, a repetição pode duplicar o recado.
+"""
+import argparse
+import hashlib
+import http.client
+import io
+import json
+import mimetypes
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import time
+import zipfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
+
+# Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
+# servidor. O painel admin mostra publicada x reportada e avisa atraso.
+VERSAO_KIT = "2026-12-18.1"
+
+
+def token() -> str:
+    valor = os.environ.get("AGENTE_WORKER_TOKEN", "")
+    if valor:
+        return valor
+    caminho = os.path.expanduser("~/.config/mordomo/worker-token")
+    try:
+        with open(caminho) as f:
+            return f.read().strip()
+    except OSError:
+        sys.exit("Sem token: defina AGENTE_WORKER_TOKEN ou crie "
+                 "~/.config/mordomo/worker-token (600).")
+
+
+def identidade() -> str:
+    valor = os.environ.get("MORDOMO_IDENTIDADE", "").strip()
+    if not valor:
+        caminho = os.path.expanduser("~/.config/mordomo/identidade")
+        try:
+            with open(caminho) as f:
+                valor = f.read().strip()
+        except OSError:
+            valor = ""
+    if valor not in ("muse-rafael", "muse-matheus"):
+        sys.exit("Identidade ausente: crie ~/.config/mordomo/identidade "
+                 "com muse-rafael ou muse-matheus, ou defina "
+                 "MORDOMO_IDENTIDADE.")
+    return valor
+
+
+def identidade_opcional() -> str:
+    valor = os.environ.get("MORDOMO_IDENTIDADE", "").strip()
+    if not valor:
+        try:
+            with open(os.path.expanduser(
+                    "~/.config/mordomo/identidade")) as f:
+                valor = f.read().strip()
+        except OSError:
+            valor = ""
+    return valor if valor in ("muse-rafael", "muse-matheus") else ""
+
+
+def _config_int(nome, padrao, minimo, maximo):
+    try:
+        valor = int(os.environ.get(nome, "") or padrao)
+    except ValueError:
+        valor = padrao
+    return max(minimo, min(maximo, valor))
+
+
+def _config_float(nome, padrao, minimo, maximo):
+    try:
+        valor = float(os.environ.get(nome, "") or padrao)
+    except ValueError:
+        valor = padrao
+    return max(minimo, min(maximo, valor))
+
+
+def _motivo_erro(e):
+    motivo = getattr(e, "reason", None) or e
+    texto = str(motivo).strip() or motivo.__class__.__name__
+    return texto[:200]
+
+
+def chamar(caminho, dados=None, arquivos=None, com_token=True,
+           tentativas=None, timeout=None, antes_de_repetir=None):
+    url = BASE + caminho
+    headers = {}
+    if com_token:
+        headers["X-Worker-Token"] = token()
+    eu = identidade_opcional()
+    if eu:
+        headers["X-Mordomo-Identidade"] = eu
+    headers["X-Mordomo-Kit-Versao"] = VERSAO_KIT
+    if os.environ.get("MORDOMO_AGENTE_ID"):
+        headers["X-Mordomo-Agente"] = os.environ["MORDOMO_AGENTE_ID"]
+    if os.environ.get("MORDOMO_PERFIL_ID"):
+        headers["X-Mordomo-Perfil"] = os.environ["MORDOMO_PERFIL_ID"]
+    if os.environ.get("MORDOMO_AGENTE_NOME"):
+        headers["X-Mordomo-Agente-Nome"] = os.environ["MORDOMO_AGENTE_NOME"]
+    corpo = None
+    if arquivos is not None:
+        limite = uuid.uuid4().hex
+        partes = []
+        for nome, valor in (dados or {}).items():
+            partes.append(f"--{limite}\r\nContent-Disposition: form-data; "
+                          f'name="{nome}"\r\n\r\n{valor}\r\n'.encode())
+        for nome, caminho_arq in arquivos.items():
+            if not caminho_arq:
+                continue
+            tipo = mimetypes.guess_type(caminho_arq)[0] or \
+                "application/octet-stream"
+            with open(caminho_arq, "rb") as f:
+                conteudo = f.read()
+            partes.append(
+                f"--{limite}\r\nContent-Disposition: form-data; "
+                f'name="{nome}"; filename="{os.path.basename(caminho_arq)}"'
+                f"\r\nContent-Type: {tipo}\r\n\r\n".encode()
+                + conteudo + b"\r\n")
+        partes.append(f"--{limite}--\r\n".encode())
+        corpo = b"".join(partes)
+        headers["Content-Type"] = f"multipart/form-data; boundary={limite}"
+    elif dados is not None:
+        corpo = urllib.parse.urlencode(dados).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    if tentativas is None:
+        tentativas = _config_int("MORDOMO_TENTATIVAS", 8, 1, 30)
+    tentativas = max(1, min(30, int(tentativas)))
+    if timeout is None:
+        timeout = _config_float("MORDOMO_TIMEOUT", 120, 1, 600)
+    espera = _config_float("MORDOMO_ESPERA_INICIAL", 2, 0, 30)
+    ultimo_motivo = ""
+    for tentativa in range(1, tentativas + 1):
+        req = urllib.request.Request(
+            url, data=corpo, headers=headers,
+            method="POST" if corpo is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as e:
+            detalhe = e.read().decode(errors="replace")[:300]
+            if e.code < 500:
+                # 401/400/404 etc.: repetir não resolve, falha limpa.
+                sys.exit(f"HTTP {e.code} em {caminho}: {detalhe}")
+            ultimo_motivo = f"HTTP {e.code}: {detalhe}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                http.client.HTTPException, ssl.SSLError, OSError) as e:
+            ultimo_motivo = _motivo_erro(e)
+        if tentativa >= tentativas:
+            break
+        if antes_de_repetir is not None:
+            ja_entrou = antes_de_repetir()
+            if ja_entrou is not None:
+                return ja_entrou
+        print(f"tentativa {tentativa}/{tentativas} falhou em {caminho} "
+              f"({ultimo_motivo}); tentando de novo em {espera:g}s",
+              file=sys.stderr)
+        if espera:
+            time.sleep(espera)
+        espera = min(30, espera * 2)
+    sys.exit(f"Rede falhou em {caminho} após {tentativas} tentativa(s): "
+             f"{ultimo_motivo}. O servidor pode estar no ar; a falha "
+             "observada é no túnel de saída daqui, antes de chegar lá. "
+             "Tente de novo mais tarde ou aumente MORDOMO_TENTATIVAS.")
+
+
+def _recado_ja_entrou(destinatario, remetente, assunto, texto, tipo,
+                      referencia):
+    """Antes de repetir um envio, vê se ele já entrou e a resposta se
+    perdeu. Devolve a resposta no formato da API ou None."""
+    try:
+        saida = chamar("/api/worker/recados/listar",
+                       dados={"destinatario": destinatario,
+                              "nao_lidos": ""},
+                       tentativas=3, timeout=20)
+    except SystemExit:
+        return None
+    for r in saida.get("recados", []):
+        if (r.get("remetente") == remetente
+                and r.get("assunto") == assunto
+                and r.get("texto") == texto
+                and r.get("tipo") == tipo
+                and (r.get("referencia") or "") == referencia):
+            return {"recado": r, "duplicado_evitado": True}
+    return None
+
+
+def baixar(caminho):
+    """GET binário com token e o mesmo retry de rede do chamar()."""
+    headers = {"X-Worker-Token": token(),
+               "X-Mordomo-Kit-Versao": VERSAO_KIT}
+    eu = identidade_opcional()
+    if eu:
+        headers["X-Mordomo-Identidade"] = eu
+    tentativas = _config_int("MORDOMO_TENTATIVAS", 8, 1, 30)
+    timeout = _config_float("MORDOMO_TIMEOUT", 120, 1, 600)
+    espera = _config_float("MORDOMO_ESPERA_INICIAL", 2, 0, 30)
+    ultimo_motivo = ""
+    for tentativa in range(1, tentativas + 1):
+        req = urllib.request.Request(BASE + caminho, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            detalhe = e.read().decode(errors="replace")[:300]
+            if e.code < 500:
+                sys.exit(f"HTTP {e.code} em {caminho}: {detalhe}")
+            ultimo_motivo = f"HTTP {e.code}: {detalhe}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                http.client.HTTPException, ssl.SSLError, OSError) as e:
+            ultimo_motivo = _motivo_erro(e)
+        if tentativa >= tentativas:
+            break
+        print(f"tentativa {tentativa}/{tentativas} falhou em {caminho} "
+              f"({ultimo_motivo}); tentando de novo em {espera:g}s",
+              file=sys.stderr)
+        if espera:
+            time.sleep(espera)
+        espera = min(30, espera * 2)
+    sys.exit(f"Rede falhou em {caminho} após {tentativas} tentativa(s): "
+             f"{ultimo_motivo}.")
+
+
+def atualizar_kit():
+    """Atualiza o kit pelo mordomo, sem zip na mão e sem git público.
+
+    Baixa o manifesto e o pacote com o token que já existe, confere o
+    sha256 do pacote e de cada arquivo, troca só os arquivos da lista do
+    manifesto com backup ao lado, prova o worker novo com --help e volta
+    atrás se a prova falhar. Identidade, token, skill licenciada e
+    pedidos não são tocados.
+    """
+    manifesto = chamar("/api/worker/kit/manifest")
+    nova = manifesto.get("versao", "")
+    if nova == VERSAO_KIT:
+        chamar("/api/worker/kit/versao",
+               dados={"versao": VERSAO_KIT,
+                      "identidade": identidade_opcional()})
+        return {"kit": "já está na versão publicada",
+                "versao": VERSAO_KIT}
+    pacote = baixar("/api/worker/kit/pacote")
+    if hashlib.sha256(pacote).hexdigest() != \
+            manifesto.get("pacote_sha256"):
+        sys.exit("Pacote do kit com hash diferente do manifesto. "
+                 "Nada foi trocado.")
+    esperados = {a["caminho"]: a["sha256"]
+                 for a in manifesto.get("arquivos", [])}
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    raiz_kit = (os.path.dirname(aqui)
+                if os.path.basename(aqui) == "agente-worker" else aqui)
+    with zipfile.ZipFile(io.BytesIO(pacote)) as z:
+        nomes = z.namelist()
+        if sorted(nomes) != sorted(esperados):
+            sys.exit("Pacote do kit com arquivos fora do manifesto. "
+                     "Nada foi trocado.")
+        conteudos = {}
+        for nome in nomes:
+            if nome.startswith("/") or ".." in nome.split("/"):
+                sys.exit(f"Caminho inseguro no kit: {nome}")
+            dados = z.read(nome)
+            if hashlib.sha256(dados).hexdigest() != esperados[nome]:
+                sys.exit(f"Arquivo do kit com hash errado: {nome}. "
+                         "Nada foi trocado.")
+            conteudos[nome] = dados
+    backups = {}
+    try:
+        for nome, dados in conteudos.items():
+            destino = os.path.join(raiz_kit, nome)
+            os.makedirs(os.path.dirname(destino), exist_ok=True)
+            if os.path.exists(destino):
+                backup = destino + f".bak-{VERSAO_KIT}"
+                shutil.copy2(destino, backup)
+                backups[destino] = backup
+            temporario = destino + ".novo"
+            with open(temporario, "wb") as f:
+                f.write(dados)
+            os.replace(temporario, destino)
+        worker_novo = os.path.join(raiz_kit, "agente-worker", "worker.py")
+        prova = subprocess.run(
+            [sys.executable, worker_novo, "--help"],
+            capture_output=True, text=True, timeout=60)
+        ajuda = prova.stdout + prova.stderr
+        # --help lista os subcomandos; a prova completa é o cabeçalho do
+        # arquivo novo, que documenta claim --perfil e solicitacao.
+        with open(worker_novo, encoding="utf-8") as f:
+            cabecalho = f.read(4000)
+        if prova.returncode != 0 or "solicitacao" not in ajuda or \
+                "claim --perfil" not in cabecalho:
+            raise RuntimeError("worker novo não passou na prova --help")
+    except Exception as e:
+        for destino, backup in backups.items():
+            shutil.copy2(backup, destino)
+        sys.exit(f"Atualização do kit falhou e voltou atrás: {e}")
+    chamar("/api/worker/kit/versao",
+           dados={"versao": nova,
+                  "identidade": identidade_opcional()})
+    return {"kit": "atualizado", "de": VERSAO_KIT, "para": nova,
+            "arquivos": sorted(conteudos),
+            "prova": "worker.py --help ok, solicitacao e claim --perfil "
+                     "presentes",
+            "backup": f"arquivos .bak-{VERSAO_KIT} ao lado dos trocados"}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("resumo")
+    sub.add_parser("atualizar", help="atualiza o kit pelo mordomo, "
+                                      "com hash conferido")
+    sub.add_parser("versao", help="versão local do kit")
+    p = sub.add_parser("claim")
+    p.add_argument("--perfil", default="")
+    p.add_argument("--agente", default="",
+                   help="chave do agente, ex.: perfil:roblox-conta-1")
+    p.add_argument("--agente-nome", default="")
+    p = sub.add_parser("status")
+    p.add_argument("id"); p.add_argument("status"); p.add_argument("mensagem", nargs="?", default="")
+    p = sub.add_parser("resultado")
+    p.add_argument("id"); p.add_argument("video"); p.add_argument("folha", nargs="?")
+    p.add_argument("--ia", default="0"); p.add_argument("--gpu", default="0")
+    p.add_argument("--bolso", default="0"); p.add_argument("--mensagem", default="")
+    p.add_argument("--capa", default=""); p.add_argument("--titulo", default="")
+    p.add_argument("--descricao", default="")
+    p = sub.add_parser("previa", help="sobe prévia 720p e para aguardando aprovação")
+    p.add_argument("id"); p.add_argument("video"); p.add_argument("folha", nargs="?")
+    p.add_argument("--ia", default="0"); p.add_argument("--gpu", default="0")
+    p.add_argument("--bolso", default="0"); p.add_argument("--mensagem", default="")
+    p.add_argument("--capa", default=""); p.add_argument("--titulo", default="")
+    p.add_argument("--descricao", default="")
+    p = sub.add_parser("autorizacao",
+                       help="para o pedido e sobe a pergunta para o front end")
+    p.add_argument("id"); p.add_argument("pergunta")
+    p = sub.add_parser("erro")
+    p.add_argument("id"); p.add_argument("mensagem")
+    p = sub.add_parser("solicitacao",
+                       help="registra recebimento e execução da "
+                            "solicitação do usuário no painel")
+    p.add_argument("id")
+    p.add_argument("estado", choices=["recebida", "lida", "iniciar",
+                                       "em_execucao", "concluir",
+                                       "concluida", "falhar", "falhou"])
+    p.add_argument("motivo", nargs="?", default="")
+    p = sub.add_parser("recado", help="caixa de recados entre os Muse")
+    rec = p.add_subparsers(dest="acao", required=True)
+    q = rec.add_parser("enviar", help="envia recado para outra identidade")
+    q.add_argument("destinatario",
+                   choices=["muse-rafael", "muse-matheus", "rafael", "matheus"])
+    q.add_argument("assunto"); q.add_argument("texto")
+    q.add_argument("--tipo", default="recado",
+                   choices=["recado", "treino", "revisao", "duvida", "status"])
+    q.add_argument("--ref", default="", help="pedido ou vídeo de referência")
+    q = rec.add_parser("ler", help="marca um recado como lido")
+    q.add_argument("id")
+    q = rec.add_parser("responder", help="responde um recado recebido")
+    q.add_argument("id"); q.add_argument("texto")
+    q.add_argument("--assunto", default="")
+    q.add_argument("--tipo", default="",
+                   choices=["", "recado", "treino", "revisao", "duvida", "status"])
+    p = sub.add_parser("recados", help="lista recados")
+    rec = p.add_subparsers(dest="acao", required=True)
+    q = rec.add_parser("listar", help="lista recados, por padrão os seus")
+    q.add_argument("--para", default="",
+                   choices=["", "muse-rafael", "muse-matheus", "rafael", "matheus"])
+    q.add_argument("--nao-lidos", action="store_true")
+    args = ap.parse_args()
+
+    if args.cmd == "versao":
+        saida = {"versao_kit": VERSAO_KIT}
+    elif args.cmd == "atualizar":
+        saida = atualizar_kit()
+    elif args.cmd == "resumo":
+        tem_token = bool(os.environ.get("AGENTE_WORKER_TOKEN")) or \
+            os.path.exists(os.path.expanduser(
+                "~/.config/mordomo/worker-token"))
+        saida = chamar("/api/fila-agente/resumo", com_token=tem_token,
+                       timeout=20)
+    elif args.cmd == "claim":
+        dados = {}
+        perfil = args.perfil or os.environ.get("MORDOMO_PERFIL_ID", "")
+        agente = args.agente or os.environ.get("MORDOMO_AGENTE_ID", "")
+        nome = args.agente_nome or os.environ.get("MORDOMO_AGENTE_NOME", "")
+        if perfil:
+            dados["perfil_id"] = perfil
+        if agente:
+            dados["agente_id"] = agente
+        if nome:
+            dados["agente_nome"] = nome
+        saida = chamar("/api/worker/claim", dados=dados)
+    elif args.cmd == "status":
+        saida = chamar(f"/api/worker/pedidos/{args.id}/status",
+                       dados={"status": args.status, "mensagem": args.mensagem})
+    elif args.cmd == "autorizacao":
+        saida = chamar(f"/api/worker/pedidos/{args.id}/status",
+                       dados={"status": "aguardando_autorizacao",
+                              "pergunta": args.pergunta})
+    elif args.cmd == "solicitacao":
+        saida = chamar(f"/api/worker/pedidos/{args.id}/solicitacao",
+                       dados={"estado": args.estado,
+                              "motivo": args.motivo})
+    elif args.cmd == "erro":
+        saida = chamar(f"/api/worker/pedidos/{args.id}/erro",
+                       dados={"mensagem": args.mensagem})
+    elif args.cmd == "recado" and args.acao == "enviar":
+        eu = identidade()
+        saida = chamar(
+            "/api/worker/recados",
+            dados={"remetente": eu, "destinatario": args.destinatario,
+                   "assunto": args.assunto, "texto": args.texto,
+                   "tipo": args.tipo, "referencia": args.ref},
+            tentativas=min(_config_int("MORDOMO_TENTATIVAS", 8, 1, 30), 3),
+            antes_de_repetir=lambda: _recado_ja_entrou(
+                args.destinatario, eu, args.assunto, args.texto,
+                args.tipo, args.ref))
+    elif args.cmd == "recados" and args.acao == "listar":
+        saida = chamar("/api/worker/recados/listar", dados={
+            "destinatario": args.para or identidade(),
+            "nao_lidos": "1" if args.nao_lidos else ""})
+    elif args.cmd == "recado" and args.acao == "ler":
+        saida = chamar(f"/api/worker/recados/{args.id}/ler", dados={})
+    elif args.cmd == "recado" and args.acao == "responder":
+        eu = identidade()
+
+        def resposta_ja_entrou():
+            # Acha o original na minha caixa para saber a quem a resposta
+            # foi endereçada e conferir se ela já entrou.
+            try:
+                caixa = chamar("/api/worker/recados/listar",
+                               dados={"destinatario": eu, "nao_lidos": ""},
+                               tentativas=3, timeout=20)
+            except SystemExit:
+                return None
+            original = next((r for r in caixa.get("recados", [])
+                             if r.get("id") == args.id), None)
+            if not original:
+                return None
+            assunto = args.assunto or ("Re: " + original["assunto"])[:200]
+            return _recado_ja_entrou(
+                original["remetente"], eu, assunto, args.texto,
+                args.tipo or original["tipo"],
+                original.get("referencia") or "")
+
+        saida = chamar(
+            f"/api/worker/recados/{args.id}/responder",
+            dados={"remetente": eu, "texto": args.texto,
+                   "assunto": args.assunto, "tipo": args.tipo},
+            tentativas=min(_config_int("MORDOMO_TENTATIVAS", 8, 1, 30), 3),
+            antes_de_repetir=resposta_ja_entrou)
+    else:
+        saida = chamar(f"/api/worker/pedidos/{args.id}/resultado",
+                       dados={"custo_ia": args.ia, "custo_gpu": args.gpu,
+                              "custo_bolso": args.bolso,
+                              "mensagem": args.mensagem,
+                              "etapa": "previa" if args.cmd == "previa" else "final",
+                              "titulo": args.titulo,
+                              "descricao": args.descricao},
+                       arquivos={"video": args.video, "folha": args.folha,
+                                 "capa": args.capa or None})
+    print(json.dumps(saida, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

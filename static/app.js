@@ -236,14 +236,16 @@
     Array.prototype.forEach.call(entrada.files, function (arq, i) {
       var item = document.createElement("label");
       item.className = "sel-item";
-      var video = document.createElement("video");
+      var ehFoto = arq.type.indexOf("image/") === 0;
+      var video = document.createElement(ehFoto ? "img" : "video");
       video.src = URL.createObjectURL(arq);
-      video.muted = true; video.preload = "metadata";
+      video.alt = ehFoto ? "Prévia da foto" : "";
+      if (!ehFoto) { video.muted = true; video.preload = "metadata"; }
       var caixa = document.createElement("input");
       caixa.type = "checkbox"; caixa.value = i; caixa.checked = true;
       caixa.addEventListener("change", sincronizar);
       var nome = document.createElement("span");
-      nome.textContent = arq.name;
+      nome.textContent = (ehFoto ? "Foto · " : "Vídeo · ") + arq.name;
       item.appendChild(video); item.appendChild(caixa);
       item.appendChild(nome); grade.appendChild(item);
     });
@@ -273,7 +275,7 @@
   });
   zona.addEventListener("drop", function (e) {
     var videos = Array.prototype.filter.call(e.dataTransfer.files,
-      function (f) { return f.type.indexOf("video/") === 0; });
+      function (f) { return f.type.indexOf("video/") === 0 || f.type.indexOf("image/") === 0; });
     if (!videos.length) return;
     var dt = new DataTransfer();
     videos.forEach(function (f) { dt.items.add(f); });
@@ -283,32 +285,71 @@
   form.addEventListener("submit", function (e) {
     if (entrada.files.length && !oculto.value) {
       e.preventDefault();
-      contagem.textContent = "selecione pelo menos um vídeo";
+      contagem.textContent = "selecione pelo menos uma foto ou um vídeo";
     }
   });
   // @ arrastável: posição % salva nos campos ocultos (vai no preset)
   var previa = document.getElementById("previa-lote");
   var marca = document.getElementById("previa-marca");
   function campo(nome) { return form.elements[nome]; }
+  function limitesMarca() {
+    var r = previa.getBoundingClientRect();
+    return {
+      x: Math.max(2, 98 - marca.offsetWidth / r.width * 100),
+      y: Math.max(2, 98 - marca.offsetHeight / r.height * 100)
+    };
+  }
   function posicionarMarca() {
+    marca.textContent = campo("arroba").value || "@acabeideachar";
+    marca.style.fontSize = (campo("marca_tamanho").value * 0.32) + "px";
+    marca.style.color = campo("marca_cor").value || "#ffffff";
+    marca.style.display = campo("marca_dagua").value === "1" ? "" : "none";
+    var lim = limitesMarca();
+    campo("marca_pos_x").value = Math.max(2, Math.min(lim.x,
+      +campo("marca_pos_x").value));
+    campo("marca_pos_y").value = Math.max(2, Math.min(lim.y,
+      +campo("marca_pos_y").value));
     marca.style.left = campo("marca_pos_x").value + "%";
     marca.style.top = campo("marca_pos_y").value + "%";
-    marca.style.fontSize = (campo("marca_tamanho").value * 0.32) + "px";
-    marca.textContent = campo("arroba").value || "@acabeideachar";
-    marca.style.display = campo("marca_dagua").value === "1" ? "" : "none";
+    form.querySelectorAll(".posicao-marca").forEach(function (b) {
+      var x = b.dataset.horizontal === "esquerda" ? 4 :
+        b.dataset.horizontal === "direita" ? lim.x : lim.x / 2;
+      var y = b.dataset.vertical === "topo" ? 4 :
+        b.dataset.vertical === "rodape" ? Math.min(lim.y, 88) : lim.y / 2;
+      b.classList.toggle("ativa",
+        Math.abs(+campo("marca_pos_x").value - x) < 3 &&
+        Math.abs(+campo("marca_pos_y").value - y) < 3);
+    });
   }
-  var arrastandoMarca = false;
+  form.querySelectorAll(".posicao-marca").forEach(function (b) {
+    b.addEventListener("click", function () {
+      campo("marca_dagua").value = "1";
+      posicionarMarca();
+      var lim = limitesMarca();
+      campo("marca_pos_x").value = b.dataset.horizontal === "esquerda" ? 4 :
+        b.dataset.horizontal === "direita" ? Math.round(lim.x) :
+        Math.round(lim.x / 2);
+      campo("marca_pos_y").value = b.dataset.vertical === "topo" ? 4 :
+        b.dataset.vertical === "rodape" ? Math.round(Math.min(lim.y, 88)) :
+        Math.round(lim.y / 2);
+      posicionarMarca();
+      form.dispatchEvent(new Event("input"));
+    });
+  });
+  var arrastandoMarca = false, deslocMarca = { x: 0, y: 0 };
   marca.addEventListener("pointerdown", function (e) {
+    var r = marca.getBoundingClientRect();
+    deslocMarca = { x: e.clientX - r.left, y: e.clientY - r.top };
     arrastandoMarca = true; marca.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   marca.addEventListener("pointermove", function (e) {
     if (!arrastandoMarca) return;
-    var r = previa.getBoundingClientRect();
-    campo("marca_pos_x").value = Math.max(0, Math.min(92,
-      Math.round((e.clientX - r.left) / r.width * 100)));
-    campo("marca_pos_y").value = Math.max(0, Math.min(95,
-      Math.round((e.clientY - r.top) / r.height * 100)));
+    var r = previa.getBoundingClientRect(), lim = limitesMarca();
+    campo("marca_pos_x").value = Math.max(2, Math.min(lim.x,
+      Math.round((e.clientX - deslocMarca.x - r.left) / r.width * 100)));
+    campo("marca_pos_y").value = Math.max(2, Math.min(lim.y,
+      Math.round((e.clientY - deslocMarca.y - r.top) / r.height * 100)));
     posicionarMarca();
   });
   marca.addEventListener("pointerup", function () {
@@ -336,4 +377,73 @@
     posicionarMarca(); posicionarLogo();
   });
   posicionarMarca(); posicionarLogo();
+})();
+
+// Ícone de info: modal com instruções de preparar o pedido por estilo.
+(function () {
+  var fundo = document.getElementById("info-estilo-fundo");
+  var dadosEl = document.getElementById("info-estilos-json");
+  if (!fundo || !dadosEl) return;
+  var estilos = [];
+  try { estilos = JSON.parse(dadosEl.textContent); } catch (e) { return; }
+  var titulo = document.getElementById("info-estilo-titulo");
+  var pausado = document.getElementById("info-estilo-pausado");
+  var corpo = document.getElementById("info-estilo-corpo");
+  var fechar = document.getElementById("info-estilo-fechar");
+  var ultimoBotao = null;
+  function el(tag, texto, classe) {
+    var n = document.createElement(tag);
+    if (classe) n.className = classe;
+    if (texto != null) n.textContent = texto;
+    return n;
+  }
+  function secao(nome, itens, classe) {
+    if (!itens || (Array.isArray(itens) && !itens.length)) return;
+    var s = el("section", null, "info-estilo-secao" + (classe ? " " + classe : ""));
+    s.appendChild(el("h3", nome));
+    if (Array.isArray(itens)) {
+      var ul = el("ul");
+      itens.forEach(function (item) { ul.appendChild(el("li", item)); });
+      s.appendChild(ul);
+    } else {
+      s.appendChild(el("p", itens));
+    }
+    corpo.appendChild(s);
+  }
+  function fecharModal() {
+    fundo.hidden = true;
+    if (ultimoBotao) ultimoBotao.focus();
+  }
+  function abrir(estilo, botao) {
+    var ins = estilo.instrucoes || {};
+    ultimoBotao = botao;
+    titulo.textContent = estilo.nome;
+    pausado.hidden = estilo.ativo !== false;
+    corpo.textContent = "";
+    if (ins.resumo) corpo.appendChild(el("p", ins.resumo));
+    secao("O que mandar", ins.mandar);
+    secao("Exemplo bom", ins.exemplo_bom, "exemplo-bom");
+    secao("Exemplo que rende mal", ins.exemplo_ruim, "exemplo-ruim");
+    secao("O que o agente faz", ins.agente);
+    secao("Aprovação", ins.aprovacao);
+    secao("Custo esperado", ins.custo);
+    secao("Dicas para o melhor resultado", ins.dicas);
+    // Não deixa o refresh automático fechar o modal no meio da leitura.
+    document.querySelectorAll('meta[http-equiv="refresh"]').forEach(function (m) { m.remove(); });
+    fundo.hidden = false;
+    fechar.focus();
+  }
+  document.querySelectorAll("[data-info-estilo]").forEach(function (botao) {
+    botao.addEventListener("click", function () {
+      var estilo = estilos.find(function (e) { return e.id === botao.getAttribute("data-info-estilo"); });
+      if (estilo) abrir(estilo, botao);
+    });
+  });
+  fechar.addEventListener("click", fecharModal);
+  fundo.addEventListener("mousedown", function (e) {
+    if (e.target === fundo) fecharModal();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !fundo.hidden) fecharModal();
+  });
 })();

@@ -1,43 +1,57 @@
 import { useEffect, useRef, useState } from 'react'
-import { LayoutDashboard, Sparkles, Layers, Film, Wallet, Clock, CheckCircle2, Loader2, Plus, Play, Download, Copy, Upload, BadgeCheck, Crown, LogOut, Scissors, Type, ArrowDownToLine, Frame, Captions, Wand2, RefreshCw, Trash2 } from 'lucide-react'
+import { LayoutDashboard, Sparkles, Layers, Film, Wallet, Clock, CheckCircle2, Loader2, Plus, Play, Download, Copy, Upload, BadgeCheck, Crown, LogOut, Scissors, Type, ArrowDownToLine, Frame, Captions, Wand2, RefreshCw, Trash2, Clapperboard, CirclePlus, Users, UserCog, MessagesSquare } from 'lucide-react'
 import { Button, Card, Switch, Field } from './components/ui'
+import Pedidos from './pages/Pedidos'
+import { LinhaEstilosInfo, type EstiloInfo } from './components/InfoEstilo'
 
-type Tela='dashboard'|'gerador'|'lote'
-type Video={id:string;leva_id:string;leva_nome:string;ideia:string;titulo:string;status:string;detalhe_status:string;duracao_s:number;custo_estimado:number;custo_real:number|null;custo_ia:number|null;versao:number;arquivo_url:string|null;folha_url:string|null;criado_em:string}
+type Tela='visao'|'videos'|'novo'|'perfis'|'usuarios'|'lote'|'recados'|'gerador'
+type Estilo=EstiloInfo&{descricao:string;skill:string;padrao:boolean}
+type Video={id:string;leva_id:string;leva_nome:string;estilo:string;estilo_nome:string;ideia:string;titulo:string;status:string;detalhe_status:string;duracao_s:number;custo_estimado:number;custo_real:number|null;custo_ia:number|null;versao:number;arquivo_url:string|null;folha_url:string|null;criado_em:string}
 type Leva={id:string;nome:string;total_videos:number;criado_em:string}
 type Lote={id:string;status:string;detalhe_status:string;criado_em:string;total:number;prontos:number;config:any}
 type Preset={id:string;nome:string;config:any}
-type Dados={usuario:string;levas:Leva[];videos:Video[];lotes:Lote[];presets:Preset[]}
+type Dados={usuario:string;nome?:string;admin?:boolean;levas:Leva[];videos:Video[];estilos:Estilo[];estilos_info?:EstiloInfo[];lotes:Lote[];presets:Preset[]}
 const fmt=(n:number|null|undefined)=> n==null?'—':'US$ '+n.toFixed(2).replace('.',',')
 const badge=(s:string)=> <span className={`badge ${s==='pronto'?'ok':s==='falhou'?'err':s==='na-fila'||s==='aguardando'?'info':'warn'}`}><span className="dot"/>{s}</span>
 async function api(path:string,opt?:RequestInit){const r=await fetch(path,{credentials:'same-origin',...opt});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.erro||('HTTP '+r.status));return d}
 const post=(path:string,fd:FormData)=>api(path,{method:'POST',body:fd})
 
 export default function App(){
- const [dados,setDados]=useState<Dados|null>(null);const [carregando,setCarregando]=useState(true);const [tela,setTela]=useState<Tela>('dashboard');const [sel,setSel]=useState<string>('')
+ const [dados,setDados]=useState<Dados|null>(null);const [carregando,setCarregando]=useState(true);const [tela,setTela]=useState<Tela>('visao');const [sel,setSel]=useState<string>('')
  const carregar=async()=>{try{const d=await api('/api/dashboard');setDados(d);if(!sel&&d.videos[0])setSel(d.videos[d.videos.length-1].id)}catch{setDados(null)}finally{setCarregando(false)}}
  useEffect(()=>{carregar()},[])
  useEffect(()=>{if(!dados)return;const ativo=dados.videos.some(v=>!['pronto','falhou'].includes(v.status))||dados.lotes.some(l=>l.status==='processando');if(!ativo)return;const t=setInterval(carregar,5000);return()=>clearInterval(t)},[dados])
  if(carregando)return <div className="login"><p>Carregando…</p></div>
  if(!dados)return <Login onEntrar={carregar}/>
  const video=dados.videos.find(v=>v.id===sel)||dados.videos[dados.videos.length-1]
+ const abas:{id:Tela;rotulo:string;Icon:any;admin?:boolean}[]=[
+  {id:'visao',rotulo:'Visão geral',Icon:LayoutDashboard},
+  {id:'videos',rotulo:'Vídeos',Icon:Clapperboard},
+  {id:'novo',rotulo:'Novo vídeo',Icon:CirclePlus},
+  {id:'perfis',rotulo:'Perfis e agentes',Icon:Users},
+  {id:'usuarios',rotulo:'Usuários',Icon:UserCog,admin:true},
+  {id:'lote',rotulo:'Editor em lote',Icon:Layers,admin:true},
+  {id:'recados',rotulo:'Recados',Icon:MessagesSquare},
+ ]
+ const nav=abas.filter(a=>!a.admin||dados.admin)
  return <div className="shell"><aside className="side"><div className="brand"><div className="mark"><Crown size={20}/></div><div><b>Mordomo</b><span>Sistema de vídeos</span></div></div>
-  <button className={`navitem ${tela==='dashboard'?'active':''}`} onClick={()=>setTela('dashboard')}><LayoutDashboard size={18}/> Dashboard</button>
-  <button className={`navitem ${tela==='gerador'?'active':''}`} onClick={()=>setTela('gerador')}><Sparkles size={18}/> Gerador cartoon</button>
-  <button className={`navitem ${tela==='lote'?'active':''}`} onClick={()=>setTela('lote')}><Layers size={18}/> Editor em lote</button>
-  <div className="spacer"/><div className="foot"><div className="rowflex" style={{justifyContent:'space-between'}}><span>{dados.usuario}<br/>mordomo.digital</span>
+  <nav className="main-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={`navitem ${tela===id||(id==='novo'&&tela==='gerador')?'active':''}`} onClick={()=>setTela(id)} aria-current={tela===id?'page':undefined}><Icon size={19}/><span>{rotulo}</span></button>)}</nav>
+  <div className="spacer"/><div className="foot"><div className="rowflex" style={{justifyContent:'space-between'}}><span>{dados.nome||dados.usuario} ({dados.usuario}){dados.admin?' · admin':''}<br/>mordomo.digital</span>
   <Button variant="ghost" size="sm" aria-label="Sair" onClick={async()=>{await post('/api/logout',new FormData());setDados(null)}}><LogOut size={16}/></Button></div>
-  <p style={{margin:'10px 0 0'}}>Layout premium ligado ao backend real. <a href="/classico">Painel clássico</a></p></div></aside>
-  <main className="main">{tela==='dashboard'&&<Dashboard dados={dados} ir={setTela} abrir={(id:string)=>{setSel(id);setTela('gerador')}} recarregar={carregar}/>}
-  {tela==='gerador'&&<Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/>}
-  {tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main></div>
+  <p style={{margin:'10px 0 0'}}><a href="/classico">Painel clássico</a></p></div></aside>
+  <main className="main">
+  {['visao','videos','perfis','usuarios','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={setTela}/>}
+  {tela==='novo'&&<><Pedidos secao="novo" ir={setTela}/>{dados.admin&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
+  {dados.admin&&tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
+  <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>setTela(id)} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
+ </div>
 }
 function Login({onEntrar}:{onEntrar:()=>void}){
  const [erro,setErro]=useState('')
  return <div className="login"><Card><div className="brand" style={{padding:0,marginBottom:8}}><div className="mark"><Crown size={20}/></div><div><b style={{fontSize:20}}>Mordomo</b><span>Gerador cartoon + editor em lote</span></div></div>
  <p className="sub" style={{marginBottom:22}}>Entre para gerar vídeos por prompt e editar em lote com o canvas da sua marca.</p>
  <form onSubmit={async e=>{e.preventDefault();try{await post('/api/login',new FormData(e.currentTarget));onEntrar()}catch(x:any){setErro(x.message)}}}>
- <Field label="Usuário"><input className="input" name="usuario" autoComplete="username" defaultValue="admin" required/></Field>
+ <Field label="Usuário"><input className="input" name="usuario" autoComplete="username" required/></Field>
  <Field label="Senha"><input className="input" name="senha" type="password" autoComplete="current-password" required/></Field>
  {erro&&<p style={{color:'var(--err)'}}>{erro}</p>}<Button variant="primary" style={{width:'100%',justifyContent:'center'}} type="submit">Entrar</Button></form></Card></div>
 }
@@ -55,32 +69,38 @@ function Dashboard({dados,ir,abrir,recarregar}:any){
  <Card className="section" style={{marginTop:16}}><h2>Vídeos</h2><p className="hint">Versões anteriores sempre preservadas.</p>
  <table><thead><tr><th>Vídeo</th><th>Status</th><th>Duração alvo</th><th>Custo IA</th><th>GPU crédito</th><th></th></tr></thead><tbody>
  {[...dados.videos].reverse().map((v:Video)=><tr key={v.id}><td><div className="rowflex">{v.folha_url?<img className="thumb" src={v.folha_url} style={{objectFit:'cover'}}/>:<div className="thumb"><Play size={16}/></div>}
- <div><b>{v.titulo||v.ideia}</b><div className="small muted">{v.leva_nome} · versão {v.versao} · {v.detalhe_status}</div></div></div></td>
+ <div><b>{v.titulo||v.ideia}</b><div className="small muted">{v.estilo_nome||v.estilo} · {v.leva_nome} · versão {v.versao} · {v.detalhe_status}</div></div></div></td>
  <td>{badge(v.status)}</td><td className="mono">{v.duracao_s}s</td><td className="mono">{fmt(v.custo_ia)}</td><td className="mono">{fmt(v.custo_real)}</td>
  <td><div className="rowflex" style={{justifyContent:'flex-end'}}><Button size="sm" onClick={()=>abrir(v.id)}>Abrir</Button>
  {v.arquivo_url&&<a className="btn sm" href={v.arquivo_url}><Download size={15}/> Baixar</a>}</div></td></tr>)}
  </tbody></table>{!dados.videos.length&&<p className="muted">Nenhum vídeo ainda.</p>}</Card></>
 }
 function Gerador({dados,video,setSel,recarregar}:any){
+ const estilos:Estilo[]=dados.estilos?.length?dados.estilos:[{id:'rick-bean-head',nome:'Rick bean-head 2D no 3D',descricao:'',skill:'',padrao:true}]
  const [msg,setMsg]=useState('');const [leva,setLeva]=useState(dados.levas[0]?.id||'')
+ const [estilo,setEstilo]=useState((estilos.find(e=>e.padrao)||estilos[0]).id)
+ const estiloSel=estilos.find(e=>e.id===estilo)||estilos[0]
  useEffect(()=>{if(!leva&&dados.levas[0])setLeva(dados.levas[0].id)},[dados])
  const criar=async(e:any)=>{e.preventDefault();setMsg('Enviando para a fila…');try{let id=leva;if(!id){const d=await post('/api/levas/nova',new FormData());id=d.leva.id}
  const d=await post(`/api/levas/${id}/video`,new FormData(e.currentTarget));setSel(d.video.id);setMsg('Vídeo na fila.');recarregar()}catch(x:any){setMsg(x.message)}}
- return <><div className="topbar"><div><h1>Gerador cartoon</h1><p className="sub">Prompt curto entra, direção imaginativa sai. IA diretora + GPU, sem skill.</p></div>
+ return <><div className="topbar"><div><h1>Gerador cartoon</h1><p className="sub">Prompt curto entra, direção imaginativa sai. Escolha o estilo, cada um é uma skill separada trabalhando junto.</p></div>
  <Button onClick={async()=>{const d=await post('/api/levas/nova',new FormData());setLeva(d.leva.id);recarregar()}}><Plus size={16}/> Nova leva</Button></div>
  <div className="grid cols2" style={{alignItems:'start'}}><Card className="section"><h2>Novo vídeo</h2><p className="hint">Só a ideia é obrigatória.</p>
  <Field label="Leva"><select className="select" value={leva} onChange={e=>setLeva(e.target.value)}>{dados.levas.map((l:Leva)=><option key={l.id} value={l.id}>{l.nome} ({l.total_videos})</option>)}</select></Field>
- <form onSubmit={criar}><Field label="Ideia do vídeo"><textarea className="textarea" name="ideia" rows={3} required placeholder="E se a gravidade sumisse por um minuto?"/></Field>
+ <form onSubmit={criar}><Field label="Em qual estilo é para montar?"><select className="select" name="estilo" value={estilo} onChange={e=>setEstilo(e.target.value)}>{estilos.map(e=><option key={e.id} value={e.id}>{e.nome}{e.padrao?' (padrão)':''}</option>)}</select></Field>
+ <LinhaEstilosInfo estilos={dados.estilos_info||estilos} selecionado={estilo} aoEscolher={setEstilo}/>
+ {estiloSel.descricao&&<p className="small muted" style={{marginTop:6}}>{estiloSel.descricao}</p>}
+ <Field label="Ideia do vídeo"><textarea className="textarea" name="ideia" rows={3} required placeholder="E se a gravidade sumisse por um minuto?"/></Field>
  <Field label="Roteiro (opcional)"><textarea className="textarea" name="roteiro" rows={5}/></Field>
  <div className="grid cols2"><Field label="Duração"><select className="select" name="duracao_s" defaultValue="60"><option>30</option><option>45</option><option>60</option><option>90</option></select></Field>
  <Field label="Tom"><input className="input" name="tom" placeholder="curioso e exagerado"/></Field></div>
  <div className="grid cols2"><Field label="Não pode faltar"><input className="input" name="nao_pode_faltar"/></Field><Field label="Evitar"><input className="input" name="evitar"/></Field></div>
  <input type="hidden" name="legenda" value="1"/><Button variant="primary" style={{width:'100%',justifyContent:'center'}} type="submit"><Sparkles size={16}/> Gerar vídeo</Button>
  {msg&&<p className="small muted">{msg}</p>}</form>
- <h2 style={{marginTop:24}}>Vídeos da produção</h2>{[...dados.videos].reverse().map((v:Video)=><p key={v.id}><button className="navitem" onClick={()=>setSel(v.id)}><Film size={16}/> {v.titulo||v.ideia} · {v.status}</button></p>)}
+ <h2 style={{marginTop:24}}>Vídeos da produção</h2>{[...dados.videos].reverse().map((v:Video)=><p key={v.id}><button className="navitem" onClick={()=>setSel(v.id)}><Film size={16}/> {v.titulo||v.ideia} · {v.estilo_nome||v.estilo} · {v.status}</button></p>)}
  </Card>
  <Card className="section"><h2>{video?(video.titulo||video.ideia):'Nenhum vídeo'}</h2>
- {video?<><p className="hint">{video.leva_nome} · v{video.versao} · {video.detalhe_status}</p><p>{badge(video.status)}</p>
+ {video?<><p className="hint">Estilo: <b>{video.estilo_nome||video.estilo}</b> · {video.leva_nome} · v{video.versao} · {video.detalhe_status}</p><p>{badge(video.status)}</p>
  {video.arquivo_url?<video controls preload="metadata" src={video.arquivo_url} style={{width:'100%',maxHeight:560,background:'#000',borderRadius:14}}/>:<div className="canvas-preview"><div className="video"><Film size={40}/></div></div>}
  {video.folha_url&&<img src={video.folha_url} style={{width:'100%',marginTop:14,borderRadius:12}}/>}
  <div className="kpi-bar" style={{marginTop:16}}><span className="badge">IA {fmt(video.custo_ia)}</span><span className="badge">GPU {fmt(video.custo_real)} crédito</span><span className="badge ok">Bolso US$ 0</span>
@@ -91,18 +111,23 @@ function Gerador({dados,video,setSel,recarregar}:any){
 function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
- const formRef=useRef<HTMLFormElement>(null)
+ const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
+ const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
+ const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
+ const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
+ const posicaoRapidaMarca=(vertical:string,horizontal:string)=>{setMarcaLigada(true);requestAnimationFrame(()=>{const lim=limitesMarca();prenderMarca(horizontal==='esquerda'?4:horizontal==='direita'?lim.x:lim.x/2,vertical==='topo'?4:vertical==='rodape'?Math.min(lim.y,88):lim.y/2)})}
+ const posicoesMarca:[string,string,string][]=[['Topo esquerda','topo','esquerda'],['Topo centro','topo','centro'],['Topo direita','topo','direita'],['Meio esquerda','meio','esquerda'],['Meio centro','meio','centro'],['Meio direita','meio','direita'],['Rodapé esquerda','rodape','esquerda'],['Rodapé centro','rodape','centro'],['Rodapé direita','rodape','direita']]
  const abrir=async(id:string)=>{setLoteId(id);if(id)setDetalhe(await api(`/api/lotes/${id}`))}
  useEffect(()=>{if(loteId)abrir(loteId)},[])
  useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
  const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrir(d.lote_id)}catch(x:any){setMsg(x.message)}}
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
- return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe seus vídeos, o sistema monta o canvas novo em todos.</p></div>
+ return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe suas fotos ou vídeos, o sistema monta o canvas novo em todos.</p></div>
  <span className="badge gold">{dados.lotes.length} lote(s)</span></div>
- <div className="grid" style={{gridTemplateColumns:'1.15fr .85fr',alignItems:'start'}}><div className="grid">
- <form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 vídeos seus · MP4, MOV, WebM · ou exportação oficial em ZIP</p>
- <Field label="Vídeos"><input className="input" type="file" name="videos" accept="video/*" multiple/></Field>
+ <div className="grid lote-layout"><div className="grid">
+ <form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
+ <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple/></Field>
  <Field label="Exportação oficial em ZIP (opcional)"><input className="input" type="file" name="exportacao_zip" accept=".zip"/></Field>
  <div className="tabs">{abas.map(([n,Icon])=><button type="button" key={n} className="tab" aria-selected={aba===n} onClick={()=>setAba(n)}><span className="rowflex" style={{gap:6}}><Icon size={14}/>{n}</span></button>)}</div>
  <div style={{marginTop:18,display:aba==='Bordas'?'block':'none'}}><Field label="Zoom %"><input className="input" type="range" name="zoom" min="50" max="300" defaultValue="100"/></Field>
@@ -112,7 +137,7 @@ function EditorLote({dados,recarregar}:any){
  <div className="grid cols2"><Field label="Cor do fundo"><input className="input" type="color" name="cor_fundo" value={cor} onChange={e=>setCor(e.target.value)}/></Field>
  <Field label="Cor do texto"><input className="input" type="color" name="cor_texto" defaultValue="#000000"/></Field></div>
  <input type="hidden" name="remover_bordas" value="1"/></div>
- <div style={{marginTop:18,display:aba==='Título'?'block':'none'}}><Field label="Headlines · 1 linha por vídeo"><textarea className="textarea" name="headlines" rows={4} value={headline} onChange={e=>setHeadline(e.target.value)}/></Field>
+ <div style={{marginTop:18,display:aba==='Título'?'block':'none'}}><Field label="Headlines · 1 linha por foto ou vídeo"><textarea className="textarea" name="headlines" rows={4} value={headline} onChange={e=>setHeadline(e.target.value)}/></Field>
  <input type="hidden" name="headline" value="1"/><input type="hidden" name="titulo_tamanho" value="35"/><input type="hidden" name="titulo_pos_x" value="50"/><input type="hidden" name="titulo_pos_y" value="13"/></div>
  <div style={{marginTop:18,display:aba==='Inferior'?'block':'none'}}><Field label="Texto padrão em todos"><input className="input" name="rodape" value={rodape} onChange={e=>setRodape(e.target.value)}/></Field>
  <input type="hidden" name="inferior_tamanho" value="35"/><input type="hidden" name="inferior_pos_x" value="50"/><input type="hidden" name="inferior_pos_y" value="0"/><input type="hidden" name="inferior_contorno" value="1"/></div>
@@ -120,9 +145,15 @@ function EditorLote({dados,recarregar}:any){
  <Field label="Usuário (@)"><input className="input" name="arroba" value={arroba} onChange={e=>setArroba(e.target.value)}/></Field></div>
  <Field label="Foto de perfil"><input className="input" type="file" name="foto_perfil" accept="image/*"/></Field>
  <Field label="Logo própria"><input className="input" type="file" name="logo" accept="image/*"/></Field>
- <input type="hidden" name="perfil" value="1"/><input type="hidden" name="selo" value="1"/><input type="hidden" name="marca_dagua" value="1"/>
- <input type="hidden" name="marca_pos_x" value="6"/><input type="hidden" name="marca_pos_y" value="88"/><input type="hidden" name="marca_tamanho" value="34"/>
- <p className="small muted">Pré-definições ({dados.presets.length}/7)</p>{dados.presets.map((p:Preset)=><p key={p.id} className="rowflex"><Button size="sm" type="button" onClick={()=>{setNome(p.config.nome_perfil||nome);setArroba(p.config.arroba||arroba);setCor(p.config.cor_fundo||cor);setRodape(p.config.rodape||rodape)}}>{p.nome}</Button>
+ <input type="hidden" name="perfil" value="1"/><input type="hidden" name="selo" value="1"/>
+ <Field label="@ sobre a foto ou o vídeo"><select className="select" name="marca_dagua" value={marcaLigada?'1':'0'} onChange={e=>setMarcaLigada(e.target.value==='1')}><option value="1">Ligado</option><option value="0">Desligado</option></select></Field>
+ <p className="small muted">Posição rápida do @. Também dá para arrastar na prévia do canvas; a posição salva na pré-definição e vale para foto e vídeo do lote.</p>
+ <div className="posicoes-marca" aria-label="Posição rápida do @">{posicoesMarca.map(([rotulo,vertical,horizontal])=><Button key={rotulo} size="sm" type="button" onClick={()=>posicaoRapidaMarca(vertical,horizontal)}>{rotulo}</Button>)}</div>
+ <div className="grid cols2"><Field label={`Posição do @ horizontal ${marcaX}%`}><input className="input" type="range" name="marca_pos_x" min="0" max="96" value={marcaX} onChange={e=>prenderMarca(+e.target.value,marcaY)}/></Field>
+ <Field label={`Posição do @ vertical ${marcaY}%`}><input className="input" type="range" name="marca_pos_y" min="0" max="96" value={marcaY} onChange={e=>prenderMarca(marcaX,+e.target.value)}/></Field></div>
+ <div className="grid cols2"><Field label={`Tamanho do @ ${marcaTamanho}`}><input className="input" type="range" name="marca_tamanho" min="18" max="72" value={marcaTamanho} onChange={e=>setMarcaTamanho(+e.target.value)}/></Field>
+ <Field label="Cor do @"><input className="input" type="color" name="marca_cor" value={marcaCor} onChange={e=>setMarcaCor(e.target.value)}/></Field></div>
+ <p className="small muted">Pré-definições ({dados.presets.length}/7)</p>{dados.presets.map((p:Preset)=><p key={p.id} className="rowflex"><Button size="sm" type="button" onClick={()=>{setNome(p.config.nome_perfil||nome);setArroba(p.config.arroba||arroba);setCor(p.config.cor_fundo||cor);setRodape(p.config.rodape||rodape);if(p.config.marca_dagua!==undefined)setMarcaLigada(!!p.config.marca_dagua);if(p.config.marca_pos_x!==undefined)setMarcaX(+p.config.marca_pos_x);if(p.config.marca_pos_y!==undefined)setMarcaY(+p.config.marca_pos_y);if(p.config.marca_tamanho!==undefined)setMarcaTamanho(+p.config.marca_tamanho);if(p.config.marca_cor)setMarcaCor(p.config.marca_cor)}}>{p.nome}</Button>
  <Button size="sm" variant="ghost" type="button" onClick={async()=>{await post(`/api/presets/${p.id}/apagar`,new FormData());recarregar()}}><Trash2 size={14}/></Button></p>)}
  <Button size="sm" type="button" onClick={salvarPreset}>Salvar pré-definição</Button></div>
  <div style={{marginTop:18,display:aba==='Legendas'?'block':'none'}}><Field label="Transcrições (blocos separados por ---)"><textarea className="textarea" name="transcricoes" rows={5}/></Field>
@@ -132,15 +163,15 @@ function EditorLote({dados,recarregar}:any){
  <input type="hidden" name="limpar_metadados" value="1"/></div>
  <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
  </Card></form>
- <Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrir(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} vídeos · {l.prontos} prontos · {l.status}</button></p>)}
+ <Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrir(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
  {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
- {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> {badge(i.status)}
+ {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<img src={i.antes_url} style={{width:'100%',borderRadius:10}}/>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
  <Field label="Headline"><input className="input" name={`headline_${i.id}`} defaultValue={i.headline}/></Field>
  <Field label="Transcrição"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} defaultValue={i.transcricao||''}/></Field>
  <input type="hidden" name={`crop_${i.id}`} value={i.crop_manual||''}/>
- <div className="kpi-bar">{i.final_url&&<a className="btn sm" href={i.final_url}><Download size={14}/> Baixar editado</a>}
+ <div className="kpi-bar">{i.final_url&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}
  {i.variantes?.map((v:any,n:number)=><span key={n} className="kpi-bar"><a className="btn sm" href={v.url}><Download size={14}/> {v.canal}</a>
  <Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(v.descricao||'')}><Copy size={14}/> Descrição {v.canal}</Button></span>)}
  {!i.variantes?.length&&i.descricao_post&&<Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(i.descricao_post)}><Copy size={14}/> Copiar descrição</Button>}</div>
@@ -149,7 +180,11 @@ function EditorLote({dados,recarregar}:any){
  <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
  </Card></div>
  <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
- <div className="canvas-preview" style={{background:cor}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
- <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video"><Play size={42}/><span style={{position:'absolute',bottom:12,fontWeight:800}}>{rodape}</span><span style={{position:'absolute',left:10,bottom:42,fontWeight:700}}>{arroba}</span></div>
+ <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
+ <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video"><Play size={42}/><span style={{position:'absolute',bottom:12,fontWeight:800}}>{rodape}</span></div>
+ {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
+ onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
+ onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}
+ onPointerUp={()=>{arrastoMarca.current=null}}>{arroba||'@acabeideachar'}</span>}
  <div className="foot small" style={{color:'#888'}}>canvas novo montado pelo sistema</div></div></Card></div></>
 }

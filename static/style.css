@@ -53,6 +53,43 @@ color:#fff;font-weight:800;text-shadow:0 1px 3px #000;font-size:17px}
 .sel-item input{width:auto;margin:8px 6px 0 0}
 .sel-item.fora{opacity:.38}
 #previa-marca{position:absolute;background:rgba(0,0,0,.55);color:#fff;font-weight:800;
-padding:3px 8px;border-radius:6px;cursor:grab;touch-action:none;z-index:3}
+padding:3px 8px;border-radius:6px;cursor:grab;touch-action:none;z-index:3;
+max-width:94%;white-space:nowrap;overflow:hidden}
 #previa-marca:active{cursor:grabbing}
+.posicoes-marca{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.posicao-marca{min-height:44px;padding:8px 6px}
+.posicao-marca.ativa{outline:2px solid var(--destaque);outline-offset:1px}
+@media(max-width:640px){.posicoes-marca{grid-template-columns:repeat(3,minmax(0,1fr))}.posicao-marca{font-size:13px}}
 #previa-logo{position:absolute;transform:translate(-50%,-50%);z-index:3;pointer-events:none}
+
+/* Ícone de info e modal de instruções por estilo */
+.info-estilo-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;min-width:30px;padding:0;border-radius:999px;border:1px solid var(--borda);background:#262e42;color:var(--texto);cursor:pointer;font-weight:800;font-style:italic;vertical-align:middle}
+.info-estilo-btn:hover,.info-estilo-btn:focus-visible{outline:2px solid var(--destaque);outline-offset:2px}
+.estilos-info-linha{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 14px}
+.estilo-info-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 6px 5px 12px;border:1px solid var(--borda);border-radius:999px;font-size:14px}
+.estilo-info-chip.pausado{opacity:.65}
+.info-estilo-fundo{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px}
+.info-estilo-fundo[hidden]{display:none}
+.info-estilo-modal{background:var(--cartao);color:var(--texto);width:min(680px,100%);max-height:min(88vh,900px);overflow:auto;border-radius:16px;border:1px solid var(--borda);box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.info-estilo-topo{position:sticky;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:18px 20px 12px;background:var(--cartao);border-bottom:1px solid var(--borda)}
+.info-estilo-topo h2{margin:0 0 6px;font-size:22px;line-height:1.25}
+.info-estilo-fechar{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;min-width:38px;padding:0;border-radius:999px;border:1px solid var(--borda);background:#262e42;color:var(--texto);cursor:pointer;font-size:22px}
+.info-estilo-fechar:focus-visible{outline:2px solid var(--destaque);outline-offset:2px}
+.info-estilo-corpo{padding:14px 20px 20px;line-height:1.55}
+.info-estilo-secao{margin-top:16px}.info-estilo-secao h3{margin:0 0 8px;font-size:16px}
+.info-estilo-secao ul{margin:0;padding-left:20px}.info-estilo-secao li+li{margin-top:6px}
+.info-estilo-secao p{margin:0}
+.info-estilo-secao.exemplo-bom,.info-estilo-secao.exemplo-ruim{border:1px solid var(--borda);border-radius:12px;padding:12px 14px}
+@media(max-width:640px){.info-estilo-fundo{padding:8px;align-items:flex-end}.info-estilo-modal{max-height:92vh}.info-estilo-topo{padding:14px 16px 10px}.info-estilo-corpo{padding:12px 16px 18px}}
+
+.selo-autorizacao{display:inline-block;background:var(--destaque);color:#1a1400;font-weight:850;font-size:12px;padding:4px 10px;border-radius:999px}
+.autorizacao-box{border-color:var(--destaque)}
+.acoes-autorizacao{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.botao-autorizo{min-height:64px;padding:0 36px;font-size:20px;font-weight:900;border-radius:14px}
+.botao-nao-autorizo{background:transparent;color:var(--suave);border:1px solid var(--borda);min-height:40px;padding:0 16px;font-size:14px}
+.limite-autorizacao{border-left:3px solid var(--destaque);padding-left:12px}
+@media(max-width:640px){.botao-autorizo,.botao-nao-autorizo{width:100%}}
+.etapas{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:14px 0}
+.etapas li{padding:6px 11px;border:1px solid #444;border-radius:999px;opacity:.65;font-size:13px;font-weight:700}
+.etapas li.feita{opacity:1;color:#7ee2a0}
+.etapas li.atual{opacity:1;background:#f5c542;color:#1c1503;border-color:transparent}

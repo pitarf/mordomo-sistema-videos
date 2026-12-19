@@ -30,10 +30,13 @@ export async function iniciar(plano) {
     "tempestade": [0x2c3542, 0x4a5866, 0x7a8894, 0x4a5866],
   };
   const [top, mid, bot, fogCor] = paletas[ceu] || paletas.dia;
-  scene.fog = new THREE.Fog(fogCor, 32, 110);
+  // Nevoa atmosferica quente e perto (util da prova 2.5D): fundo
+  // derrete em camadas sem apagar a acao do primeiro plano.
+  scene.fog = new THREE.Fog(fogCor, 18, 70);
+  const skyU = { uTop: { value: new THREE.Color(top) }, uMid: { value: new THREE.Color(mid) },
+                uBot: { value: new THREE.Color(bot) } };
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(180, 24, 16), new THREE.ShaderMaterial({
-    uniforms: { uTop: { value: new THREE.Color(top) }, uMid: { value: new THREE.Color(mid) },
-                uBot: { value: new THREE.Color(bot) } },
+    uniforms: skyU,
     side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: "varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
     fragmentShader: `uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uBot; varying vec3 vP;
@@ -44,7 +47,8 @@ export async function iniciar(plano) {
 
   const camera = new THREE.PerspectiveCamera(55, W / H, 0.05, 340);
   const noite = ceu === "noite" || ceu === "espaco";
-  scene.add(new THREE.HemisphereLight(noite ? 0x8fb4ff : 0xcfe8ff, 0x8a6a42, noite ? 0.6 : 0.9));
+  const hemi = new THREE.HemisphereLight(noite ? 0x8fb4ff : 0xcfe8ff, 0x8a6a42, noite ? 0.75 : 0.95);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(noite ? 0xbdd4ff : 0xfff2dc, noite ? 1.6 : 2.7);
   sun.position.set(9, 14, 7); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -180,13 +184,14 @@ export async function iniciar(plano) {
     grupo.traverse(o => { if (o.userData && o.userData.atualizar) atualizaveis.push(o); });
     return { grupo, atualizaveis, atualizar: r.atualizar,
              camera: r.camera || [0, 1.95, 7.6], alvo: r.alvo || [0, 1.55, 0],
-             cameraFim: r.cameraFim, alvoFim: r.alvoFim };
+             cameraFim: r.cameraFim, alvoFim: r.alvoFim,
+             focoRosto: r.focoRosto, focoObjeto: r.focoObjeto };
   });
 
   // Contorno de tinta (skill cartoon-audio-short): arestas escuras nas
   // peças 3D acabadas, nunca nos cartões 2D nem no chão/fundo gigante.
   const matTinta = new THREE.LineBasicMaterial({
-    color: 0x1d1626, transparent: true, opacity: 0.38 });
+    color: 0x2a1a12, transparent: true, opacity: 0.5 });
   for (const cena of cenas) {
     const alvos = [];
     cena.grupo.traverse(o => {
@@ -216,31 +221,42 @@ export async function iniciar(plano) {
   function legenda(t, beat) {
     if (plano.legenda === false) return;
     const palavras = beat.frase.split(/\s+/).filter(Boolean);
-    const u = clamp01((t - beat.inicio_s) / Math.max(0.01, beat.fim_s - beat.inicio_s));
+    const dur = Math.max(0.01, beat.fim_s - beat.inicio_s);
+    const u = clamp01((t - beat.inicio_s) / dur);
     const idx = Math.min(palavras.length - 1, Math.floor(u * palavras.length));
+    // progresso dentro da palavra atual: pop de entrada, sem piscar
+    const uPalavra = clamp01(u * palavras.length - idx);
+    const pop = uPalavra < 0.35 ? Math.sin(uPalavra / 0.35 * Math.PI) : 0;
     const janela = palavras.slice(Math.max(0, idx - 1), idx + 2);
-    octx.textAlign = "center";
-    let fonte = 50;
-    octx.font = `900 ${fonte}px DejaVu Sans, sans-serif`;
-    let larguras = janela.map(p => octx.measureText(p + " ").width);
+    octx.textAlign = "center"; octx.textBaseline = "middle";
+    const tamanhos = janela.map((p, k) =>
+      (Math.max(0, idx - 1) + k === idx) ? 60 + pop * 10 : 44);
+    let larguras = janela.map((p, k) => {
+      octx.font = `900 ${tamanhos[k]}px DejaVu Sans, sans-serif`;
+      return octx.measureText(p + " ").width;
+    });
     const total = larguras.reduce((a, b) => a + b, 0);
-    if (total > W * 0.92) {
-      fonte = Math.max(30, Math.floor(fonte * W * 0.92 / total));
-      octx.font = `900 ${fonte}px DejaVu Sans, sans-serif`;
-      larguras = janela.map(p => octx.measureText(p + " ").width);
-    }
-    let x = W / 2 - larguras.reduce((a, b) => a + b, 0) / 2;
-    const y = H * 0.855;
+    const escala = total > W * 0.94 ? W * 0.94 / total : 1;
+    const y = H * 0.86;
+    // pilula escura atras: legenda legivel sobre qualquer cenario
+    octx.save();
+    octx.fillStyle = "rgba(8,8,16,0.42)";
+    const pw = total * escala + 44, ph = 92;
+    octx.beginPath(); octx.roundRect(W / 2 - pw / 2, y - ph / 2, pw, ph, 26);
+    octx.fill(); octx.restore();
+    let x = W / 2 - total * escala / 2;
     janela.forEach((p, k) => {
       const atual = Math.max(0, idx - 1) + k === idx;
+      octx.font = `900 ${Math.round(tamanhos[k] * escala)}px DejaVu Sans, sans-serif`;
       octx.lineWidth = 10; octx.strokeStyle = "rgba(10,10,18,0.92)";
-      octx.strokeText(p, x + larguras[k] / 2, y);
+      octx.strokeText(p, x + larguras[k] * escala / 2, y - (atual ? pop * 6 : 0));
       octx.fillStyle = atual ? "#f2b705" : "#ffffff";
-      octx.fillText(p, x + larguras[k] / 2, y);
-      x += larguras[k];
+      octx.fillText(p, x + larguras[k] * escala / 2, y - (atual ? pop * 6 : 0));
+      x += larguras[k] * escala;
     });
     if (t < 2.6 && plano.titulo) {
-      octx.font = "900 46px DejaVu Sans, sans-serif";
+      const entradaTit = suave(t / 0.35);
+      octx.font = `900 ${Math.round(44 + entradaTit * 6)}px DejaVu Sans, sans-serif`;
       const linhas = []; let linha = "";
       for (const p of plano.titulo.split(" ")) {
         if ((linha + " " + p).length > 20) { linhas.push(linha); linha = p; }
@@ -249,8 +265,8 @@ export async function iniciar(plano) {
       linhas.push(linha);
       linhas.slice(0, 3).forEach((l, k) => {
         octx.lineWidth = 11; octx.strokeStyle = "rgba(10,10,18,0.92)";
-        octx.strokeText(l, W / 2, 128 + k * 56);
-        octx.fillStyle = "#ffffff"; octx.fillText(l, W / 2, 128 + k * 56);
+        octx.strokeText(l, W / 2, 118 + k * 58);
+        octx.fillStyle = "#ffffff"; octx.fillText(l, W / 2, 118 + k * 58);
       });
     }
   }
@@ -284,6 +300,25 @@ export async function iniciar(plano) {
       try { o.userData.atualizar(t, u); } catch (e) { /* peça isolada não derruba o frame */ }
     }
     if (cena.atualizar) cena.atualizar(t, u, beat);
+    // Céu por beat: beat.ceu (e beat.ceuFim) interpola céu, névoa e luz
+    // dentro do beat. É o que permite dia virar noite e amanhecer no
+    // mesmo vídeo, como a luz muda na régua da ponte.
+    if (beat.ceu) {
+      const pa = paletas[beat.ceu] || paletas.dia;
+      const pb = paletas[beat.ceuFim || beat.ceu] || pa;
+      const k = suave(u);
+      const mistura = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), k);
+      skyU.uTop.value.copy(mistura(pa[0], pb[0]));
+      skyU.uMid.value.copy(mistura(pa[1], pb[1]));
+      skyU.uBot.value.copy(mistura(pa[2], pb[2]));
+      scene.fog.color.copy(mistura(pa[3], pb[3]));
+      const escuro = c => (c === "noite" || c === "espaco") ? 1 : c === "por-do-sol" ? 0.45 : 0;
+      const e = escuro(beat.ceu) + (escuro(beat.ceuFim || beat.ceu) - escuro(beat.ceu)) * k;
+      sun.intensity = 2.7 - e * 1.15;
+      sun.color.copy(mistura(0xfff2dc, 0xbdd4ff).lerp(new THREE.Color(0xfff2dc), 0));
+      sun.color.lerpColors(new THREE.Color(0xfff2dc), new THREE.Color(0xbdd4ff), e);
+      hemi.intensity = 0.95 - e * 0.25;
+    }
 
     const camFim = cena.cameraFim || [cena.camera[0] * 0.92, cena.camera[1] + 0.12, cena.camera[2] - 0.85];
     const alvoFim = cena.alvoFim || cena.alvo;
@@ -302,6 +337,30 @@ export async function iniciar(plano) {
     pos[0] += Math.sin(t * 0.43 + i * 1.7) * 0.055;
     pos[1] += Math.sin(t * 0.61 + i) * 0.035;
     pos[2] += Math.sin(t * 0.29 + i * 2.3) * 0.09;
+    // Ritmo de corte (util do estilo Roblox, codigo nosso): dentro do
+    // beat, plano novo a cada ~0,85s alternando medio -> close de rosto
+    // -> objeto -> reacao -> medio invertido. Rosto em close e a piada;
+    // nada fica parado no mesmo enquadramento por um beat inteiro.
+    if (plano.ritmo !== false) {
+      const segDur = 0.85;
+      const seg = Math.floor((t - beat.inicio_s) / segDur);
+      const faseSeg = ((t - beat.inicio_s) % segDur) / segDur;
+      const padrao = ["medio", "rosto", "objeto", "reacao", "invertido", "rosto"];
+      const tipo = padrao[(seg + i) % padrao.length];
+      const focoR = cena.focoRosto || [alvo[0] - 0.55, 2.05, alvo[2]];
+      const focoO = cena.focoObjeto || [alvo[0] + 0.8, 1.35, alvo[2] - 0.4];
+      const punch = 1 - (faseSeg < 0.16 ? Math.sin(faseSeg / 0.16 * Math.PI) * 0.07 : 0);
+      if (tipo === "rosto" || tipo === "reacao") {
+        const dist = (tipo === "rosto" ? 4.35 : 5.0) * punch;
+        alvo = [focoR[0], focoR[1], focoR[2]];
+        pos = [focoR[0] + 0.32, focoR[1] + 0.22, focoR[2] + dist];
+      } else if (tipo === "objeto") {
+        alvo = [focoO[0], focoO[1], focoO[2]];
+        pos = [focoO[0] - 0.55, focoO[1] + 0.65, focoO[2] + 5.4 * punch];
+      } else if (tipo === "invertido") {
+        pos = [-pos[0] * 0.75, pos[1] + 0.18, pos[2] - 0.5];
+      }
+    }
     camera.position.set(pos[0], pos[1], pos[2]);
     camera.lookAt(alvo[0], alvo[1], alvo[2]);
     // Roll com critério: drama na transição, impacto no fim do beat.
@@ -314,28 +373,41 @@ export async function iniciar(plano) {
     camera.rotation.z += roll;
 
     renderer.render(scene, camera);
+    // Grade pintada quente (util da prova 2.5D): saturacao e contraste
+    // suaves, brilho (glow) contido e desfoque de profundidade nas
+    // bordas com centro nitido, em todo frame e mais forte em close.
+    octx.save();
+    octx.filter = "saturate(1.18) contrast(1.06) brightness(1.03)";
     octx.drawImage(renderer.domElement, 0, 0);
-    // Profundidade de campo seletiva em close: bordas desfocadas, centro
-    // e ação nítidos. Só quando a câmera está perto (macro/close).
-    if (pos[2] < 6.9) {
-      octx.save();
-      octx.filter = "blur(7px)";
-      octx.globalAlpha = 0.9;
-      octx.drawImage(renderer.domElement, -14, -14, W + 28, H + 28);
-      octx.restore();
-      // redesenha o centro nítido por cima do desfoque das bordas
-      octx.save();
-      octx.beginPath();
-      octx.ellipse(W / 2, H * 0.42, W * 0.46, H * 0.30, 0, 0, 7);
-      octx.clip();
-      octx.drawImage(renderer.domElement, 0, 0);
-      octx.restore();
-    }
-    // Grade consistente + vinheta suave em todo frame.
+    octx.restore();
+    octx.save();
+    octx.globalCompositeOperation = "screen";
+    octx.globalAlpha = 0.10;
+    octx.filter = "blur(16px) brightness(1.25)";
+    octx.drawImage(renderer.domElement, -20, -20, W + 40, H + 40);
+    octx.restore();
+    const perto = pos[2] < 6.9;
+    octx.save();
+    octx.filter = perto ? "blur(5px)" : "blur(3px)";
+    octx.globalAlpha = perto ? 0.55 : 0.32;
+    octx.drawImage(renderer.domElement, -14, -14, W + 28, H + 28);
+    octx.restore();
+    octx.save();
+    octx.beginPath();
+    octx.ellipse(W / 2, H * 0.44, W * 0.58, H * 0.40, 0, 0, 7);
+    octx.clip();
+    octx.filter = "saturate(1.18) contrast(1.06) brightness(1.03)";
+    octx.drawImage(renderer.domElement, 0, 0);
+    octx.restore();
+    // veu quente de luz no topo, como sol pintado
+    const veu = octx.createLinearGradient(0, 0, 0, H * 0.55);
+    veu.addColorStop(0, "rgba(255,196,110,0.13)");
+    veu.addColorStop(1, "rgba(255,196,110,0)");
+    octx.fillStyle = veu; octx.fillRect(0, 0, W, H);
     const vin = octx.createRadialGradient(
       W / 2, H / 2, H * 0.34, W / 2, H / 2, H * 0.78);
     vin.addColorStop(0, "rgba(0,0,0,0)");
-    vin.addColorStop(1, "rgba(8,6,18,0.30)");
+    vin.addColorStop(1, "rgba(24,12,8,0.30)");
     octx.fillStyle = vin; octx.fillRect(0, 0, W, H);
     legenda(t, beat);
     return overlay.toDataURL(formato === "png" ? "image/png" : "image/jpeg", 0.88);

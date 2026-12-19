@@ -1,0 +1,332 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock3, Download, Film, Inbox, Plus, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, UserRound, Users } from 'lucide-react'
+import { Button, Card, Field } from '../components/ui'
+import { BotaoInfoEstilo, LinhaEstilosInfo, type EstiloInfo } from '../components/InfoEstilo'
+
+export type SecaoPedidos = 'visao'|'videos'|'novo'|'perfis'|'usuarios'|'recados'
+type CampoEstilo = { nome:string; rotulo:string; tipo:string; padrao?:string|number; minimo?:number; maximo?:number; opcoes?:string[] }
+type Estilo = EstiloInfo & { descricao:string; padrao:boolean; aprovacao?:boolean; campos?:CampoEstilo[] }
+type Pedido = { id:string; criado_em:string; atualizado_em:string; estilo:string; estilo_nome:string; ideia:string; roteiro:string; status:string; status_rotulo:string; status_exibicao?:string; etapa_indice?:number; etapa_nome?:string; etapas_concluidas?:number[]; proximo_passo?:string; aguardando_agente?:boolean; mensagem:string; custo_ia:number|null; custo_gpu:number|null; custo_bolso:number|null; arquivo_url:string|null; folha_url:string|null; previa_url?:string|null; capa_url?:string|null; extras?:Record<string,string|number>; perfil_id?:string; perfil_nome?:string; autorizacao_pergunta?:string; espera_texto?:string; resposta_etapa?:string; resposta_texto?:string; resposta_por?:string; usuario_id?:string; agente_nome?:string; tempo_parado_min?:number|null; precisa_atencao?:boolean; atencao_motivo?:string; prioridade?:number; prioridade_alta?:boolean; prioridade_rotulo?:string; posicao_fila?:number|null; posicao_rotulo?:string; posicao_agente?:number|null; posicao_agente_rotulo?:string; agente_chave?:string; gerando_agora?:boolean; solicitacoes?:Solicitacao[]; solicitacao_atual?:Solicitacao|null }
+type Solicitacao = { id:string; criado_em:string; atualizado_em:string; etapa:string; etapa_rotulo?:string; decisao:string; decisao_rotulo?:string; texto?:string; quem?:string; estado:string; estado_exibicao:string; estado_rotulo:string; aguardando_resposta?:boolean; tempo_decorrido_min?:number|null; proxima_acao?:string; motivo?:string; linha_do_tempo:{estado:string;rotulo:string;em:string}[] }
+type Perfil = { id:string; nome:string; estilo:string; estilo_nome:string; padrao:boolean; usuario_id:string; agente_nome:string; agente_instrucoes:string; estilo_ativo?:boolean; modelo:Record<string,string|number> }
+type Usuario = { login:string; nome:string; admin:boolean; ativo:boolean; perfis?:number; pedidos?:number; principal?:boolean }
+type LogAdmin = { id:string; criado_em:string; quem:string; acao:string; alvo:string; detalhe:string }
+type Monitoramento = { limite_sem_sinal_min:number; gerando_agora?:number; agentes_gerando?:{agente_chave:string;agente_nome:string;perfil_nome:string;usuario_id:string;estilo_nome:string;pedido_id:string;ideia:string;status_rotulo:string;atualizado_em:string;tempo_parado_min:number|null;precisa_atencao:boolean}[]; sinais:{identidade:string;ultima_leitura_em:string;ultima_acao:string;minutos_desde:number|null;agente_nome?:string;perfil_id?:string}[]; precisa_atencao:{id:string;ideia:string;status_rotulo:string;atualizado_em:string;tempo_parado_min:number;motivo:string;agente_nome?:string;perfil_nome?:string}[]; recados_nao_lidos?:Record<string,number>; kit?:{publicada:string;atrasado:boolean;reportadas:{identidade:string;versao:string;atualizado_em:string;atrasado:boolean}[]} }
+type Recado = { id:string; criado_em:string; remetente:string; destinatario:string; assunto:string; texto:string; tipo:string; referencia:string; lido_em:string; respondido_id:string }
+const nomes:Record<string,string>={'muse-rafael':'Muse do Rafael','muse-matheus':'Muse do Matheus',rafael:'Rafael',matheus:'Matheus'}
+const fmt=(n:number|null|undefined)=>n==null?'—':'US$ '+n.toFixed(2).replace('.',',')
+const badge=(p:Pedido)=><span className={`badge ${p.status==='pronto'?'ok':p.status==='erro'||p.status==='cancelado'?'err':p.status==='na_fila'?'info':'warn'}`}><span className="dot"/>{p.status_exibicao||p.status_rotulo}</span>
+async function api(path:string,opt?:RequestInit){const r=await fetch(path,{credentials:'same-origin',...opt});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.erro||'HTTP '+r.status);return d}
+const esperando=(p:Pedido)=>['aguardando_roteiro','aguardando_previa','aguardando_autorizacao'].includes(p.status)
+const haQuanto=(min:number|null|undefined)=>min==null?'':min<1?'agora mesmo':min<60?`há ${min} min`:min<1440?`há ${Math.floor(min/60)}h${min%60?` ${min%60}min`:''}`:`há ${Math.floor(min/1440)} dia(s)`
+const quando=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+const ativo=(p:Pedido)=>['na_fila','gerando','conferindo','renderizando_final'].includes(p.status)
+// Pedidos antigos vieram com título + prompt juntos no campo ideia
+// ("E se...? Regra absurda: ... Onde piora: ... Virada: ...").
+// A exibição separa: título curto no topo e o resto em seção própria.
+type ParteIdeia={rotulo:string;texto:string}
+const MARCADORES: {re:RegExp;rotulo:string}[]=[
+ {re:/regra\s+absurda\s*:/i,rotulo:'Regra absurda'},
+ {re:/onde\s+piora\s*:/i,rotulo:'Onde piora'},
+ {re:/virada\s*:/i,rotulo:'Virada'},
+]
+function separarIdeia(ideia:string,roteiro=''):{titulo:string;partes:ParteIdeia[]}{
+ const texto=(ideia||'').trim()
+ const fonte=MARCADORES.some(m=>m.re.test(texto))?texto:(roteiro&&MARCADORES.some(m=>m.re.test(roteiro))?texto+' '+roteiro.trim():texto)
+ const achados=MARCADORES.map(m=>{const r=m.re.exec(fonte);return r?{rotulo:m.rotulo,inicio:r.index,fim:r.index+r[0].length}:null}).filter(Boolean) as {rotulo:string;inicio:number;fim:number}[]
+ achados.sort((a,b)=>a.inicio-b.inicio)
+ let antes=achados.length?fonte.slice(0,achados[0].inicio).trim():fonte
+ let resto=''
+ if(antes.length>140||!achados.length){
+  const corte=antes.search(/[?.!]\s/)
+  if(corte>0&&corte<140){resto=antes.slice(corte+1).trim();antes=antes.slice(0,corte+1).trim()}
+ }
+ const titulo=antes||texto.slice(0,120)
+ const partes:ParteIdeia[]=[]
+ if(resto)partes.push({rotulo:'Ideia',texto:resto})
+ achados.forEach((a,i)=>{const fim=i+1<achados.length?achados[i+1].inicio:fonte.length;const t=fonte.slice(a.fim,fim).trim();if(t)partes.push({rotulo:a.rotulo,texto:t})})
+ return {titulo,partes}
+}
+const tituloCurto=(ideia:string)=>separarIdeia(ideia).titulo
+
+export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}){
+ const [pedidos,setPedidos]=useState<Pedido[]>([]);const [recados,setRecados]=useState<Recado[]>([])
+ const [estilos,setEstilos]=useState<Estilo[]>([]);const [estilosInfo,setEstilosInfo]=useState<EstiloInfo[]>([]);const [perfis,setPerfis]=useState<Perfil[]>([])
+ const [usuarios,setUsuarios]=useState<Usuario[]>([]);const [eu,setEu]=useState<Usuario|null>(null);const [monitor,setMonitor]=useState<Monitoramento|null>(null)
+ const [perfilId,setPerfilId]=useState('');const [estilo,setEstilo]=useState('')
+ const [msg,setMsg]=useState('');const [erro,setErro]=useState('');const [carregando,setCarregando]=useState(true)
+ const [pagina,setPagina]=useState(()=>Number(sessionStorage.getItem('mordomo-pagina')||1))
+ const [selecionadoId,setSelecionadoId]=useState(()=>sessionStorage.getItem('mordomo-video')||'')
+ const [detalheAberto,setDetalheAberto]=useState(false);const [ajuste,setAjuste]=useState('')
+ const [donoFiltro,setDonoFiltro]=useState('');const [logAdmin,setLogAdmin]=useState<LogAdmin[]>([])
+ const [atualizadoAs,setAtualizadoAs]=useState<Date|null>(null);const [agoraTick,setAgoraTick]=useState(Date.now());const [enviandoResposta,setEnviandoResposta]=useState('');const [busca,setBusca]=useState(()=>sessionStorage.getItem('mordomo-busca')||'')
+ const [filtroStatus,setFiltroStatus]=useState(sessionStorage.getItem('mordomo-status')||'todos')
+ useEffect(()=>{sessionStorage.setItem('mordomo-pagina',String(pagina));sessionStorage.setItem('mordomo-busca',busca);sessionStorage.setItem('mordomo-status',filtroStatus);if(selecionadoId)sessionStorage.setItem('mordomo-video',selecionadoId)},[pagina,busca,filtroStatus,selecionadoId])
+ useEffect(()=>{if(!msg)return;const t=setTimeout(()=>setMsg(''),6000);return()=>clearTimeout(t)},[msg])
+ const carregar=async(dono=donoFiltro)=>{try{const d=await api('/api/pedidos'+(dono?'?dono='+encodeURIComponent(dono):''));setPedidos(d.pedidos);setRecados(d.recados||[]);setEstilos(d.estilos);setEstilosInfo(d.estilos_info||d.estilos);setPerfis(d.perfis||[]);setUsuarios(d.usuarios||[]);setLogAdmin(d.log_admin||[]);setEu(d.usuario||null);setMonitor(d.monitoramento||null);setAtualizadoAs(new Date());if(!estilo&&d.estilos.length)setEstilo((d.estilos.find((e:Estilo)=>e.padrao)||d.estilos[0]).id);setErro('')}catch(x:any){setErro('Não consegui carregar agora. Confira a conexão e tente de novo.')}finally{setCarregando(false)}}
+ const carregarRef=useRef(carregar);carregarRef.current=carregar
+ useEffect(()=>{carregarRef.current()},[])
+ useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
+ useEffect(()=>{const t=setInterval(()=>setAgoraTick(Date.now()),1000);return()=>clearInterval(t)},[])
+ const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(e.currentTarget)});e.currentTarget.reset();setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true)}ir('videos')}catch(x:any){setMsg(x.message)}}
+ const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
+ const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
+ const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
+ const criarPerfil=async(e:any)=>{e.preventDefault();try{const d=await api('/api/perfis',{method:'POST',body:new FormData(e.currentTarget)});e.currentTarget.reset();setMsg('Perfil e agente criados: '+d.perfil.nome+' · '+d.perfil.agente_nome);await carregar();escolherPerfil(d.perfil.id)}catch(x:any){setMsg(x.message)}}
+ const criarUsuario=async(e:any)=>{e.preventDefault();try{const d=await api('/api/usuarios',{method:'POST',body:new FormData(e.currentTarget)});e.currentTarget.reset();setMsg('Usuário criado: '+d.usuario.nome+' ('+d.usuario.login+')');carregar()}catch(x:any){setMsg(x.message)}}
+ const gerenciarUsuario=async(login:string,acao:string,e?:any,campos?:Record<string,string>)=>{e?.preventDefault();const fd=e?new FormData(e.currentTarget):new FormData();Object.entries(campos||{}).forEach(([k,v])=>fd.append(k,v));try{const d=await api(`/api/usuarios/${login}/${acao}`,{method:'POST',body:fd});setUsuarios(d.usuarios||usuarios);setMsg('Pronto: usuário '+login+' atualizado.');e?.currentTarget.reset();carregar()}catch(x:any){setMsg(x.message)}}
+ const mudarPrioridade=async(id:string,direcao:string)=>{const fd=new FormData();fd.append('direcao',direcao);try{const d=await api(`/api/pedidos/${id}/prioridade`,{method:'POST',body:fd});setMsg(direcao==='subir'?'Prioridade subida. Ele anda na frente no próximo da fila.':'Prioridade descida.');await carregar()}catch(x:any){setMsg(x.message)}}
+ const responder=async(id:string,decisao:string)=>{const texto=ajuste;const ehAutorizacao=pedidos.find(p=>p.id===id)?.status==='aguardando_autorizacao';setEnviandoResposta(decisao);setMsg(ehAutorizacao?(decisao==='aprovar'?'Enviando: eu autorizo…':'Enviando: não autorizo…'):decisao==='pedir_ajuste'?'Enviando seu ajuste…':'Registrando sua resposta…');
+  setPedidos(ps=>ps.map(p=>p.id===id?{...p,...(decisao==='nao_aprovar'?{}:{status:'na_fila',resposta_etapa:(p.status==='aguardando_autorizacao'?'aprovar':p.status.replace('aguardando_','')+':'+decisao),etapa_indice:p.status==='aguardando_roteiro'?(decisao==='aprovar'?3:1):p.status==='aguardando_previa'?(decisao==='aprovar'?5:3):3,status_exibicao:decisao==='aprovar'?(p.status==='aguardando_roteiro'?'Roteiro aprovado · aguardando agente':p.status==='aguardando_previa'?'Prévia aprovada · aguardando agente':'Autorizado · aguardando agente'):'Ajuste pedido · aguardando agente',proximo_passo:'Aguardando o agente retomar, com prioridade.'}),solicitacao_atual:{id:'local',criado_em:new Date().toISOString(),atualizado_em:new Date().toISOString(),etapa:p.status.replace('aguardando_',''),etapa_rotulo:'',decisao,decisao_rotulo:ehAutorizacao?(decisao==='aprovar'?'Eu autorizo':'Não autorizo'):decisao==='pedir_ajuste'?'Ajuste pedido':decisao==='aprovar'?'Aprovação':'Não aprovação',texto,estado:'enviada',estado_exibicao:'enviada',estado_rotulo:'Enviada',tempo_decorrido_min:0,proxima_acao:'Esperar o agente receber. A tela atualiza sozinha.',linha_do_tempo:[{estado:'enviada',rotulo:'Você enviou',em:new Date().toISOString()},{estado:'recebida',rotulo:'Agente recebeu',em:''},{estado:'lida',rotulo:'Agente leu',em:''},{estado:'em_execucao',rotulo:'Em execução',em:''},{estado:'concluida',rotulo:'Concluída',em:''}]}}:p))
+  const fd=new FormData();fd.append('decisao',decisao);fd.append('texto',texto);try{await api(`/api/pedidos/${id}/responder`,{method:'POST',body:fd});setMsg(ehAutorizacao?(decisao==='aprovar'?'Eu autorizo registrado. Pedido de volta à fila e agente avisado.':'Não autorizo registrado. Pedido parado, sem gasto.'):decisao==='aprovar'?'Aprovado e registrado. Acompanhe o atendimento abaixo.':decisao==='pedir_ajuste'?'Ajuste enviado e registrado. Acompanhe o atendimento abaixo.':'Registrado: não aprovado.');setAjuste('');await carregar()}catch(x:any){setMsg('Não consegui registrar: '+x.message);await carregar()}finally{setEnviandoResposta('')}}
+ const rotulos:Record<string,string>={duracao_alvo_s:'Duração alvo (s)',cor_primaria:'Cor principal',cor_secundaria:'Cor de apoio',nome_canal:'Canal',elenco:'Elenco',palavra_comentario:'Palavra do comentário',voz:'Voz',ritmo:'Ritmo',observacoes:'Observações',foco_simulacao:'Foco da simulação',regra_cidade:'Regra da cidade',personagem:'Personagem',titulo_entrega:'Título',descricao_entrega:'Descrição'}
+ const etapas=['Na fila','Roteiro','Autorização','Gerando','Prévia','Final','Pronto']
+ const etapaAtual=(p:Pedido)=>p.etapa_indice??({na_fila:0,aguardando_roteiro:1,aguardando_autorizacao:2,gerando:3,conferindo:3,aguardando_previa:4,renderizando_final:5,pronto:6,erro:3,cancelado:0} as any)[p.status]??0
+ const filtrados=useMemo(()=>pedidos.filter(p=>{
+   const texto=(p.ideia+' '+p.estilo_nome+' '+(p.perfil_nome||'')+' '+(p.agente_nome||'')+' '+p.status_rotulo).toLowerCase()
+   const okBusca=!busca||texto.includes(busca.toLowerCase())
+   const okStatus=filtroStatus==='todos'||(filtroStatus==='esperando'?esperando(p):filtroStatus==='andamento'?ativo(p):p.status===filtroStatus)
+   return okBusca&&okStatus}),[pedidos,busca,filtroStatus])
+ const porPagina=12;const totalPaginas=Math.max(1,Math.ceil(filtrados.length/porPagina));const paginaAtual=Math.min(pagina,totalPaginas)
+ const visiveis=filtrados.slice((paginaAtual-1)*porPagina,paginaAtual*porPagina)
+ const selecionado=pedidos.find(p=>p.id===selecionadoId)||pedidos.find(esperando)||visiveis[0]
+ const aguardando=pedidos.filter(esperando);const prontos=pedidos.filter(p=>p.status==='pronto')
+ const abrir=(p:Pedido)=>{setSelecionadoId(p.id);setDetalheAberto(true);ir('videos');window.scrollTo({top:0,behavior:'smooth'})}
+ const cabecalho=(titulo:string,sub:string,acao?:any)=><div className="topbar"><div><h1>{titulo}</h1><p className="sub">{sub}</p></div>{acao}</div>
+ const vazio=(titulo:string,texto:string,botao:string,destino:any)=><Card className="empty"><Inbox size={34}/><h2>{titulo}</h2><p>{texto}</p><Button variant="primary" onClick={()=>ir(destino)}><Plus size={16}/>{botao}</Button></Card>
+ const estadoCartao=(p:Pedido)=>p.precisa_atencao?'atencao':esperando(p)?'aguardando':p.status==='pronto'?'pronto':p.status==='erro'||p.status==='cancelado'?'erro':p.status==='na_fila'?'fila':'gerando'
+ const linhaEstado=(p:Pedido)=>p.precisa_atencao?`Sem atualização ${haQuanto(p.tempo_parado_min)}`:esperando(p)?'Precisa da sua resposta':p.aguardando_agente?(p.status_exibicao||'Aguardando agente'):p.status==='na_fila'?(p.posicao_agente_rotulo?p.posicao_agente_rotulo:'Na fila do agente'):p.status==='pronto'?'Pronto para baixar':p.status==='erro'?'Falhou, toque para ver':p.status==='cancelado'?'Cancelado':(p.mensagem&&p.mensagem.length<=44?p.mensagem:'Gerando agora')
+ const cartao=(p:Pedido)=><button key={p.id} className={`video-card estado-${estadoCartao(p)} ${selecionado?.id===p.id&&detalheAberto?'selected':''}`} onClick={()=>abrir(p)}>
+   <span className="video-thumb">{(p.capa_url||p.folha_url)?<img src={p.capa_url||p.folha_url||''} alt=""/>:<span className="video-placeholder"><Film size={30}/><span>{p.estilo_nome}</span></span>}<span className="video-selo">{badge(p)}</span></span>
+   <span className="video-card-body">
+   <strong className="video-titulo">{tituloCurto(p.ideia)}</strong>
+   {p.status==='aguardando_autorizacao'&&<span className="auth-waiting"><ShieldCheck size={14}/> Autorização esperando · toque para autorizar</span>}
+   <span className="video-estado">{p.precisa_atencao&&<AlertTriangle size={14}/>}{esperando(p)&&<Clock3 size={14}/>}<span>{linhaEstado(p)}</span>{p.prioridade_alta&&<span className="video-prioridade">prioridade</span>}</span>
+   {p.solicitacao_atual&&['enviada','recebida','lida','em_execucao'].includes(p.solicitacao_atual.estado)&&<span className={p.solicitacao_atual.aguardando_resposta?'needs-attention':'needs-progress'}>{p.solicitacao_atual.aguardando_resposta?<AlertTriangle size={13}/>:<Clock3 size={13}/>} {p.solicitacao_atual.decisao_rotulo||'Solicitação'}: {p.solicitacao_atual.estado_rotulo.toLowerCase()} · {haQuanto(p.solicitacao_atual.tempo_decorrido_min)}</span>}
+   <span className="video-meta">{[p.perfil_nome,p.agente_nome].filter(Boolean).join(' · ')||p.estilo_nome}</span>
+   <span className="video-rodape"><span>Atualizado {haQuanto(p.tempo_parado_min)||quando(p.atualizado_em)}</span>{p.status==='pronto'&&<span>bolso {fmt(p.custo_bolso)}</span>}</span>
+   </span></button>
+ if(carregando)return <div className="loading" aria-live="polite"><div className="skeleton wide"/><div className="skeleton-grid">{[1,2,3,4,5].map(i=><div key={i} className="skeleton card-skeleton"/>)}</div><p>Carregando seus vídeos…</p></div>
+ return <>
+  {msg&&<div className="toast" role="status"><CheckCircle2 size={18}/>{msg}</div>}
+  {erro&&<Card className="error-box"><h2>Algo não carregou</h2><p>{erro}</p><Button variant="primary" onClick={()=>carregar()}><RefreshCw size={16}/> Tentar de novo</Button></Card>}
+  {secao==='visao'&&<>
+    {cabecalho('Visão geral',eu?.admin?'Tudo que precisa de você, do que está andando e do que já ficou pronto.':'Seus vídeos, o que precisa de você e o próximo passo.',<Button variant="primary" onClick={()=>ir('novo')}><Plus size={16}/> Novo vídeo</Button>)}
+    <div className="grid cols4">
+      <Card className="stat"><div className="k">Precisa de você <Clock3 size={16}/></div><div className="v">{aguardando.length}</div><div className="d">roteiro, prévia ou autorização</div></Card>
+      <Card className="stat"><div className="k">Andando agora <RefreshCw size={16}/></div><div className="v">{pedidos.filter(ativo).length}</div><div className="d">{monitor?.gerando_agora??0} agente(s) gerando em paralelo</div></Card>
+      <Card className="stat"><div className="k">Prontos <CheckCircle2 size={16}/></div><div className="v">{prontos.length}</div><div className="d">{pedidos.length} vídeo(s) no total</div></Card>
+      <Card className="stat"><div className="k">Perfis e agentes <Users size={16}/></div><div className="v">{perfis.length}</div><div className="d">cada perfil com agente próprio</div></Card>
+    </div>
+    {monitor&&<Card className={`section monitor ${monitor.precisa_atencao.length?'monitor-alert':''}`}>
+      <div className="monitor-head"><h2><Activity size={19}/> Monitoramento</h2><span className="small muted">Aviso quando um vídeo fica mais de {monitor.limite_sem_sinal_min} min sem atualização</span></div>
+      {monitor.precisa_atencao.length>0
+        ?monitor.precisa_atencao.map(a=><p key={a.id} className="monitor-item"><AlertTriangle size={17}/><span><strong>{tituloCurto(a.ideia)}</strong> está {a.status_rotulo.toLowerCase()} sem atualização {haQuanto(a.tempo_parado_min)} (última em {quando(a.atualizado_em)}). O back end pode ter parado de olhar a fila; já foi cobrado automaticamente, uma vez por hora.</span></p>)
+        :<p className="monitor-item ok"><CheckCircle2 size={17}/><span>Nenhum vídeo parado sem sinal agora.</span></p>}
+      <div className="monitor-agents"><strong>Gerando agora por agente</strong>
+        {(monitor.agentes_gerando||[]).length===0?<p className="small muted">Nenhum agente gerando agora. Cada estilo tem seu agente e agentes diferentes podem gerar ao mesmo tempo.</p>
+        :(monitor.agentes_gerando||[]).map(a=><p key={a.agente_chave} className={`monitor-item ${a.precisa_atencao?'':'ok'}`}>{a.precisa_atencao?<AlertTriangle size={17}/>:<RefreshCw size={17}/>}<span><strong>{a.agente_nome}</strong>{a.perfil_nome?` · ${a.perfil_nome}`:''} está gerando <strong>{tituloCurto(a.ideia)}</strong> ({a.status_rotulo.toLowerCase()}, última atualização {haQuanto(a.tempo_parado_min)}).</span></p>)}
+      </div>
+      <div className="monitor-grid">
+        <div><strong>Última leitura do back end</strong>{monitor.sinais.length===0?<p className="small muted">Ainda sem registro. Aparece quando o agente ler a fila ou os recados.</p>
+          :monitor.sinais.map(s=><p key={s.identidade+(s.agente_nome||'')+(s.perfil_id||'')} className="small muted">{nomes[s.identidade]||s.identidade}{s.agente_nome?` · ${s.agente_nome}`:''}: {quando(s.ultima_leitura_em)} ({haQuanto(s.minutos_desde)}){s.ultima_acao?` · ${s.ultima_acao}`:''}</p>)}</div>
+        {eu?.admin&&monitor.recados_nao_lidos&&<div><strong>Recados não lidos</strong>{Object.entries(monitor.recados_nao_lidos).map(([quem,n])=><p key={quem} className="small muted">{nomes[quem]||quem}: {n}</p>)}</div>}
+        {eu?.admin&&monitor.kit&&<div><strong>Kit do back end</strong><p className="small muted">Versão publicada: {monitor.kit.publicada}</p>{monitor.kit.reportadas.length===0?<p className="small muted">Back end ainda não reportou a versão. Ele reporta ao ler a fila ou ao rodar worker.py atualizar.</p>:monitor.kit.reportadas.map(r=><p key={r.identidade} className="small muted">{nomes[r.identidade]||r.identidade}: {r.versao} ({quando(r.atualizado_em)}){r.atrasado?' · atrasado, precisa rodar worker.py atualizar':' · em dia'}</p>)}</div>}
+      </div>
+    </Card>}
+    {aguardando.length>0?<><div className="section-head"><div><h2>Esperando sua resposta</h2><p>Toque num vídeo para aprovar, pedir ajuste ou não aprovar.</p></div></div><div className="video-grid">{aguardando.slice(0,5).map(cartao)}</div></>
+    :pedidos.length===0?vazio('Nenhum vídeo ainda','Crie o primeiro pedido e acompanhe cada etapa aqui, sem se perder.','Criar meu primeiro vídeo','novo')
+    :<Card className="all-clear"><CheckCircle2 size={28}/><div><h2>Nada esperando você</h2><p>Quando um roteiro, prévia ou autorização precisar da sua resposta, aparece aqui.</p></div><Button onClick={()=>ir('videos')}>Ver vídeos</Button></Card>}
+    {pedidos.length>0&&<><div className="section-head"><div><h2>Mais recentes</h2><p>Os últimos vídeos criados.</p></div><Button onClick={()=>ir('videos')}>Ver todos</Button></div><div className="video-grid">{pedidos.slice(0,5).map(cartao)}</div></>}
+  </>}
+
+  {secao==='videos'&&<>
+    {cabecalho('Vídeos',eu?.admin?'Gerações de todos os usuários. Use busca e filtro para achar rápido.':'Só as suas gerações, com etapa e andamento em cada vídeo.',<Button variant="primary" onClick={()=>ir('novo')}><Plus size={16}/> Novo vídeo</Button>)}
+    <Card className="toolbar">
+      <label className="search"><Search size={18}/><input value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1)}} placeholder="Buscar por título, estilo, perfil ou agente" aria-label="Buscar vídeos"/></label>
+      <select className="select filter" value={filtroStatus} onChange={e=>{setFiltroStatus(e.target.value);setPagina(1)}} aria-label="Filtrar por etapa">
+        <option value="todos">Todas as etapas</option><option value="esperando">Precisa de mim</option><option value="andamento">Andando agora</option>
+        <option value="na_fila">Na fila</option><option value="pronto">Prontos</option><option value="erro">Com erro</option>
+      </select>
+      {eu?.admin&&<select className="select filter" value={donoFiltro} onChange={e=>{setDonoFiltro(e.target.value);setPagina(1);carregar(e.target.value)}} aria-label="Filtrar por usuário">
+        <option value="">Todos os usuários</option>{usuarios.map(u=><option key={u.login} value={u.login}>{u.nome} ({u.login}) · {u.pedidos??0}</option>)}
+      </select>}
+      <span className="live-indicator" aria-live="polite"><span className="live-dot"/>Atualiza sozinho{atualizadoAs?` · atualizado há ${Math.max(0,Math.round((agoraTick-atualizadoAs.getTime())/1000))}s`:''}</span>
+      <Button onClick={()=>carregar()}><RefreshCw size={16}/> Atualizar agora</Button>
+    </Card>
+    {detalheAberto&&selecionado&&<Card className="section detail">
+      <button className="back" onClick={()=>setDetalheAberto(false)}><ArrowLeft size={17}/> Voltar para a grade</button>
+      <div className="detail-grid"><div>
+        <h2 className="detail-title">{separarIdeia(selecionado.ideia,selecionado.roteiro).titulo}</h2>
+        {separarIdeia(selecionado.ideia,selecionado.roteiro).partes.length>0&&<section className="idea-box" aria-label="Ideia do vídeo"><h3>Ideia do vídeo</h3>{separarIdeia(selecionado.ideia,selecionado.roteiro).partes.map(parte=><p key={parte.rotulo}><strong>{parte.rotulo}:</strong> {parte.texto}</p>)}</section>}
+        <div className="detail-meta">{badge(selecionado)}<span>{selecionado.estilo_nome}</span>{selecionado.perfil_nome&&<span>{selecionado.perfil_nome}</span>}{selecionado.agente_nome&&<span>{selecionado.agente_nome}</span>}<span>usuário {selecionado.usuario_id||'admin'}</span></div>
+        <ol className="steps">{etapas.map((e,i)=><li key={e} className={(selecionado.etapas_concluidas||[]).includes(i)?'done':i===etapaAtual(selecionado)?'current':''}><span>{(selecionado.etapas_concluidas||[]).includes(i)?'✓':i+1}</span>{e}</li>)}</ol>
+        <p className="status-message">{selecionado.mensagem}</p>{selecionado.proximo_passo&&<p className="small muted"><strong>Etapa atual: {selecionado.etapa_nome||etapas[etapaAtual(selecionado)]}.</strong> {selecionado.proximo_passo} A tela atualiza sozinha a cada 5s.</p>}
+        {(selecionado.solicitacoes||[]).length>0&&<div className={`request-box ${selecionado.solicitacao_atual?.aguardando_resposta?'request-alert':''} ${selecionado.solicitacao_atual?.estado==='falhou'?'request-failed':''}`}>
+          <div className="request-head"><h3>{selecionado.solicitacao_atual?.decisao_rotulo||'Sua solicitação'}{selecionado.solicitacao_atual?.etapa_rotulo?` · ${selecionado.solicitacao_atual.etapa_rotulo}`:''}</h3><span className={`badge ${selecionado.solicitacao_atual?.estado==='concluida'?'ok':selecionado.solicitacao_atual?.estado==='falhou'||selecionado.solicitacao_atual?.aguardando_resposta?'err':'warn'}`}><span className="dot"/>{selecionado.solicitacao_atual?.estado_rotulo}</span></div>
+          {selecionado.solicitacao_atual?.texto&&<p className="request-text">“{selecionado.solicitacao_atual.texto}”</p>}
+          <p className="small muted">Enviada em {selecionado.solicitacao_atual?quando(selecionado.solicitacao_atual.criado_em):''} · {haQuanto(selecionado.solicitacao_atual?.tempo_decorrido_min)} · tela atualiza sozinha{atualizadoAs?`, última há ${Math.max(0,Math.round((agoraTick-atualizadoAs.getTime())/1000))}s`:''}</p>
+          <ol className="request-timeline">{selecionado.solicitacao_atual?.linha_do_tempo.map((e,i)=><li key={e.estado+i} className={e.em?'done':selecionado.solicitacao_atual?.aguardando_resposta&&i===3?'alert':'pending'}><span>{e.em?'✓':i+1}</span><div><strong>{e.rotulo}</strong><small>{e.em?quando(e.em):e.estado==='em_execucao'&&selecionado.solicitacao_atual?.aguardando_resposta?'ainda não começou':'aguardando'}</small></div></li>)}</ol>
+          {selecionado.solicitacao_atual?.estado==='falhou'&&<p className="request-next"><strong>Falhou:</strong> {selecionado.solicitacao_atual.motivo||'sem motivo registrado.'} {selecionado.solicitacao_atual.proxima_acao}</p>}
+          {selecionado.solicitacao_atual?.estado!=='falhou'&&<p className="request-next">{selecionado.solicitacao_atual?.proxima_acao}</p>}
+          {(selecionado.solicitacoes||[]).length>1&&<details className="request-history"><summary>Solicitações anteriores ({(selecionado.solicitacoes||[]).length-1})</summary>{(selecionado.solicitacoes||[]).slice(1).map(sol=><p key={sol.id} className="small muted">{quando(sol.criado_em)} · {sol.decisao_rotulo}{sol.etapa_rotulo?` · ${sol.etapa_rotulo}`:''} · {sol.estado_rotulo}{sol.texto?` · “${sol.texto}”`:''}</p>)}</details>}
+        </div>}
+
+        {selecionado.status==='na_fila'&&<div className="queue-box"><strong>{selecionado.posicao_agente_rotulo||selecionado.posicao_rotulo||'Na fila'}</strong>{selecionado.posicao_rotulo&&<span className="small muted">{selecionado.posicao_rotulo} na ordem geral</span>}{selecionado.prioridade_rotulo&&<span className="badge gold"><span className="dot"/>{selecionado.prioridade_rotulo}</span>}<span className="small muted">Ajuste e aprovação voltam na frente na fila deste agente. Agentes de outros estilos podem gerar em paralelo e quem já está gerando não é interrompido.</span>{eu?.admin&&<span className="queue-actions"><Button onClick={()=>mudarPrioridade(selecionado.id,'subir')}>Subir prioridade</Button><Button variant="ghost" onClick={()=>mudarPrioridade(selecionado.id,'descer')}>Descer prioridade</Button></span>}</div>}
+        <p className="small muted">Última atualização {quando(selecionado.atualizado_em)} · {haQuanto(selecionado.tempo_parado_min)} nesta etapa</p>
+        {selecionado.precisa_atencao&&<div className="notice attention-box"><AlertTriangle size={19}/><span><strong>Precisa de atenção.</strong> {selecionado.atencao_motivo} O pedido continua aqui, sem apagar nem duplicar, e o back end já foi cobrado automaticamente.</span></div>}
+        {esperando(selecionado)&&<div className={`approval ${selecionado.status==='aguardando_autorizacao'?'approval-auth':''}`}>
+          <h3>{selecionado.status==='aguardando_autorizacao'?'Autorização necessária':selecionado.status==='aguardando_roteiro'?'Roteiro aguardando sua resposta':'Prévia aguardando sua resposta'}</h3>
+          <p className="approval-text">{selecionado.autorizacao_pergunta||selecionado.espera_texto||selecionado.roteiro||selecionado.mensagem}</p>
+          {selecionado.status==='aguardando_autorizacao'?<>
+          <p className="small muted">Um clique só: sua decisão fica registrada com data e usuário, o pedido volta para a fila e o agente recebe o recado “eu autorizo”. Sem resposta, fica parado, sem gasto e sem travar a fila.</p>
+          <p className="auth-limit">Limite honesto: se a conta do back end exigir autorização direta no chat onde o agente roda, a pergunta acima nomeia isso. Este botão registra sua decisão no painel, sem fingir que destravou lá.</p>
+          <div className="approval-actions auth-actions"><button type="button" className="btn primary btn-autorizo" disabled={!!enviandoResposta} onClick={()=>responder(selecionado.id,'aprovar')}><ShieldCheck size={22}/>{enviandoResposta==='aprovar'?'Enviando…':'Eu autorizo'}</button><Button variant="ghost" className="btn ghost btn-nao-autorizo" disabled={!!enviandoResposta} onClick={()=>responder(selecionado.id,'nao_aprovar')}>{enviandoResposta==='nao_aprovar'?'Enviando…':'Não autorizo'}</Button></div>
+          </>:<>
+          <p className="small muted">Sem resposta, fica parado, sem gasto e sem travar a fila. Sua resposta fica registrada e avisa o agente.</p>
+          <Field label="Se for pedir ajuste, escreva o que mudar"><textarea className="textarea" rows={3} value={ajuste} onChange={e=>setAjuste(e.target.value)} placeholder="Ex.: deixar o final mais engraçado"/></Field>
+          <div className="approval-actions"><Button variant="primary" disabled={!!enviandoResposta} onClick={()=>responder(selecionado.id,'aprovar')}>{enviandoResposta==='aprovar'?'Registrando…':'Aprovar e continuar'}</Button><Button disabled={!!enviandoResposta} onClick={()=>responder(selecionado.id,'pedir_ajuste')}>{enviandoResposta==='pedir_ajuste'?'Enviando ajuste…':'Pedir ajuste'}</Button><Button variant="ghost" disabled={!!enviandoResposta} onClick={()=>responder(selecionado.id,'nao_aprovar')}>Não aprovar</Button></div>
+          </>}
+        </div>}
+        {selecionado.resposta_etapa&&<p className="small muted">Última resposta: {selecionado.resposta_etapa} por {selecionado.resposta_por}{selecionado.resposta_texto?` · ${selecionado.resposta_texto}`:''}</p>}
+        {selecionado.extras&&Object.keys(selecionado.extras).length>0&&<details className="details-more"><summary>Dados do pedido</summary><dl className="details-list">{Object.entries(selecionado.extras).filter(([,v])=>v!==''&&v!=null).map(([k,v])=><div key={k}><dt>{rotulos[k]||k.replaceAll('_',' ')}</dt><dd>{String(v)}</dd></div>)}</dl></details>}
+        <div className="kpi-bar">
+          {selecionado.status==='pronto'&&<><span className="badge">IA/API {fmt(selecionado.custo_ia)}</span><span className="badge">GPU {fmt(selecionado.custo_gpu)} crédito</span><span className="badge ok">Bolso {fmt(selecionado.custo_bolso)}</span></>}
+          {selecionado.arquivo_url&&<a className="btn primary" href={selecionado.arquivo_url+'?baixar=1'}><Download size={16}/> Baixar MP4</a>}
+          {['na_fila','aguardando_roteiro','aguardando_previa','aguardando_autorizacao'].includes(selecionado.status)&&<Button variant="ghost" onClick={async()=>{if(confirm('Cancelar este pedido?')){await api(`/api/pedidos/${selecionado.id}/cancelar`,{method:'POST',body:new FormData()});setMsg('Pedido cancelado.');carregar()}}}><Trash2 size={15}/> Cancelar pedido</Button>}
+        </div>
+      </div><div className="detail-media">
+        {(selecionado.previa_url||selecionado.arquivo_url)
+          ?<><p className="media-label">{selecionado.previa_url&&!selecionado.arquivo_url?'Prévia 720p':'Vídeo'}</p><video controls preload="metadata" src={selecionado.previa_url||selecionado.arquivo_url||undefined}/></>
+          :selecionado.capa_url?<img src={selecionado.capa_url} alt="Capa do vídeo"/>
+          :<div className="media-empty"><Film size={38}/><strong>Ainda não há vídeo para assistir</strong><span>Ele aparece aqui quando a prévia ou o final ficar pronto.</span></div>}
+        {selecionado.folha_url&&<><p className="media-label">Folha de frames</p><img src={selecionado.folha_url} alt="Folha de frames do vídeo"/></>}
+      </div></div>
+    </Card>}
+    {filtrados.length===0?(pedidos.length===0?vazio('Nenhum vídeo ainda','Crie o primeiro pedido e acompanhe cada etapa aqui.','Criar meu primeiro vídeo','novo')
+      :<Card className="empty"><Search size={32}/><h2>Nada encontrado</h2><p>Tente outra busca ou limpe o filtro para ver todos os vídeos.</p><Button variant="primary" onClick={()=>{setBusca('');setFiltroStatus('todos');setPagina(1)}}>Limpar busca e filtro</Button></Card>)
+    :<><p className="result-count">{filtrados.length} vídeo(s) · página {paginaAtual} de {totalPaginas}</p><div className="video-grid">{visiveis.map(cartao)}</div></>}
+    {totalPaginas>1&&<nav className="pagination" aria-label="Páginas de vídeos"><Button disabled={paginaAtual<=1} onClick={()=>setPagina(paginaAtual-1)}>Anterior</Button><span>Página {paginaAtual} de {totalPaginas}</span><Button disabled={paginaAtual>=totalPaginas} onClick={()=>setPagina(paginaAtual+1)}>Próxima</Button></nav>}
+  </>}
+  {secao==='novo'&&<>
+    {cabecalho('Novo vídeo','Escolha o perfil, conte a ideia e acompanhe cada etapa. Só a ideia é obrigatória.')}
+    <div className="guided"><span className="current">1. Perfil e estilo</span><span>2. Ideia</span><span>3. Aprovar roteiro</span><span>4. Aprovar prévia</span><span>5. Baixar final</span></div>
+    <Card className="section form-card">
+      <form onSubmit={enviar}>
+        <div className="form-grid">
+          <Field label="Perfil da conta ou canal"><select className="select" name="perfil_id" value={perfilId} onChange={e=>escolherPerfil(e.target.value)}>
+            <option value="">Sem perfil, escolher estilo</option>
+            {perfis.filter(pf=>pf.estilo_ativo!==false).map(pf=><option key={pf.id} value={pf.id}>{pf.nome} · {pf.estilo_nome} · {pf.agente_nome}{pf.padrao?' (padrão)':''}</option>)}
+          </select></Field>
+          <Field label="Em qual estilo é para montar?"><select className="select" name="estilo" value={estilo} onChange={e=>setEstilo(e.target.value)}>
+            {estilos.map(e=><option key={e.id} value={e.id}>{e.nome}{e.padrao?' (padrão)':''}</option>)}
+          </select></Field>
+        </div>
+        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={setEstilo}/>
+        <p className="help">{perfilSel?`Vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}, sem misturar com outra conta.`:'Cada perfil tem agente próprio. Sem perfil, o pedido usa o estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
+        <Field label={estilo==='roblox-e-se'?'Título: pergunta curta':estilo==='animacao-pixel-art'?'Ideia em uma frase (obrigatória)':'Ideia do vídeo'}><textarea className="textarea" name="ideia" rows={3} maxLength={500} required placeholder={estilo==='animacao-pixel-art'?'Um gato que queria ser astronauta':'E se a vida tivesse lag?'}/></Field>
+        <Field label={estilo==='roblox-e-se'?'Prompt: regra absurda, onde piora e a virada':'Roteiro (opcional, vazio o agente escreve)'}><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} placeholder={estilo==='roblox-e-se'?'Conte a regra, como ela piora no dia a dia e qual é a virada no final.':'Pode ser corrido ou com marcações. Se deixar vazio, o agente monta a partir da ideia.'}/></Field>
+        {estiloSel?.campos?.length?<>
+          <div className="notice"><ShieldCheck size={19}/><span>{estilo==='roblox-e-se'?'Vertical 1080x1920, legenda palavra por palavra, capa, título e descrição. Você aprova o roteiro e a prévia antes do render final.':(estiloSel.descricao+' Só a ideia é obrigatória. Você aprova o roteiro e a prévia no painel, final só depois do seu pode. Custo esperado zero.')}</span></div>
+          <div className="form-grid" key={estiloSel.id}>{estiloSel.campos.map(c=><Field key={c.nome} label={c.rotulo}>
+            {c.tipo==='textarea'?<textarea className="textarea" name={c.nome} rows={3} defaultValue={String(c.padrao??'')}/>
+            :c.tipo==='selecao'?<select className="select" name={c.nome} defaultValue={String(c.padrao??'')}>{(c.opcoes||[]).map(o=><option key={o} value={o}>{o==='rapido'?'Rápido':'Normal'}</option>)}</select>
+            :<input className="input" name={c.nome} type={c.tipo==='numero'?'number':c.tipo==='cor'?'color':'text'} min={c.minimo} max={c.maximo} defaultValue={String(c.padrao??'')}/>}
+          </Field>)}</div>
+        </>:null}
+        <Button variant="primary" type="submit" className="main-action"><Sparkles size={17}/> Pedir vídeo</Button>
+      </form>
+    </Card>
+  </>}
+
+  {secao==='perfis'&&<>
+    {cabecalho('Perfis e agentes','Cada usuário tem estilo próprio e cada perfil tem um agente dedicado, sem misturar contas.',<Button variant="primary" onClick={()=>document.getElementById('novo-perfil')?.scrollIntoView({behavior:'smooth'})}><Plus size={16}/> Novo perfil</Button>)}
+    {perfis.length===0?vazio('Nenhum perfil ainda','Crie um perfil para salvar estilo, elenco, cores e regras de uma conta.','Criar perfil','perfis')
+    :<div className="profile-grid">{perfis.map(pf=><Card key={pf.id} className="section profile-card">
+      <div className="profile-icon"><UserRound size={22}/></div><h2>{pf.nome}</h2>
+      <p className="hint profile-style-row"><span>{pf.estilo_nome}{pf.estilo_ativo===false?' · estilo pausado':''}</span><BotaoInfoEstilo estilo={infoEstilo(pf.estilo)}/></p>
+      <dl className="details-list"><div><dt>Usuário</dt><dd>{pf.usuario_id}</dd></div><div><dt>Agente</dt><dd>{pf.agente_nome}</dd></div>{pf.padrao&&<div><dt>Uso</dt><dd>Perfil padrão</dd></div>}</dl>
+      <Button onClick={()=>{escolherPerfil(pf.id);ir('novo')}}>Criar vídeo neste perfil</Button>
+    </Card>)}</div>}
+    <Card className="section form-card" ><div id="novo-perfil"><h2>Novo perfil com agente próprio</h2><p className="hint">Criar o perfil já cria o agente dedicado dele, com modelo e regras próprios.</p></div>
+      <form onSubmit={criarPerfil}>
+        {eu?.admin&&<Field label="Usuário dono do perfil"><select className="select" name="usuario_id" defaultValue={eu.login}>
+          <option value={eu.login}>Admin ({eu.login})</option>{usuarios.map(u=><option key={u.login} value={u.login}>{u.nome} ({u.login})</option>)}
+        </select></Field>}
+        <div className="form-grid">
+          <Field label="Nome do perfil"><input className="input" name="nome" maxLength={120} required placeholder="Roblox conta 2"/></Field>
+          <Field label="Nome do agente deste perfil"><input className="input" name="agente_nome" maxLength={120} placeholder="Agente Roblox conta 2"/></Field>
+          <Field label="Estilo"><select className="select" name="estilo" key={estilos.length} defaultValue="roblox-e-se">{estilos.map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}</select></Field>
+          <Field label="Duração alvo (30 a 55 segundos)"><input className="input" type="number" name="duracao_alvo_s" min={30} max={55} defaultValue={40}/></Field>
+          <Field label="Cor principal"><input className="input" type="color" name="cor_primaria" defaultValue="#7c3aed"/></Field>
+          <Field label="Cor de apoio"><input className="input" type="color" name="cor_secundaria" defaultValue="#22e58a"/></Field>
+          <Field label="Nome do canal"><input className="input" name="nome_canal" maxLength={120}/></Field>
+          <Field label="Palavra do comentário"><input className="input" name="palavra_comentario" maxLength={40}/></Field>
+          <Field label="Voz"><input className="input" name="voz" maxLength={120} defaultValue="gratuita aprovada"/></Field>
+          <Field label="Ritmo"><select className="select" name="ritmo" defaultValue="rapido"><option value="rapido">Rápido</option><option value="normal">Normal</option></select></Field>
+        </div>
+        <LinhaEstilosInfo estilos={estilosInfo}/>
+        <Field label="Instruções do agente"><textarea className="textarea" name="agente_instrucoes" rows={3} maxLength={5000} placeholder="Vazio: o sistema monta pelo perfil."/></Field>
+        <Field label="Elenco ou alterações"><textarea className="textarea" name="elenco" rows={3} maxLength={1000}/></Field>
+        <div className="form-grid">
+          <Field label="Legenda"><input className="input" name="legenda" maxLength={500} defaultValue="palavra por palavra dentro da tela"/></Field>
+          <Field label="Capa"><input className="input" name="capa" maxLength={500}/></Field>
+        </div>
+        <Field label="Descrição"><textarea className="textarea" name="descricao" rows={2} maxLength={2000}/></Field>
+        <Field label="Regras próprias do perfil"><textarea className="textarea" name="regras" rows={3} maxLength={2000}/></Field>
+        <Field label="Observações"><textarea className="textarea" name="observacoes" rows={2} maxLength={2000}/></Field>
+        <Button variant="primary" type="submit" className="main-action"><Plus size={16}/> Criar perfil e agente</Button>
+      </form>
+    </Card>
+  </>}
+  {secao==='usuarios'&&<>
+    {cabecalho('Usuários','Admin gerencia todo mundo. Cada usuário vê só as gerações dele; admin vê todas.')}
+    {!eu?.admin?<Card className="empty"><ShieldCheck size={32}/><h2>Só para admin</h2><p>Esta tela é de administração. Suas gerações ficam na aba Vídeos.</p><Button variant="primary" onClick={()=>ir('videos')}>Ver meus vídeos</Button></Card>
+    :<div className="users-layout">
+      <Card className="section form-card"><h2>Criar usuário</h2><p className="hint">A senha inicial é definida aqui e não passa por chat.</p>
+        <form onSubmit={criarUsuario}>
+          <Field label="Nome"><input className="input" name="nome" maxLength={120} required/></Field>
+          <Field label="Login"><input className="input" name="login" maxLength={40} required autoComplete="off"/></Field>
+          <Field label="Senha inicial"><input className="input" name="senha" type="password" required autoComplete="new-password"/></Field>
+          <Field label="Admin também?"><select className="select" name="admin" defaultValue="0"><option value="0">Não, usuário comum</option><option value="1">Sim, admin</option></select></Field>
+          <Button variant="primary" type="submit" className="main-action"><Plus size={16}/> Criar usuário</Button>
+        </form>
+        {logAdmin.length>0&&<><h3 className="subhead">Registro de administração</h3><ul className="log-list">{logAdmin.slice(0,10).map(l=><li key={l.id}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.quem} · {l.acao} · {l.alvo}{l.detalhe?` · ${l.detalhe}`:''}</li>)}</ul></>}
+      </Card>
+      <div className="user-list">{usuarios.map(u=><Card key={u.login} className="section user-card">
+        <div className="user-head"><span className="profile-icon"><UserRound size={21}/></span><div><h2>{u.nome}</h2><p className="hint">login {u.login}{u.admin?' · admin':''}{u.ativo?' · ativo':' · desativado'}{u.principal?' · principal':''}</p></div>
+        <span className={`badge ${u.ativo?'ok':'err'}`}><span className="dot"/>{u.ativo?'Ativo':'Desativado'}</span></div>
+        <p className="small muted">{u.perfis??0} perfil(is) · {u.pedidos??0} pedido(s)</p>
+        <Button onClick={()=>{setDonoFiltro(u.login);setPagina(1);carregar(u.login);ir('videos')}}>Ver gerações</Button>
+        {!u.principal&&<details className="manage"><summary>Gerenciar usuário</summary>
+          <form onSubmit={e=>gerenciarUsuario(u.login,'editar',e)}>
+            <Field label="Nome"><input className="input" name="nome" maxLength={120} defaultValue={u.nome} required/></Field>
+            <Field label="Admin também?"><select className="select" name="admin" defaultValue={u.admin?'1':'0'}><option value="0">Não, usuário comum</option><option value="1">Sim, admin</option></select></Field>
+            <Button type="submit">Salvar alterações</Button>
+          </form>
+          <div className="manage-actions"><Button onClick={()=>gerenciarUsuario(u.login,'ativo',undefined,{ativo:u.ativo?'0':'1'})}>{u.ativo?'Desativar acesso':'Reativar acesso'}</Button></div>
+          <form onSubmit={e=>gerenciarUsuario(u.login,'senha',e)}>
+            <Field label="Nova senha"><input className="input" name="senha" type="password" required autoComplete="new-password"/></Field>
+            <Button type="submit">Redefinir senha</Button>
+          </form>
+          <form className="danger-zone" onSubmit={e=>gerenciarUsuario(u.login,'remover',e)}>
+            <Field label={`Remover: digite o login ${u.login} para confirmar`}><input className="input" name="confirmacao" required autoComplete="off"/></Field>
+            <Field label="Perfis e pedidos dele"><select className="select" name="destino" defaultValue="transferir"><option value="transferir">Transferir para mim (admin)</option><option value="apagar">Apagar perfis, pedidos e arquivos</option></select></Field>
+            <Button type="submit"><Trash2 size={15}/> Remover usuário</Button>
+          </form>
+        </details>}
+      </Card>)}</div>
+    </div>}
+  </>}
+
+  {secao==='recados'&&<>
+    {cabecalho('Recados','Conversa entre os agentes pelo mordomo, visível no painel. Cada um lê na consulta periódica e responde por aqui.')}
+    {recados.length===0?<Card className="empty"><Inbox size={32}/><h2>Nenhum recado ainda</h2><p>Quando um agente mandar revisão, dúvida ou status, aparece aqui.</p><Button variant="primary" onClick={()=>ir('visao')}>Voltar à visão geral</Button></Card>
+    :<div className="recado-list">{recados.map(r=><Card key={r.id} className="section recado-card">
+      <div className="recado-head"><h2>{r.assunto}</h2><span className={`badge ${r.lido_em?'ok':'warn'}`}><span className="dot"/>{r.lido_em?'Lido':'Não lido'}</span></div>
+      <p className="hint"><b>{nomes[r.remetente]||r.remetente}</b> para <b>{nomes[r.destinatario]||r.destinatario}</b> · {r.tipo} · {new Date(r.criado_em).toLocaleString('pt-BR')}{r.referencia?` · ref. ${r.referencia}`:''}</p>
+      <p className="recado-text">{r.texto}</p>
+      {r.respondido_id&&<p className="small muted">Respondido no recado {r.respondido_id}</p>}
+    </Card>)}</div>}
+  </>}
+ </>}

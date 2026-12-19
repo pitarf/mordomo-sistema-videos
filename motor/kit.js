@@ -239,15 +239,31 @@ export function criarKit(scene, camera) {
   }
   function predio(cor = 0xc9d4de, alt = 9, janelasAcesas = false) {
     const g = new THREE.Group();
+    const rnd = seedRand((alt * 13 + cor % 991) | 0);
     g.add(box(4.6, alt, 4, M(cor), 0, alt / 2, 0));
-    g.add(box(4.9, 0.35, 4.3, M(0x555b63), 0, alt + 0.17, 0));
-    const rnd = seedRand(alt * 13 | 0);
-    for (let f = 0; f < Math.floor(alt / 1.7); f++) for (let c = 0; c < 3; c++) {
-      const acesa = janelasAcesas && rnd() > 0.45;
-      g.add(box(0.85, 1.05, 0.07, M(acesa ? 0xffc96b : 0x87b8d4, 0.18,
-        acesa ? { emissive: 0xff9d2e, emissiveIntensity: 0.9 } : { metalness: 0.45 }),
-        -1.4 + c * 1.4, 1.3 + f * 1.7, 2.02));
+    g.add(box(4.9, 0.35, 4.3, M(0x6b4a3a), 0, alt + 0.17, 0)); // cornija
+    const telhado = cone(3.4, 1.5, M([0xb3543a, 0x7a4a5a, 0x546a7a][Math.floor(rnd() * 3)], 0.9), 0, alt + 1.05, 0, 4);
+    telhado.rotation.y = Math.PI / 4; telhado.scale.set(1.02, 1, 0.9); g.add(telhado);
+    g.add(box(0.5, 1.1, 0.5, M(0x9a6a52), 1.4, alt + 1.2, -0.8)); // chaminé
+    for (let f = 0; f < Math.floor(alt / 1.7); f++) {
+      g.add(box(4.7, 0.14, 4.1, M(0xf2ead8), 0, 0.55 + f * 1.7, 0)); // faixa entre andares
+      for (let c = 0; c < 3; c++) {
+        const acesa = janelasAcesas && rnd() > 0.35;
+        const x = -1.4 + c * 1.4, y = 1.3 + f * 1.7;
+        g.add(box(1.0, 1.2, 0.07, M(0xf2ead8), x, y, 2.01)); // caixilho
+        g.add(box(0.85, 1.05, 0.09, M(acesa ? 0xffc96b : 0x87b8d4, 0.18,
+          acesa ? { emissive: 0xff9d2e, emissiveIntensity: 1.1 } : { metalness: 0.45 }), x, y, 2.03));
+        g.add(box(0.06, 1.05, 0.1, M(0xf2ead8), x, y, 2.04));
+        g.add(box(1.1, 0.1, 0.22, M(0xf2ead8), x, y - 0.65, 2.08)); // peitoril
+      }
     }
+    // térreo: porta + vitrine + toldo (loja de verdade, não caixa lisa)
+    g.add(box(1.0, 2.0, 0.1, M(0x6b4423, 0.7), -1.35, 1.0, 2.03));
+    g.add(sph(0.06, M(0xd9a514, 0.35, { metalness: 0.8 }), -1.02, 1.0, 2.1));
+    g.add(box(2.1, 1.5, 0.09, M(janelasAcesas ? 0xffd98a : 0x9fd4ef, 0.2,
+      janelasAcesas ? { emissive: 0xff9d2e, emissiveIntensity: 0.8 } : { metalness: 0.4 }), 0.95, 1.05, 2.03));
+    const toldo = box(3.9, 0.09, 1.0, M([0xc0272d, 0x2e9e4f, 0x2e6fb7][Math.floor(rnd() * 3)], 0.9), 0, 2.25, 2.45);
+    toldo.rotation.x = 0.32; g.add(toldo);
     return g;
   }
   function comodo({ corParede = 0xf0e2cc, corChao = 0xb08954, tipoChao = "madeira",
@@ -839,7 +855,7 @@ export function criarKit(scene, camera) {
     return pontos;
   }
   function chuva(n = 220) {
-    const p = particulas(0x9fd4ef, n, 11, 0, 6.5, 0.055);
+    const p = particulas(0x9fd4ef, n, 11, 0, 6.5, 0.1);
     const base = p.userData.atualizar;
     p.userData.atualizar = t => base(-t * 2.6);
     return p;
@@ -914,13 +930,19 @@ export function criarKit(scene, camera) {
       plane.rotation.z = p.flutuando ? Math.sin(t * 1.3) * 0.24
         : p.caindo ? Math.sin(t * 2.6) * 0.35 : 0;
       if (shadow) shadow.material.opacity = p.flutuando ? 0.16 : 0.34;
-      const face = { ...FACE_BASE, ...(FACES[expressao] || FACES.neutro),
+      // Rosto e a piada: expressao pode ser lista; troca a cada plano
+      // (~0,85s, mesmo ritmo de corte do motor) com pop de squash.
+      const listaExpr = Array.isArray(expressao) ? expressao : [expressao];
+      const idxExpr = Math.floor(t / 0.85) % listaExpr.length;
+      const faseExpr = (t % 0.85) / 0.85;
+      const popExpr = faseExpr < 0.18 ? Math.sin(faseExpr / 0.18 * Math.PI) * 0.06 : 0;
+      const face = { ...FACE_BASE, ...(FACES[listaExpr[idxExpr]] || FACES.neutro),
         gazeX: olhar, gazeY: -0.2 + Math.sin(t * 0.8) * 0.1 };
       ctx.setTransform(0.75, 0, 0, 0.75, 0, 0);
       drawCharacter(ctx, design, {
         t, view: 0.24 * Math.sign(olhar || 1), headView: 0.38 * Math.sign(olhar || 1),
         headTilt: Math.sin(t * 1.6) * 4 + Math.sin(t * 7.7) * 1.1, lean: (p.lean || 0) + Math.sin(t * 2) * 1.6,
-        squash: Math.sin(t * 2.2) * 0.035 + Math.sin(t * 5.3) * 0.008,
+        squash: Math.sin(t * 2.2) * 0.035 + Math.sin(t * 5.3) * 0.008 + popExpr,
         armR: [p.armR[0], p.armR[1] + Math.sin(t * 2.6) * 18],
         armL: [p.armL[0], p.armL[1] + Math.cos(t * 2.2) * 18],
         grip: !!p.grip, walkPhase: t * 6.4, walkAmp: p.walkAmp || 0,
@@ -1081,15 +1103,24 @@ export function criarKit(scene, camera) {
 
   // ---------- ambientes prontos (fundo em camadas) ----------
   function ambienteRua(noite = false) {
-    const g = grupo(chao(0x4b4f57, "asfalto"));
-    const cores = [0xc9d4de, 0xe8d9b8, 0xb8c8d8, 0xf0e0cc];
-    for (let i = 0; i < 6; i++)
-      g.add(em(predio(cores[i % 4], 7 + (i % 3) * 3, noite), -17 + i * 6.8, 0, -15 - (i % 2) * 3));
-    g.add(em(casa(0xf3e2c2, 0xb3543a, noite), -8.5, 0, -9.5, 1, 0.3));
-    g.add(em(casa(0xf6d9d9, 0x7a4a5a, noite), 9.5, 0, -10.5, 1, -0.35));
-    g.add(em(arvore(1.15), -6.2, 0, -6.2), em(arvore(1.3), 6.4, 0, -6.8));
-    g.add(em(poste(noite), -4.6, 0, -3.6), em(poste(noite), 4.9, 0, -3.8));
-    if (!noite) for (let i = 0; i < 5; i++) g.add(em(nuvem(1.4), -20 + i * 10, 11 + (i % 3) * 2, -34));
+    // Rua densa em camadas como a régua da ponte: calçada, fileira de
+    // prédios/casas dos dois lados recuando em profundidade, árvores,
+    // postes e nuvens. Nada de fundo vazio com 2 caixas.
+    const g = grupo(chao(0x565b63, "asfalto"));
+    const calcada = box(46, 0.14, 7, M(0xcbbfa8, 0.95), 0, 0.07, -4.6);
+    calcada.castShadow = false; g.add(calcada);
+    const cores = [0xe8d9b8, 0xd9a08a, 0xb8c8d8, 0xf0e0cc, 0xc9d4de, 0xe6c9a8];
+    for (let i = 0; i < 7; i++)
+      g.add(em(predio(cores[i % 6], 7.5 + (i % 3) * 2.6, noite), -19 + i * 6.4, 0, -14 - (i % 2) * 3.2));
+    g.add(em(casa(0xf3e2c2, 0xb3543a, noite), -7.6, 0, -8.6, 1.05, 0.28));
+    g.add(em(casa(0xf6d9d9, 0x7a4a5a, noite), 8.2, 0, -9.2, 1.05, -0.3));
+    g.add(em(predio(0xe6c9a8, 8.5, noite), -11.5, 0, -7.5, 0.9, 0.5));
+    g.add(em(predio(0xb8c8d8, 9.5, noite), 12, 0, -8, 0.9, -0.5));
+    for (const [x, z, s] of [[-5.6, -5.4, 1.15], [5.9, -5.8, 1.3], [-9.5, -6.4, 1.0], [10, -6.6, 1.1]])
+      g.add(em(arvore(s), x, 0, z));
+    g.add(em(poste(noite), -4.4, 0, -3.4), em(poste(noite), 4.7, 0, -3.6),
+          em(poste(noite), -8.8, 0, -5.2, 0.9), em(poste(noite), 9.2, 0, -5.4, 0.9));
+    for (let i = 0; i < 6; i++) g.add(em(nuvem(1.5), -24 + i * 9.5, 11.5 + (i % 3) * 2.2, -36));
     return g;
   }
   function ambientePraia() {

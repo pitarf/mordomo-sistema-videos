@@ -7,6 +7,7 @@ o contrato JSON continua o mesmo.
 """
 import re
 
+from .estilos import normalizar_estilo, obter_estilo
 from .regras import CAMERAS, EXPRESSOES, TRANSICOES
 
 
@@ -81,6 +82,8 @@ def gerar_plano(video: dict) -> dict:
         "duracao_s": duracao,
         "formato": "vertical 9:16",
         "idioma": "pt-BR",
+        "estilo": normalizar_estilo(video.get("estilo")),
+        "estilo_nome": obter_estilo(video.get("estilo"))["nome"],
         "nao_pode_faltar": video.get("nao_pode_faltar") or "",
         "evitar": video.get("evitar") or "",
         "beats": beats,

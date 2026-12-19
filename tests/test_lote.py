@@ -20,7 +20,8 @@ from sistema.db import Banco
 from sistema.lote import (caixa_video, canais_para_texto, config_canal,
                           descricao_item, detectar_bordas,
                           interpretar_canais, interpretar_crop_manual,
-                          normalizar_config, preparar_item, processar_item,
+                          normalizar_config, posicao_marca, preparar_item,
+                          processar_item,
                           processar_lote, sondar)
 from sistema.web import Painel, analisar_multipart
 
@@ -275,7 +276,10 @@ class TestLoteCompleto(unittest.TestCase):
                 for trecho in ("grade-selecao", "Selecionar todos",
                                "Selecionar nenhum", "previa-marca",
                                "canais_destino", "exportacao_zip",
-                               "transcricoes", "logo-lote"):
+                               "transcricoes", "logo-lote",
+                               "Posição rápida do @", "Topo esquerda",
+                               "Meio centro", "Rodapé direita",
+                               'name="marca_pos_x"', 'name="marca_cor"'):
                     self.assertIn(trecho, texto)
                 arquivos = []
                 for nome in ("a.mp4", "b.mp4", "c.mp4"):
@@ -406,3 +410,52 @@ class TestRepostCanaisProprios(unittest.TestCase):
                      "format_tags=title", "-of", "csv=p=0", var["arquivo"]],
                     capture_output=True, text=True).stdout
                 self.assertNotIn("original", tags)
+
+
+class TestPosicaoArroba(unittest.TestCase):
+    def test_posicao_cor_e_texto_inteiro_no_canvas(self):
+        cfg = normalizar_config({
+            "largura": 540, "altura": 960, "arroba": "@acabeideachar",
+            "marca_dagua": True, "marca_pos_x": 96, "marca_pos_y": 96,
+            "marca_tamanho": 72, "marca_cor": "#ffcc00"})
+        self.assertEqual(cfg["marca_cor"], "#ffcc00")
+        x, y, tamanho = posicao_marca(cfg)
+        largura_texto = int(len(cfg["arroba"]) * tamanho * 0.68)
+        self.assertGreaterEqual(x, 8)
+        self.assertLessEqual(x + largura_texto, cfg["largura"] - 8)
+        self.assertLessEqual(y + tamanho, cfg["altura"] - 8)
+        cfg["marca_cor"] = "cor-invalida!"
+        self.assertEqual(normalizar_config(cfg)["marca_cor"], "#ffffff")
+
+
+class TestFotoOuVideo(unittest.TestCase):
+    def test_validacao_por_conteudo_e_limite(self):
+        from sistema.lote import MAX_FOTO_BYTES, validar_midia
+        self.assertEqual(validar_midia("foto.jpg", b"\xff\xd8\xffabc"), "foto")
+        self.assertEqual(validar_midia("video.mp4", b"\x00\x00\x00\x18ftypmp42"), "video")
+        with self.assertRaisesRegex(ValueError, "não reconheci como foto nem vídeo"):
+            validar_midia("foto.jpg", b"texto disfarcado")
+        with self.assertRaisesRegex(ValueError, "limite é 20 MB"):
+            validar_midia("foto.jpg", b"\xff\xd8\xff" + b"0" * MAX_FOTO_BYTES)
+
+    def test_foto_processa_no_canvas_e_vira_jpg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origem = os.path.join(tmp, "foto.jpg"); _foto(origem)
+            banco = Banco(os.path.join(tmp, "t.db"))
+            cfg = normalizar_config({"largura": 360, "altura": 640,
+                                     "nome_perfil": "Teste", "arroba": "@teste"})
+            lote = banco.criar_lote(cfg)
+            pasta = os.path.join(tmp, "item-01"); os.makedirs(pasta)
+            caminho = os.path.join(pasta, "foto.jpg"); os.replace(origem, caminho)
+            item = banco.criar_lote_item(lote["id"], 1, "foto.jpg", caminho,
+                                         headline="Foto no canvas")
+            preparar_item(banco, item, cfg)
+            item = banco.obter_lote_item(item["id"])
+            self.assertIn("foto pronta", item["detalhe_status"])
+            self.assertTrue(os.path.exists(item["antes"]))
+            self.assertEqual(processar_lote(banco, lote["id"]), 1)
+            item = banco.obter_lote_item(item["id"])
+            self.assertTrue(item["arquivo_final"].endswith("-editado.jpg"))
+            info = sondar(item["arquivo_final"])
+            self.assertEqual(info["tipo_midia"], "foto")
+            self.assertEqual((info["largura"], info["altura"]), (360, 640))
