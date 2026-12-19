@@ -147,6 +147,7 @@ function EditorLote({dados,recarregar}:any){
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
  const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('')
+ const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
  const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
@@ -213,11 +214,18 @@ function EditorLote({dados,recarregar}:any){
  {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
  {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
- <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<img src={i.antes_url} style={{width:'100%',borderRadius:10}}/>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
+ <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<div style={{position:'relative'}}><img src={i.antes_url} style={{width:'100%',borderRadius:10,display:'block'}}/>{crops[i.id]?.aberto&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
  {i.tipo_midia!=='foto'&&i.final_url&&<video controls src={i.final_url} style={{width:'100%',maxHeight:360,borderRadius:10,marginTop:10}}/>}
- <Field label="Headline"><input className="input" name={`headline_${i.id}`} defaultValue={i.headline}/></Field>
- <Field label="Transcrição"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} defaultValue={i.transcricao||''}/></Field>
- <input type="hidden" name={`crop_${i.id}`} value={i.crop_manual||''}/>
+ <div style={{marginTop:8}}><Button size="sm" type="button" onClick={()=>setCrops(c=>({...c,[i.id]:c[i.id]?{...c[i.id],aberto:!c[i.id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}>{crops[i.id]?.aberto?'Fechar ajuste de corte':'Ajustar corte individual'}</Button></div>
+ {crops[i.id]?.aberto&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+  <Field label={`X: ${crops[i.id].x}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].x} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],x:+e.target.value}}))}/></Field>
+  <Field label={`Y: ${crops[i.id].y}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].y} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],y:+e.target.value}}))}/></Field>
+  <Field label={`Largura: ${crops[i.id].w}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].w} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],w:+e.target.value}}))}/></Field>
+  <Field label={`Altura: ${crops[i.id].h}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].h} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],h:+e.target.value}}))}/></Field>
+ </div>}
+ <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} defaultValue={i.headline}/></Field>
+ <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} defaultValue={i.transcricao||''}/></Field>
+ <input type="hidden" name={`crop_${i.id}`} value={crops[i.id]?`${crops[i.id].x},${crops[i.id].y},${crops[i.id].w},${crops[i.id].h}`:(i.crop_manual||'')}/>
  <div className="kpi-bar">{i.final_url&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}
  {i.variantes?.map((v:any,n:number)=><span key={n} className="kpi-bar"><a className="btn sm" href={v.url}><Download size={14}/> {v.canal}</a>
  <Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(v.descricao||'')}><Copy size={14}/> Descrição {v.canal}</Button></span>)}
