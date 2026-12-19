@@ -148,6 +148,8 @@ function EditorLote({dados,recarregar}:any){
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
  const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('')
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
+ const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
+ const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
  const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
@@ -158,7 +160,7 @@ function EditorLote({dados,recarregar}:any){
  useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
  const [etapa,setEtapa]=useState<'garimpo'|'novo'|'lotes'>('garimpo')
- const abrirLote=(id:string)=>{setEtapa('lotes');abrir(id)}
+ const abrirLote=(id:string)=>{setEtapa('lotes');setItemIdx(0);abrir(id)}
  const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrirLote(d.lote_id)}catch(x:any){setMsg(x.message)}}
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
  return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe suas fotos ou vídeos, o sistema monta o canvas novo em todos.</p></div>
@@ -211,9 +213,19 @@ function EditorLote({dados,recarregar}:any){
  </Card></form></div>
  <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote}/></div>
  <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" style={loteId===l.id?{border:'1px solid var(--gold,#e5b84b)',background:'rgba(229,184,75,0.08)'}:undefined} onClick={()=>abrirLote(l.id)}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
- {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
+ {detalhe&&<><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:20,gap:8,flexWrap:'wrap'}}>
+  <h2 style={{margin:0}}>Lote selecionado</h2>
+  <div className="tabs"><button type="button" className="tab" aria-selected={modoLote==='todos'} onClick={()=>setModoLote('todos')}>Ver todos</button>
+  <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0)}}>Ver individual</button></div>
+ </div>
+ <p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
+ {modoLote==='individual'&&detalhe.itens?.length>0&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8}}>
+  <Button size="sm" type="button" disabled={itemIdx<=0} onClick={()=>setItemIdx(x=>Math.max(0,x-1))}>← Anterior</Button>
+  <span className="small"><b>Vídeo {itemIdx+1} de {detalhe.itens.length}</b></span>
+  <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>setItemIdx(x=>Math.min(detalhe.itens.length-1,x+1))}>Próximo →</Button>
+ </div>}
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
- {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
+ {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<div style={{position:'relative'}}><img src={i.antes_url} style={{width:'100%',borderRadius:10,display:'block'}}/>{crops[i.id]?.aberto&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
  {i.tipo_midia!=='foto'&&i.final_url&&<video controls src={i.final_url} style={{width:'100%',maxHeight:360,borderRadius:10,marginTop:10}}/>}
  <div style={{marginTop:8}}><Button size="sm" type="button" onClick={()=>setCrops(c=>({...c,[i.id]:c[i.id]?{...c[i.id],aberto:!c[i.id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}>{crops[i.id]?.aberto?'Fechar ajuste de corte':'Ajustar corte individual'}</Button></div>
@@ -223,8 +235,8 @@ function EditorLote({dados,recarregar}:any){
   <Field label={`Largura: ${crops[i.id].w}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].w} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],w:+e.target.value}}))}/></Field>
   <Field label={`Altura: ${crops[i.id].h}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].h} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],h:+e.target.value}}))}/></Field>
  </div>}
- <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} defaultValue={i.headline}/></Field>
- <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} defaultValue={i.transcricao||''}/></Field>
+ <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} value={rascunhos[i.id]?.headline??i.headline??''} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],headline:e.target.value}}))}/></Field>
+ <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} value={rascunhos[i.id]?.transcricao??i.transcricao??''} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],transcricao:e.target.value}}))}/></Field>
  <input type="hidden" name={`crop_${i.id}`} value={crops[i.id]?`${crops[i.id].x},${crops[i.id].y},${crops[i.id].w},${crops[i.id].h}`:(i.crop_manual||'')}/>
  <div className="kpi-bar">{i.final_url&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}
  {i.variantes?.map((v:any,n:number)=><span key={n} className="kpi-bar"><a className="btn sm" href={v.url}><Download size={14}/> {v.canal}</a>
@@ -236,7 +248,7 @@ function EditorLote({dados,recarregar}:any){
  </Card></div></div>
  <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
  <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
- <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden'}}>{(arquivoPreview||detalhe?.itens?.[0]?.antes_url)?<img src={arquivoPreview||detalhe?.itens?.[0]?.antes_url} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`}}/>:<Play size={42}/>}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
+ <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden'}}>{(arquivoPreview||(modoLote==='individual'?detalhe?.itens?.[itemIdx]?.antes_url:detalhe?.itens?.[0]?.antes_url))?<img src={arquivoPreview||(modoLote==='individual'?detalhe?.itens?.[itemIdx]?.antes_url:detalhe?.itens?.[0]?.antes_url)} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`}}/>:<Play size={42}/>}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
  {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
  onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
  onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}
