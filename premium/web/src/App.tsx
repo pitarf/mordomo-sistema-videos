@@ -150,6 +150,7 @@ function EditorLote({dados,recarregar}:any){
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
  const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
+ const [tutorial,setTutorial]=useState(false)
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
  const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
@@ -164,7 +165,69 @@ function EditorLote({dados,recarregar}:any){
  const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrirLote(d.lote_id)}catch(x:any){setMsg(x.message)}}
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
  return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe suas fotos ou vídeos, o sistema monta o canvas novo em todos.</p></div>
- <span className="badge gold">{dados.lotes.length} lote(s)</span></div>
+ <div style={{display:'flex',gap:8,alignItems:'center'}}>
+  <Button size="sm" type="button" onClick={()=>setTutorial(t=>!t)}>{tutorial?'Fechar tutorial':'Tutorial'}</Button>
+  <span className="badge gold">{dados.lotes.length} lote(s)</span>
+ </div></div>
+ {tutorial&&<Card className="section" style={{marginBottom:16,border:'1px solid var(--gold,#e5b84b)'}}>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+   <h2 style={{margin:0}}>Como usar o Editor em lote</h2>
+   <Button size="sm" variant="ghost" type="button" onClick={()=>setTutorial(false)}>Fechar</Button>
+  </div>
+  <div className="grid cols3" style={{gap:14}}>
+   <div>
+    <b>1. Garimpo (Instagram)</b>
+    <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
+     <li>Digite o <code>@perfil</code> (ou link do perfil) e clique em <b>Buscar vídeos</b>.</li>
+     <li>Os Reels aparecem com status <i>disponível</i>. Use <b>Selecionar todos</b> ou marque só os que quiser.</li>
+     <li>Clique em <b>Importar selecionados</b>. Um aviso mostra quantos foram baixados e se algum falhou.</li>
+     <li>Se todos derem certo, o lote já abre direto na aba <b>3. Lotes</b>.</li>
+    </ul>
+   </div>
+   <div>
+    <b>2. Montar lote (Upload manual)</b>
+    <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
+     <li>Suba fotos/vídeos do PC (até 50 itens) ou um arquivo <b>ZIP</b>.</li>
+     <li><b>Bordas:</b> ajuste Zoom %, Posição X/Y e cor/estilo do fundo.</li>
+     <li><b>Título e Inferior:</b> defina headlines (1 por linha) e texto padrão do rodapé.</li>
+     <li><b>Overlay:</b> configure Nome, @, foto de perfil, logo e arraste o @ direto no <i>Preview do canvas</i>. Você pode salvar até 7 pré-definições.</li>
+     <li><b>Legendas e Extras:</b> cole transcrições (separadas por <code>---</code>), canais de destino e velocidade.</li>
+    </ul>
+   </div>
+   <div>
+    <b>3. Lotes (Edição e Exportação)</b>
+    <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
+     <li>Use o <b>seletor suspenso</b> no topo para alternar entre seus lotes.</li>
+     <li>Escolha <b>Ver todos</b> ou <b>Ver individual</b> (navegue com <i>← Anterior / Próximo →</i>; o que você digitar é salvo automaticamente).</li>
+     <li>Clique em <b>Ajustar corte</b> para definir X, Y, Largura e Altura de cada vídeo vendo o resultado no <i>Preview do canvas</i>.</li>
+     <li>Edite <b>Headline</b> e <b>Transcrição</b> individuais e clique em <b>Processar todos</b>. Depois baixe cada vídeo ou o <b>ZIP completo</b>.</li>
+    </ul>
+   </div>
+  </div>
+  <div style={{marginTop:14,paddingTop:12,borderTop:'1px solid var(--line)'}}>
+   <b>O que cada botão faz</b>
+   <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.55,columns:2}}>
+    <li><b>Buscar vídeos:</b> consulta o perfil no Instagram e lista os Reels disponíveis.</li>
+    <li><b>Selecionar todos / Cancelar seleção:</b> marca ou desmarca todos os Reels listados.</li>
+    <li><b>Importar selecionados:</b> baixa os Reels marcados e cria o lote automaticamente.</li>
+    <li><b>Salvar pré-definição:</b> guarda Nome, @, cor, rodapé e posição da marca para reutilizar.</li>
+    <li><b>Enviar lote e detectar bordas:</b> envia os arquivos do PC/ZIP e detecta bordas pretas.</li>
+    <li><b>Ver todos / Ver individual:</b> alterna entre lista completa ou um vídeo por vez com setas.</li>
+    <li><b>Ajustar corte:</b> abre os sliders de X, Y, Largura e Altura para recortar cada vídeo.</li>
+    <li><b>Processar todos:</b> renderiza todos os vídeos do lote com os ajustes aplicados.</li>
+    <li><b>Baixar vídeo editado / Baixar ZIP:</b> baixa cada vídeo pronto ou todos juntos em .zip.</li>
+   </ul>
+  </div>
+  <div style={{marginTop:12,paddingTop:12,borderTop:'1px solid var(--line)'}}>
+   <b>Como ajustar frames e canvas</b>
+   <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.55}}>
+    <li><b>Enquadramento geral (aba 2 · Bordas):</b> use <i>Zoom %</i> e <i>Posição Horizontal / Vertical %</i> para aproximar ou centralizar o vídeo no canvas 9:16.</li>
+    <li><b>Fundo do canvas:</b> em <i>Cor do fundo</i> escolha a cor que preenche a área quando o recorte for menor que o canvas (o vídeo fica sempre centralizado).</li>
+    <li><b>Recorte por vídeo (aba 3 · Lotes):</b> clique em <i>Ajustar corte</i> e mova <i>X, Y, Largura e Altura</i>. O <i>Preview do canvas</i> à direita mostra o recorte ao vivo.</li>
+    <li><b>Posição do @:</b> na aba <i>Overlay</i>, use os botões rápidos ou clique e arraste o <code>@</code> diretamente em cima do <i>Preview do canvas</i>.</li>
+   </ul>
+  </div>
+ </Card>}
  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:16}}>
   <div className="tabs">
    <button type="button" className="tab" aria-selected={etapa==='garimpo'} onClick={()=>setEtapa('garimpo')}>1. Garimpo (Instagram)</button>
