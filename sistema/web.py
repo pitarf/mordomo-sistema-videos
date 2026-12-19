@@ -1639,6 +1639,13 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <td>{esc(x['prompt_alteracao'])}</td>
 <td class="custo">{dinheiro(x['custo_estimado'])} → {dinheiro(x['custo_real'])}</td></tr>"""
                     for x in versoes)
+                form_reprocessar = ""
+                if v["status"] in ("falhou", "pronto"):
+                    form_reprocessar = (
+                        '<form method="post" action="/video/' + video_id + '/reprocessar" '
+                        'onsubmit="return confirm(\'Reprocessar este vídeo do zero? '
+                        'A versão atual fica preservada.\')">'
+                        '<button>↻ Reprocessar</button></form>')
 
                 self._enviar(self._pagina(v["titulo"] or v["ideia"], f"""
 <p><a href="/leva/{v['leva_id']}">← voltar para a leva</a></p>
@@ -1649,9 +1656,7 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <p class="custo">Custo por vídeo: GPU estimado <b>{dinheiro(v['custo_estimado'])}</b>
 de crédito · GPU real <b>{dinheiro(v['custo_real'])}</b> ·
 IA diretora <b>{dinheiro(v.get('custo_ia'))}</b> · bolso US$ 0.00</p>
-{('<form method="post" action="/video/' + video_id + '/reprocessar" '
-  'onsubmit="return confirm(\'Reprocessar este vídeo do zero? A versão atual fica preservada.\')">'
-  '<button>↻ Reprocessar</button></form>') if v['status'] in ('falhou', 'pronto') else ''}
+{form_reprocessar}
 <div class="duas"><div class="cartao"><h2>Vídeo</h2>{player or '<p class="suave">Ainda na fila ou gerando. Atualize a página.</p>'}</div>
 <div class="cartao">{folha or '<h2>Folha de frames</h2><p class="suave">Aparece quando o vídeo ficar pronto.</p>'}</div></div>
 {comparacao}

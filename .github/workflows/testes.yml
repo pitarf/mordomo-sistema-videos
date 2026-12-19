@@ -1,0 +1,29 @@
+name: Testes Python
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Executar testes
+        env:
+          RENDER_MODO: local-exemplo
+          PAINEL_USUARIO: rafael
+          PAINEL_SENHA: senha-de-teste
+        run: python3 -m unittest discover -s tests -v
