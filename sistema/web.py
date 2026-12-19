@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 from .auth import Auth
+from .conector import FilaComandos, token_conector_ok
 from .db import Banco, agora
 from .estilos import (listar_estilos, listar_estilos_info,
                       normalizar_estilo, obter_estilo)
@@ -47,6 +48,19 @@ CAMPOS_ROBLOX = ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
 
 def extras_do_form(form) -> dict:
     return {n: form.get(n, "") for n in CAMPOS_ROBLOX if form.get(n, "") != ""}
+
+
+def _params_comando(form) -> dict:
+    """Parâmetros do comando administrativo vindos do formulário."""
+    tipo = form.get("tipo", "")
+    if tipo == "deploy_commit":
+        return {"commit": form.get("commit", "")}
+    if tipo == "logs_resumidos":
+        return {"linhas": form.get("linhas", "100")}
+    if tipo == "restart_servico":
+        return {"servico": form.get(
+            "servico", "novo-sistema-videos.service")}
+    return {}
 
 
 def dinheiro(v) -> str:
@@ -215,6 +229,7 @@ class Painel:
         self.auth = Auth()
         self.fila = Fila(self.banco, pasta_dados)
         self.pedidos = FilaAgente(self.banco.caminho, pasta_dados)
+        self.comandos = FilaComandos(self.banco.caminho)
         self.auth.conferir_externo = self.pedidos.conferir_usuario
         self.instagram = InstagramImport(pasta_dados)
 
@@ -430,7 +445,7 @@ class Painel:
 <title>{esc(titulo)} · Sistema de vídeos</title>
 <link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topo"><b>🎬 Sistema de vídeos</b>
-<nav><a href="/">Levas</a><a href="/pedidos">Pedir vídeo</a><a href="/recados">Recados</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a><a href="/usuarios">Usuários</a>
+<nav><a href="/">Levas</a><a href="/pedidos">Pedir vídeo</a><a href="/recados">Recados</a><a href="/conector">Conector</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a><a href="/usuarios">Usuários</a>
 <a href="/sair">Sair</a></nav></header>
 <main>{conteudo}</main><script src="/static/app.js"></script></body></html>"""
 
@@ -517,6 +532,12 @@ class Painel:
                             return self._json({"erro": "só o admin"}, 403)
                         return self._json(
                             {"recados": painel.pedidos.listar_recados()})
+                    if rota == "/api/conector":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        return self._json({
+                            "conector": painel.comandos.estado(),
+                            "comandos": painel.comandos.listar()})
                     if rota in ("/api/me", "/api/dashboard"):
                         return self._api_dashboard()
                     m = re.fullmatch(r"/api/lotes/([\w-]+)", rota)
@@ -539,6 +560,10 @@ class Painel:
                     return self._pedidos()
                 if rota == "/recados":
                     return self._recados()
+                if rota == "/conector":
+                    if not self._admin():
+                        return self._redir("/pedidos")
+                    return self._conector()
                 m = re.fullmatch(r"/pedido-arquivo/([\w-]+)/(video|folha|previa|capa)", rota)
                 if m:
                     return self._arquivo_pedido(m.group(1), m.group(2))
@@ -574,6 +599,8 @@ class Painel:
 
             def do_POST(self):
                 rota = urlparse(self.path).path
+                if rota.startswith("/api/conector/"):
+                    return self._conector_api(rota)
                 if rota.startswith("/api/worker/"):
                     return self._worker(rota)
                 if rota == "/api/lotes/novo":
@@ -664,6 +691,17 @@ class Painel:
                             return self._json({"erro": str(e)}, 400)
                         return self._json({"usuario": resultado,
                                            "usuarios": self._usuarios_admin()})
+                    if rota == "/api/conector/comandos":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        try:
+                            comando = painel.comandos.criar(
+                                form.get("tipo", ""),
+                                _params_comando(form), "rafael",
+                                form.get("chave_idempotencia", ""))
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        return self._json({"comando": comando})
                     if rota == "/api/recados":
                         if not self._admin():
                             return self._json({"erro": "só o admin"}, 403)
@@ -924,6 +962,21 @@ class Painel:
                             f'<div class="erro-msg">{esc(e)}</div>'
                             '<p><a href="/pedidos">Voltar</a></p>'), codigo=400)
                     return self._redir("/pedidos")
+                if rota == "/conector/novo":
+                    if not self._admin():
+                        return self._redir("/login")
+                    try:
+                        painel.comandos.criar(
+                            form.get("tipo", ""), _params_comando(form),
+                            "rafael", form.get("chave_idempotencia", ""))
+                    except ValueError as e:
+                        return self._enviar(self._pagina(
+                            "Conector",
+                            f'<div class="cartao"><h2>Não enfileirou</h2>'
+                            f'<p>{esc(e)}</p>'
+                            '<p><a href="/conector">Voltar</a></p></div>'),
+                            codigo=400)
+                    return self._redir("/conector")
                 if rota == "/recados/novo":
                     try:
                         painel.pedidos.enviar_recado(
@@ -994,6 +1047,66 @@ class Painel:
                             {"erro": "identidade ou versão inválida"}, 400)
                     self._sinal("atualizou o kit", registrar_versao=False)
                     return self._json({"kit": painel.pedidos.estado_kit()})
+                if rota == "/api/worker/aguardar":
+                    # Long polling das contas Muse: espera o retrato
+                    # (fila + recados + autorizações) mudar ou o prazo,
+                    # em vez de martelar resumo e caixa separados.
+                    form = self._form() if tamanho else {}
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-matheus")
+                    try:
+                        espera = float(form.get("espera_s") or 25)
+                    except ValueError:
+                        espera = 25
+                    espera = max(0, min(30, espera))
+                    self._sinal("aguardando novidade (long polling)",
+                                identidade)
+                    painel.comandos.registrar_caminho(
+                        self.headers.get("X-Mordomo-Caminho") or "direto",
+                        "ok", f"{identidade} em long polling")
+                    retrato = painel.pedidos.estado_aguardar(identidade)
+                    assinatura = json.dumps(retrato, sort_keys=True,
+                                            ensure_ascii=False)
+                    import time as _time
+                    prazo = _time.monotonic() + espera
+                    mudou = bool(retrato["recados_nao_lidos"]
+                                 or retrato["autorizacoes_pendentes"]
+                                 or retrato["resumo"]["na_fila"])
+                    while not mudou and _time.monotonic() < prazo:
+                        _time.sleep(0.5)
+                        novo = painel.pedidos.estado_aguardar(identidade)
+                        if json.dumps(novo, sort_keys=True,
+                                      ensure_ascii=False) != assinatura:
+                            retrato, mudou = novo, True
+                    return self._json({"mudou": mudou, **retrato})
+                if rota == "/api/worker/comandos":
+                    # Comando administrativo pedido por uma conta Muse
+                    # autenticada pelo token do worker. Allowlist fechada,
+                    # assinado pelo servidor, registrado quem pediu.
+                    form = self._form()
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", ""))
+                    self._sinal("pediu comando administrativo", identidade)
+                    painel.comandos.registrar_caminho(
+                        self.headers.get("X-Mordomo-Caminho") or "direto",
+                        "ok", f"{identidade} pediu comando")
+                    try:
+                        comando = painel.comandos.criar(
+                            form.get("tipo", ""), _params_comando(form),
+                            identidade,
+                            form.get("chave_idempotencia", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"comando": comando})
+                if rota == "/api/worker/comandos/listar":
+                    if tamanho:
+                        self.rfile.read(tamanho)
+                    return self._json({
+                        "conector": painel.comandos.estado(),
+                        "comandos": painel.comandos.listar()})
                 if rota == "/api/worker/claim":
                     form = self._form() if tamanho else {}
                     agente_id = (form.get("agente_id") or
@@ -1026,7 +1139,8 @@ class Painel:
                             form.get("destinatario", ""),
                             form.get("assunto", ""), form.get("texto", ""),
                             form.get("tipo", "recado"),
-                            form.get("referencia", ""))
+                            form.get("referencia", ""),
+                            form.get("chave_idempotencia", ""))
                     except ValueError as e:
                         return self._json({"erro": str(e)}, 400)
                     return self._json({"recado": recado})
@@ -1059,7 +1173,8 @@ class Painel:
                         resposta = painel.pedidos.responder_recado(
                             recado_id, form.get("remetente", ""),
                             form.get("texto", ""), form.get("assunto", ""),
-                            form.get("tipo", ""))
+                            form.get("tipo", ""),
+                            form.get("chave_idempotencia", ""))
                     except ValueError as e:
                         return self._json({"erro": str(e)}, 400)
                     return self._json({"recado": resposta})
@@ -1703,6 +1818,119 @@ chat, recado ou log.</p>
 <h2>Registro de administração</h2>
 <ul>{log or '<li>Nada registrado ainda.</li>'}</ul>"""
                 return self._enviar(self._pagina("Usuários", conteudo))
+
+            def _conector_api(self, rota):
+                """Executor na VPS: polling de saída com token próprio."""
+                if not token_conector_ok(
+                        self.headers.get("X-Conector-Token")):
+                    return self._json({"erro": "token inválido"}, 401)
+                tamanho = int(self.headers.get("Content-Length") or 0)
+                form = self._form() if tamanho else {}
+                identidade = (form.get("identidade")
+                              or self.headers.get(
+                                  "X-Conector-Identidade", "")
+                              or "conector-vps")
+                if rota == "/api/conector/heartbeat":
+                    try:
+                        pendentes = int(form.get("pendentes_locais") or 0)
+                    except ValueError:
+                        pendentes = 0
+                    painel.comandos.registrar_caminho(
+                        form.get("caminho") or "direto", "ok",
+                        form.get("detalhe", ""))
+                    return self._json({"conector": painel.comandos.heartbeat(
+                        identidade, form.get("estado_circuito", "fechado"),
+                        form.get("ultimo_erro", ""), pendentes,
+                        form.get("versao", ""))})
+                if rota == "/api/conector/poll":
+                    try:
+                        espera = float(form.get("espera_s") or 25)
+                    except ValueError:
+                        espera = 25
+                    painel.comandos.heartbeat(identidade)
+                    painel.comandos.registrar_caminho(
+                        form.get("caminho") or "direto", "ok",
+                        "executor buscando comandos")
+                    comando = painel.comandos.aguardar_comando(
+                        identidade, espera)
+                    return self._json({"comando": comando})
+                m = re.fullmatch(
+                    r"/api/conector/comandos/([\w-]+)/resultado", rota)
+                if m:
+                    try:
+                        resultado = json.loads(
+                            form.get("resultado") or "{}")
+                    except ValueError:
+                        return self._json(
+                            {"erro": "resultado precisa ser JSON"}, 400)
+                    try:
+                        comando = painel.comandos.registrar_resultado(
+                            m.group(1), form.get("ok") == "1", resultado,
+                            form.get("erro", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 404)
+                    return self._json({"comando": comando})
+                return self._json({"erro": "não encontrado"}, 404)
+
+            def _conector(self):
+                estado = painel.comandos.estado()
+                sinais = ""
+                for s in estado["sinais"]:
+                    sinais += f"""<div class="cartao"><h3>{esc(s["identidade"])}</h3>
+<p>Última comunicação: <b>{esc(s["ultimo_heartbeat_em"])}</b>
+({esc(s["segundos_desde"])}s atrás) · {"online" if s["online"] else "sem sinal"}
+· circuito {esc(s["estado_circuito"])} · versão {esc(s["versao"])}
+· pendentes locais {esc(s["pendentes_locais"])}</p>
+{f'<p class="suave">{esc(s["ultimo_erro"])}</p>' if s["ultimo_erro"] else ""}</div>"""
+                if not sinais:
+                    sinais = ('<div class="cartao"><p>Nenhum conector '
+                              'comunicou ainda. Se o serviço estiver '
+                              'instalado, ele aparece aqui sozinho no '
+                              'primeiro heartbeat.</p></div>')
+                caminhos_html = "".join(
+                    f'<div class="cartao"><h3>Caminho {esc(c["caminho"])}'
+                    f'{" · ativo" if estado["caminho_ativo"] == c["caminho"] else ""}</h3>'
+                    f'<p>Última comunicação: <b>'
+                    f'{esc(c["ultima_comunicacao_em"] or "nunca")}</b> · '
+                    f'{"online" if c["online"] else "sem sinal recente"} · '
+                    f'{esc(c["detalhe"])}</p></div>'
+                    for c in estado["caminhos"])
+                opcoes = "".join(
+                    f'<option value="{esc(k)}">{esc(v)}</option>'
+                    for k, v in estado["tipos"].items())
+                cartoes = ""
+                for c in painel.comandos.listar():
+                    resultado = ""
+                    if c.get("resultado"):
+                        resultado = (f'<pre style="white-space:pre-wrap">'
+                                     f'{esc(json.dumps(c["resultado"], ensure_ascii=False, indent=1)[:3000])}</pre>')
+                    erro = (f'<p><b>Erro:</b> {esc(c["erro"])}</p>'
+                            if c["erro"] else "")
+                    cartoes += f"""<div class="cartao"><h3>{esc(c["rotulo"])}
+· {esc(c["estado"])}</h3>
+<p>Pedido por <b>{esc(c["quem"])}</b> em {esc(c["criado_em"])} ·
+tentativas {esc(c["tentativas"])} · id {esc(c["id"])}</p>
+<p class="suave">{esc(c["explicacao"])}</p>{erro}{resultado}</div>"""
+                conteudo = f"""
+<h1>Conector (sem SSH no caminho normal)</h1>
+<p class="suave">Comandos administrativos da lista fechada, assinados e
+registrados. O executor na VPS busca por polling HTTPS de saída na porta
+443 que já existe, sem porta nova e sem shell livre. SSH só emergência.
+Configurado no servidor: {"sim" if estado["configurado"] else "não, falta token/segredo no env"}.</p>
+{caminhos_html}
+{sinais}
+<div class="cartao"><h2>Pedir comando</h2>
+<form method="post" action="/conector/novo">
+<label>Comando</label><select name="tipo">{opcoes}</select>
+<label>Commit aprovado no GitHub (só deploy, SHA completo)</label>
+<input name="commit" maxlength="40" placeholder="40 caracteres hex">
+<label>Linhas de log (só logs)</label>
+<input name="linhas" type="number" value="100" min="10" max="200">
+<button>Enfileirar comando</button></form></div>
+<h2>Comandos recentes</h2>
+{cartoes or '<p class="suave">Nenhum comando ainda.</p>'}
+<meta http-equiv="refresh" content="15">"""
+                return self._enviar(self._pagina("Conector", conteudo))
 
             def _recados(self):
                 nomes = {"muse-rafael": "Muse do Rafael",

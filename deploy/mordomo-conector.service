@@ -1,0 +1,19 @@
+[Unit]
+Description=Conector Mordomo (polling HTTPS de saída, comandos allowlist)
+After=network-online.target novo-sistema-videos.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+EnvironmentFile=/etc/mordomo-conector.env
+ExecStart=/usr/bin/python3 /opt/mordomo-conector/conector.py
+Restart=always
+RestartSec=10
+# Sem shell livre: o executor só roda argv fixo da allowlist assinada.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -49,6 +49,13 @@ class TestBotaoAutorizo(unittest.TestCase):
                                 for r in recados))
             sol = fila.obter(pedido["id"])
             self.assertTrue(sol)
+            # Agrupado para front/API/claim: pergunta, resposta, quem, quando.
+            dono = volta["autorizacao_dono"]
+            self.assertIn("Segue mesmo assim?", dono["pergunta"])
+            self.assertEqual(dono["resposta"], "aprovado")
+            self.assertEqual(dono["respondido_por"], "admin")
+            self.assertTrue(dono["respondido_em"])
+            self.assertFalse(dono["aguardando"])
 
 
 if __name__ == "__main__":

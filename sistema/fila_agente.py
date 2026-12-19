@@ -410,6 +410,14 @@ class FilaAgente:
                 estilo TEXT NOT NULL, modelo TEXT DEFAULT '{}',
                 padrao INTEGER DEFAULT 0, criado_em TEXT NOT NULL,
                 atualizado_em TEXT NOT NULL)""")
+            colunas_recado = {l[1] for l in c.execute(
+                "PRAGMA table_info(recados_agente)")}
+            if "chave_idempotencia" not in colunas_recado:
+                c.execute("ALTER TABLE recados_agente ADD COLUMN "
+                          "chave_idempotencia TEXT DEFAULT ''")
+            c.execute("CREATE UNIQUE INDEX IF NOT EXISTS "
+                      "recados_chave_idempotencia ON recados_agente"
+                      "(chave_idempotencia) WHERE chave_idempotencia<>''")
             # Migração compatível: pedidos antigos ganham as colunas novas
             # com padrão vazio, sem perder nada.
             colunas = {l[1] for l in c.execute(
@@ -1102,6 +1110,15 @@ class FilaAgente:
             "resposta_etapa", "resposta_texto", "resposta_em",
             "resposta_por", "prioridade", "fila_desde",
             "prioridade_motivo")}
+        # Decisão do dono agrupada: front, API e claim leem o mesmo campo.
+        # Registra a decisão; não destrava conferência técnica de skill.
+        saida["autorizacao_dono"] = {
+            "pergunta": pedido.get("autorizacao_pergunta") or "",
+            "resposta": pedido.get("autorizacao_resposta") or "",
+            "respondido_em": pedido.get("autorizacao_respondido_em") or "",
+            "respondido_por": pedido.get("autorizacao_respondido_por") or "",
+            "aguardando": pedido.get("status") == "aguardando_autorizacao",
+        }
         saida["estilo_nome"] = obter_estilo(pedido.get("estilo"))["nome"]
         saida["status_rotulo"] = ROTULOS.get(pedido["status"], pedido["status"])
         saida.update(etapa_exibicao(pedido))
@@ -1486,6 +1503,31 @@ class FilaAgente:
         if perfil_id and not agente_id:
             agente_id = f"perfil:{perfil_id}"
         with _lock, self._conn() as c:
+            # Pedido travado não bloqueia os próximos: ativo sem
+            # atualização além do limite volta para a fila com
+            # prioridade de retorno e motivo legível no painel.
+            try:
+                limite_travado = int(os.environ.get(
+                    "PEDIDO_TRAVADO_MIN", "180"))
+            except ValueError:
+                limite_travado = 180
+            for travado in c.execute(
+                    "SELECT id,atualizado_em FROM pedidos_agente WHERE "
+                    "status IN ('gerando','conferindo',"
+                    "'renderizando_final')").fetchall():
+                parado = _minutos_desde(travado["atualizado_em"] or "")
+                if parado is not None and parado >= limite_travado:
+                    c.execute(
+                        "UPDATE pedidos_agente SET status='na_fila', "
+                        "prioridade=?, fila_desde=?, "
+                        "prioridade_motivo='retorno', mensagem=?, "
+                        "atualizado_em=? WHERE id=?",
+                        (PRIORIDADE_RETORNO, agora(),
+                         f"Sem atualização há {parado} min: voltou para "
+                         "a fila sozinho para não travar os próximos. "
+                         "Quem retomar confere o que já foi feito antes "
+                         "de gerar de novo.", agora(), travado["id"]))
+            c.commit()
             ocupados = {agente_chave(dict(l)) for l in c.execute(
                 "SELECT perfil_id,usuario_id,estilo,agente_nome "
                 "FROM pedidos_agente WHERE status IN "
@@ -1705,7 +1747,8 @@ class FilaAgente:
 
     # -- caixa de recados -------------------------------------------------
     def enviar_recado(self, remetente, destinatario, assunto, texto,
-                      tipo="recado", referencia="") -> dict:
+                      tipo="recado", referencia="",
+                      chave_idempotencia="") -> dict:
         remetente = (remetente or "").strip()
         destinatario = (destinatario or "").strip()
         assunto = (assunto or "").strip()
@@ -1726,19 +1769,37 @@ class FilaAgente:
             raise ValueError(f"Texto obrigatório, até {MAX_TEXTO_RECADO} caracteres.")
         if len(referencia) > MAX_REFERENCIA:
             raise ValueError(f"Referência longa demais (máximo {MAX_REFERENCIA}).")
+        chave_idempotencia = (chave_idempotencia or "").strip()
+        if chave_idempotencia and not re.fullmatch(
+                r"[\w.-]{8,120}", chave_idempotencia):
+            raise ValueError("Chave de idempotência inválida.")
+        if chave_idempotencia:
+            existente = self._um(
+                "SELECT * FROM recados_agente WHERE chave_idempotencia=?",
+                (chave_idempotencia,))
+            if existente:
+                if (existente["remetente"] != remetente
+                        or existente["destinatario"] != destinatario
+                        or existente["assunto"] != assunto
+                        or existente["texto"] != texto):
+                    raise ValueError(
+                        "Chave de idempotência já usada para outro recado.")
+                existente["duplicado_evitado"] = True
+                return existente
         recado = {
             "id": uuid.uuid4().hex[:12], "criado_em": agora(),
             "remetente": remetente, "destinatario": destinatario,
             "assunto": assunto, "texto": texto, "tipo": tipo,
             "referencia": referencia, "lido_em": "", "respondido_id": "",
+            "chave_idempotencia": chave_idempotencia,
         }
         with _lock, self._conn() as c:
             c.execute(
                 "INSERT INTO recados_agente (id,criado_em,remetente,"
                 "destinatario,assunto,texto,tipo,referencia,lido_em,"
-                "respondido_id) VALUES (:id,:criado_em,:remetente,"
-                ":destinatario,:assunto,:texto,:tipo,:referencia,:lido_em,"
-                ":respondido_id)", recado)
+                "respondido_id,chave_idempotencia) VALUES (:id,:criado_em,"
+                ":remetente,:destinatario,:assunto,:texto,:tipo,:referencia,"
+                ":lido_em,:respondido_id,:chave_idempotencia)", recado)
             c.commit()
         return recado
 
@@ -1781,7 +1842,7 @@ class FilaAgente:
 
     def responder_recado(self, recado_id: str, remetente: str,
                          texto: str, assunto: str = "",
-                         tipo: str = "") -> dict:
+                         tipo: str = "", chave_idempotencia="") -> dict:
         original = self.obter_recado(recado_id)
         if not original:
             return None
@@ -1796,6 +1857,31 @@ class FilaAgente:
                       "WHERE id=?", (resposta["id"], agora(), recado_id))
             c.commit()
         return resposta
+
+    def estado_aguardar(self, identidade: str) -> dict:
+        """Retrato para o long polling das contas Muse.
+
+        Fila, recados não lidos e autorizações pendentes alinhados num
+        retrato só: o worker espera neste retrato mudar em vez de
+        martelar resumo e caixa em chamadas separadas.
+        """
+        identidade = (identidade or "").strip()
+        recados = []
+        if identidade in IDENTIDADES:
+            recados = [{"id": r["id"], "remetente": r["remetente"],
+                        "assunto": r["assunto"], "tipo": r["tipo"],
+                        "referencia": r["referencia"],
+                        "criado_em": r["criado_em"]}
+                       for r in self.listar_recados(identidade,
+                                                     nao_lidos=True)]
+        autorizacoes = [{"id": p["id"], "ideia": p["ideia"],
+                         "pergunta": p.get("autorizacao_pergunta") or ""}
+                        for p in self._todos(
+                            "SELECT * FROM pedidos_agente WHERE "
+                            "status='aguardando_autorizacao' "
+                            "ORDER BY atualizado_em")]
+        return {"resumo": self.resumo(), "recados_nao_lidos": recados,
+                "autorizacoes_pendentes": autorizacoes}
 
     def cancelar(self, pedido_id: str, usuario_id=None, admin=False):
         pedido = self.obter(pedido_id)

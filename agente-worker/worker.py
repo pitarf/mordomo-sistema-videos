@@ -25,6 +25,15 @@ Uso (o Muse roda isto; o token nunca é impresso):
   worker.py recados listar --nao-lidos
   worker.py recado ler <id>
   worker.py recado responder <id> "texto da resposta"
+  worker.py aguardar [--espera 25]  # long polling: fila+recados+autorizações
+  worker.py caixa listar|enviar     # caixa de saída persistente de recados
+  worker.py comando status|logs|backup|rollback|restart
+  worker.py comando deploy <commit-aprovado-40-hex>
+  worker.py comandos listar         # comandos administrativos e conector
+  worker.py caixa-emergencia comando status|logs|backup|rollback|restart
+  worker.py caixa-emergencia comando deploy <commit>
+  worker.py caixa-emergencia recado <destinatario> "assunto" "texto"
+      # gera mensagem assinada para postar na caixa GitHub (emergência)
 
 Token: variável AGENTE_WORKER_TOKEN ou arquivo
 ~/.config/mordomo/worker-token (permissão 600, fora do git).
@@ -54,6 +63,7 @@ import io
 import json
 import mimetypes
 import os
+import random
 import shutil
 import ssl
 import subprocess
@@ -69,7 +79,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-18.1"
+VERSAO_KIT = "2026-12-19.1"
 
 
 def token() -> str:
@@ -135,8 +145,173 @@ def _motivo_erro(e):
     return texto[:200]
 
 
+def _arquivo_estado(nome, env):
+    return os.environ.get(env) or os.path.expanduser(
+        f"~/.config/mordomo/{nome}")
+
+
+def _ler_json(caminho, padrao):
+    try:
+        with open(caminho) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return padrao
+
+
+def _gravar_json(caminho, dados):
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+    temporario = caminho + ".novo"
+    with open(temporario, "w") as f:
+        json.dump(dados, f, ensure_ascii=False)
+    os.chmod(temporario, 0o600)
+    os.replace(temporario, caminho)
+
+
+def espera_com_jitter(espera):
+    """Jitter na espera crescente: retry não sincroniza nem martela."""
+    return espera * random.uniform(0.5, 1.5) if espera else 0
+
+
+def _circuito():
+    return _ler_json(_arquivo_estado(
+        "circuito.json", "MORDOMO_CIRCUITO_ARQUIVO"), {})
+
+
+def _circuito_registrar(sucesso):
+    estado = _circuito()
+    if sucesso:
+        estado = {"falhas": 0, "aberto_ate": 0, "espera": 30}
+    else:
+        falhas = int(estado.get("falhas") or 0) + 1
+        espera = float(estado.get("espera") or 30)
+        aberto_ate = estado.get("aberto_ate") or 0
+        if falhas >= 5:
+            aberto_ate = time.time() + espera
+            espera = min(300, espera * 2)
+        estado = {"falhas": falhas, "aberto_ate": aberto_ate,
+                  "espera": espera}
+    try:
+        _gravar_json(_arquivo_estado(
+            "circuito.json", "MORDOMO_CIRCUITO_ARQUIVO"), estado)
+    except OSError:
+        pass
+    return estado
+
+
+def _circuito_bloqueia():
+    """Segundos restantes com o circuito aberto, ou 0 se pode sondar."""
+    if os.environ.get("MORDOMO_SEM_CIRCUITO") == "1":
+        return 0
+    aberto_ate = float(_circuito().get("aberto_ate") or 0)
+    return max(0, aberto_ate - time.time())
+
+
+def caixa_saida():
+    return _ler_json(_arquivo_estado(
+        "caixa-saida.json", "MORDOMO_CAIXA_SAIDA"), [])
+
+
+def caixa_enfileirar(entrada):
+    """Fila persistente: recado gravado antes de tentar entregar."""
+    caixa = caixa_saida()
+    if not any(e.get("chave_idempotencia")
+               == entrada["chave_idempotencia"] for e in caixa):
+        caixa.append(entrada)
+        _gravar_json(_arquivo_estado(
+            "caixa-saida.json", "MORDOMO_CAIXA_SAIDA"), caixa)
+    return caixa
+
+
+def caixa_enviar():
+    """Entrega o que está na caixa; o que falhar fica para a próxima.
+
+    Confirmação de entrega remove da caixa. Chave de idempotência igual
+    na repetição: servidor devolve o recado existente, sem duplicar.
+    Um recado travado não bloqueia os próximos da caixa.
+    """
+    caixa = caixa_saida()
+    entregues, restantes = [], []
+    for entrada in caixa:
+        try:
+            saida = chamar(entrada["caminho"], dados=entrada["dados"],
+                           tentativas=3, timeout=20)
+            entregues.append({"chave_idempotencia":
+                              entrada["chave_idempotencia"],
+                              "recado": saida.get("recado")})
+        except SystemExit as e:
+            entrada["ultimo_erro"] = str(e)[:300]
+            restantes.append(entrada)
+    _gravar_json(_arquivo_estado(
+        "caixa-saida.json", "MORDOMO_CAIXA_SAIDA"), restantes)
+    return {"entregues": entregues, "pendentes": len(restantes),
+            "explicacao": (
+                "Tudo entregue e confirmado." if not restantes else
+                "Conexão caiu: o que falta ficou guardado na caixa de "
+                "saída persistente e entrega sozinho na próxima "
+                "chamada, sem duplicar.")}
+
+
+RELAY_PADRAO = "https://mordomo-relay-pitarfs-projects.vercel.app/api/relay"
+
+
+def _via_relay(caminho, dados, arquivos):
+    """Caminho 2: relay próprio em função Vercel (rede independente do
+    túnel das contas Muse, alcança a VPS por fora). Sem Modal.
+
+    Só rotas permitidas no relay; token vai no cabeçalho e quem valida é
+    o painel, o relay não guarda nem loga segredo. Upload com arquivo não
+    passa pelo relay: espera o direto, sem travar os outros itens.
+    Custo: plano gratuito da Vercel, meta US$ 0. Desliga com
+    MORDOMO_RELAY=0; troca a URL com MORDOMO_RELAY_URL.
+    """
+    if os.environ.get("MORDOMO_RELAY") == "0" or arquivos:
+        return None
+    url = os.environ.get("MORDOMO_RELAY_URL") or RELAY_PADRAO
+    metodo = "GET" if caminho in ("/api/fila-agente/resumo",
+                                  "/api/worker/kit/manifest") else "POST"
+    corpo = json.dumps({"caminho": caminho, "dados": dados,
+                        "metodo": metodo}).encode()
+    pedido = urllib.request.Request(url, data=corpo, headers={
+        "Content-Type": "application/json",
+        "X-Worker-Token": token(),
+        "X-Mordomo-Identidade": identidade_opcional(),
+    })
+    try:
+        with urllib.request.urlopen(pedido, timeout=45) as resp:
+            return json.loads(resp.read().decode() or "{}")
+    except urllib.error.HTTPError as erro:
+        detalhe = erro.read().decode(errors="replace")[:300]
+        raise SystemExit(f"Relay respondeu {erro.code}: {detalhe}")
+
+
+def assinar_caixa_emergencia(mensagem):
+    """Assina mensagem da caixa GitHub com o token do worker (HMAC).
+
+    O segredo nunca vai na mensagem; a VPS confere com o mesmo token
+    que já tem no env. Mesma chave de idempotência dos outros caminhos.
+    """
+    import hashlib as _hashlib
+    import hmac as _hmac
+    canonico = json.dumps(
+        {k: mensagem.get(k) for k in
+         ("tipo_mensagem", "quem", "chave_idempotencia", "criado_em",
+          "expira_em", "comando", "recado")},
+        sort_keys=True, ensure_ascii=False,
+        separators=(",", ":")).encode()
+    mensagem["assinatura"] = _hmac.new(
+        token().encode(), canonico, _hashlib.sha256).hexdigest()
+    return mensagem
+
+
 def chamar(caminho, dados=None, arquivos=None, com_token=True,
            tentativas=None, timeout=None, antes_de_repetir=None):
+    restante = _circuito_bloqueia()
+    if restante:
+        sys.exit(
+            f"Circuito aberto: a saída para o mordomo caiu várias vezes "
+            f"seguidas. Esperando {restante:.0f}s antes de sondar de "
+            "novo, sem martelar. Pedidos e recados ficam nas filas "
+            "persistentes e retomam sozinhos quando voltar.")
     url = BASE + caminho
     headers = {}
     if com_token:
@@ -180,7 +355,7 @@ def chamar(caminho, dados=None, arquivos=None, com_token=True,
         tentativas = _config_int("MORDOMO_TENTATIVAS", 8, 1, 30)
     tentativas = max(1, min(30, int(tentativas)))
     if timeout is None:
-        timeout = _config_float("MORDOMO_TIMEOUT", 120, 1, 600)
+        timeout = _config_float("MORDOMO_TIMEOUT", 30, 1, 600)
     espera = _config_float("MORDOMO_ESPERA_INICIAL", 2, 0, 30)
     ultimo_motivo = ""
     for tentativa in range(1, tentativas + 1):
@@ -189,7 +364,9 @@ def chamar(caminho, dados=None, arquivos=None, com_token=True,
             method="POST" if corpo is not None else "GET")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode())
+                saida = json.loads(resp.read().decode())
+                _circuito_registrar(True)
+                return saida
         except urllib.error.HTTPError as e:
             detalhe = e.read().decode(errors="replace")[:300]
             if e.code < 500:
@@ -205,12 +382,25 @@ def chamar(caminho, dados=None, arquivos=None, com_token=True,
             ja_entrou = antes_de_repetir()
             if ja_entrou is not None:
                 return ja_entrou
+        espera_real = espera_com_jitter(espera)
         print(f"tentativa {tentativa}/{tentativas} falhou em {caminho} "
-              f"({ultimo_motivo}); tentando de novo em {espera:g}s",
+              f"({ultimo_motivo}); tentando de novo em {espera_real:g}s",
               file=sys.stderr)
-        if espera:
-            time.sleep(espera)
+        if espera_real:
+            time.sleep(espera_real)
         espera = min(30, espera * 2)
+    _circuito_registrar(False)
+    # Troca automática de caminho: direto caiu, tenta o relay uma vez
+    # com a mesma chave de idempotência dos dados, sem duplicar.
+    try:
+        via_relay = _via_relay(caminho, dados, arquivos)
+    except SystemExit:
+        raise
+    except Exception:
+        via_relay = None
+    if via_relay is not None:
+        _circuito_registrar(True)
+        return via_relay
     sys.exit(f"Rede falhou em {caminho} após {tentativas} tentativa(s): "
              f"{ultimo_motivo}. O servidor pode estar no ar; a falha "
              "observada é no túnel de saída daqui, antes de chegar lá. "
@@ -264,12 +454,14 @@ def baixar(caminho):
             ultimo_motivo = _motivo_erro(e)
         if tentativa >= tentativas:
             break
+        espera_real = espera_com_jitter(espera)
         print(f"tentativa {tentativa}/{tentativas} falhou em {caminho} "
-              f"({ultimo_motivo}); tentando de novo em {espera:g}s",
+              f"({ultimo_motivo}); tentando de novo em {espera_real:g}s",
               file=sys.stderr)
-        if espera:
-            time.sleep(espera)
+        if espera_real:
+            time.sleep(espera_real)
         espera = min(30, espera * 2)
+    _circuito_registrar(False)
     sys.exit(f"Rede falhou em {caminho} após {tentativas} tentativa(s): "
              f"{ultimo_motivo}.")
 
@@ -415,6 +607,34 @@ def main():
     q.add_argument("--para", default="",
                    choices=["", "muse-rafael", "muse-matheus", "rafael", "matheus"])
     q.add_argument("--nao-lidos", action="store_true")
+    p = sub.add_parser("aguardar", help="long polling fila/recados/"
+                       "autorizações")
+    p.add_argument("--espera", type=float, default=25)
+    p = sub.add_parser("caixa", help="caixa de saída persistente")
+    cx = p.add_subparsers(dest="acao", required=True)
+    cx.add_parser("listar")
+    cx.add_parser("enviar")
+    p = sub.add_parser("comando", help="comando administrativo allowlist")
+    p.add_argument("tipo", choices=["status", "logs", "backup",
+                                    "rollback", "restart", "deploy"])
+    p.add_argument("commit", nargs="?", default="")
+    p.add_argument("--chave", default="",
+                   help="chave de idempotência (repetir não duplica)")
+    p = sub.add_parser("comandos", help="comandos e estado do conector")
+    cm = p.add_subparsers(dest="acao", required=True)
+    cm.add_parser("listar")
+    p = sub.add_parser("caixa-emergencia",
+                       help="mensagem assinada p/ caixa GitHub")
+    ce = p.add_subparsers(dest="acao", required=True)
+    q = ce.add_parser("comando")
+    q.add_argument("tipo", choices=["status", "logs", "backup",
+                                    "rollback", "restart", "deploy"])
+    q.add_argument("commit", nargs="?", default="")
+    q.add_argument("--chave", default="")
+    q = ce.add_parser("recado")
+    q.add_argument("destinatario")
+    q.add_argument("assunto"); q.add_argument("texto")
+    q.add_argument("--chave", default="")
     args = ap.parse_args()
 
     if args.cmd == "versao":
@@ -453,17 +673,84 @@ def main():
     elif args.cmd == "erro":
         saida = chamar(f"/api/worker/pedidos/{args.id}/erro",
                        dados={"mensagem": args.mensagem})
+    elif args.cmd == "caixa-emergencia":
+        import datetime as _dt
+        agora = _dt.datetime.now(_dt.timezone.utc)
+        mensagem = {
+            "quem": identidade(),
+            "chave_idempotencia": args.chave or uuid.uuid4().hex,
+            "criado_em": agora.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "expira_em": (agora + _dt.timedelta(hours=24)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")}
+        if args.acao == "comando":
+            tipos = {"status": "status", "logs": "logs_resumidos",
+                     "backup": "backup", "rollback": "rollback",
+                     "restart": "restart_servico",
+                     "deploy": "deploy_commit"}
+            params = {}
+            if args.tipo == "deploy":
+                params = {"commit": args.commit}
+            if args.tipo == "logs":
+                params = {"linhas": 100}
+            mensagem["tipo_mensagem"] = "comando"
+            mensagem["comando"] = {"tipo": tipos[args.tipo],
+                                   "params": params}
+        else:
+            mensagem["tipo_mensagem"] = "recado"
+            mensagem["recado"] = {
+                "destinatario": args.destinatario,
+                "assunto": args.assunto, "texto": args.texto,
+                "tipo": "recado", "referencia": ""}
+        assinar_caixa_emergencia(mensagem)
+        saida = {
+            "titulo_issue": "[mordomo-caixa] "
+                            + mensagem["chave_idempotencia"],
+            "corpo_issue": json.dumps(mensagem, ensure_ascii=False),
+            "explicacao": "Poste como issue no repo da caixa; a VPS "
+                          "busca de saída, confere a assinatura e "
+                          "entrega na mesma fila, sem duplicar."}
+    elif args.cmd == "aguardar":
+        saida = chamar("/api/worker/aguardar",
+                       dados={"identidade": identidade(),
+                              "espera_s": args.espera},
+                       tentativas=3, timeout=args.espera + 15)
+    elif args.cmd == "caixa" and args.acao == "listar":
+        saida = {"pendentes": caixa_saida()}
+    elif args.cmd == "caixa" and args.acao == "enviar":
+        saida = caixa_enviar()
+    elif args.cmd == "comando":
+        tipos = {"status": "status", "logs": "logs_resumidos",
+                 "backup": "backup", "rollback": "rollback",
+                 "restart": "restart_servico", "deploy": "deploy_commit"}
+        dados = {"tipo": tipos[args.tipo], "identidade": identidade(),
+                 "chave_idempotencia": args.chave or uuid.uuid4().hex}
+        if args.tipo == "deploy":
+            dados["commit"] = args.commit
+        if args.tipo == "logs":
+            dados["linhas"] = "100"
+        saida = chamar("/api/worker/comandos", dados=dados,
+                       tentativas=3, timeout=20)
+    elif args.cmd == "comandos":
+        saida = chamar("/api/worker/comandos/listar", dados={},
+                       tentativas=3, timeout=20)
     elif args.cmd == "recado" and args.acao == "enviar":
         eu = identidade()
-        saida = chamar(
-            "/api/worker/recados",
-            dados={"remetente": eu, "destinatario": args.destinatario,
-                   "assunto": args.assunto, "texto": args.texto,
-                   "tipo": args.tipo, "referencia": args.ref},
-            tentativas=min(_config_int("MORDOMO_TENTATIVAS", 8, 1, 30), 3),
-            antes_de_repetir=lambda: _recado_ja_entrou(
-                args.destinatario, eu, args.assunto, args.texto,
-                args.tipo, args.ref))
+        chave = uuid.uuid4().hex
+        caixa_enfileirar({
+            "caminho": "/api/worker/recados",
+            "chave_idempotencia": chave,
+            "dados": {"remetente": eu,
+                      "destinatario": args.destinatario,
+                      "assunto": args.assunto, "texto": args.texto,
+                      "tipo": args.tipo, "referencia": args.ref,
+                      "chave_idempotencia": chave}})
+        resultado_caixa = caixa_enviar()
+        entregue = next((e for e in resultado_caixa["entregues"]
+                         if e["chave_idempotencia"] == chave), None)
+        saida = ({"recado": entregue["recado"]} if entregue else
+                 {"guardado_na_caixa": True,
+                  "chave_idempotencia": chave,
+                  "explicacao": resultado_caixa["explicacao"]})
     elif args.cmd == "recados" and args.acao == "listar":
         saida = chamar("/api/worker/recados/listar", dados={
             "destinatario": args.para or identidade(),
@@ -492,12 +779,20 @@ def main():
                 args.tipo or original["tipo"],
                 original.get("referencia") or "")
 
-        saida = chamar(
-            f"/api/worker/recados/{args.id}/responder",
-            dados={"remetente": eu, "texto": args.texto,
-                   "assunto": args.assunto, "tipo": args.tipo},
-            tentativas=min(_config_int("MORDOMO_TENTATIVAS", 8, 1, 30), 3),
-            antes_de_repetir=resposta_ja_entrou)
+        chave = uuid.uuid4().hex
+        caixa_enfileirar({
+            "caminho": f"/api/worker/recados/{args.id}/responder",
+            "chave_idempotencia": chave,
+            "dados": {"remetente": eu, "texto": args.texto,
+                      "assunto": args.assunto, "tipo": args.tipo,
+                      "chave_idempotencia": chave}})
+        resultado_caixa = caixa_enviar()
+        entregue = next((e for e in resultado_caixa["entregues"]
+                         if e["chave_idempotencia"] == chave), None)
+        saida = ({"recado": entregue["recado"]} if entregue else
+                 {"guardado_na_caixa": True,
+                  "chave_idempotencia": chave,
+                  "explicacao": resultado_caixa["explicacao"]})
     else:
         saida = chamar(f"/api/worker/pedidos/{args.id}/resultado",
                        dados={"custo_ia": args.ia, "custo_gpu": args.gpu,
@@ -507,7 +802,8 @@ def main():
                               "titulo": args.titulo,
                               "descricao": args.descricao},
                        arquivos={"video": args.video, "folha": args.folha,
-                                 "capa": args.capa or None})
+                                 "capa": args.capa or None},
+            timeout=600)
     print(json.dumps(saida, ensure_ascii=False, indent=1))
 
 

@@ -1,0 +1,1 @@
+{"description":"Relay reserva do Mordomo: função Vercel que repassa só rotas permitidas da fila/recados/comandos para mordomo.digital quando o caminho direto das contas Muse cai. Sem segredo guardado: o token do worker só passa no cabeçalho e quem valida é o painel.","name":"mordomo-relay","private":true,"version":"1.0.0"}
