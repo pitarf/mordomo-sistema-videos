@@ -38,3 +38,9 @@ modelos/
 .deploy-scratch/
 app/jobs/
 *.log
+
+# backups e dados externos (nunca versionar)
+*.tar.gz
+*.tar.gz.gpg
+backups-externos/
+premium/web/dist/

@@ -201,3 +201,10 @@ trava de código recusando concluir sem remotion+three e sem
 cenário denso e câmera variada, thinking medium. No deploy, conferir
 se o env da VPS não força `AGENTE_API_MODELO=gemini-4-neon`; trocar
 para carbon. Rollback: `RENDER_MODO=modal` e reiniciar.
+
+## Sincronização, backup e deploy
+
+Arquitetura real, reconciliação produção x GitHub x local, estratégia de
+assets externos, backup cifrado fora da VPS, restauração, deploy futuro
+e rollback: `docs/SINCRONIZACAO-PRODUCAO.md`. Manifesto SHA-256 dos
+assets e do modelo de voz: `docs/assets-manifest.sha256`.
