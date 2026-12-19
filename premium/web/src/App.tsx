@@ -165,10 +165,15 @@ function EditorLote({dados,recarregar}:any){
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
  return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe suas fotos ou vídeos, o sistema monta o canvas novo em todos.</p></div>
  <span className="badge gold">{dados.lotes.length} lote(s)</span></div>
- <div className="tabs" style={{marginBottom:16}}>
-  <button type="button" className="tab" aria-selected={etapa==='garimpo'} onClick={()=>setEtapa('garimpo')}>1. Garimpo (Instagram)</button>
-  <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>2. Montar lote</button>
-  <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>3. Lotes ({dados.lotes.length})</button>
+ <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:16}}>
+  <div className="tabs">
+   <button type="button" className="tab" aria-selected={etapa==='garimpo'} onClick={()=>setEtapa('garimpo')}>1. Garimpo (Instagram)</button>
+   <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>2. Montar lote</button>
+   <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>3. Lotes ({dados.lotes.length})</button>
+  </div>
+  {dados.lotes.length>0&&<select className="select" aria-label="Selecionar lote" value={loteId} onChange={e=>abrirLote(e.target.value)} style={{maxWidth:360}}>
+   {dados.lotes.map((l:Lote)=><option key={l.id} value={l.id}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.status}</option>)}
+  </select>}
  </div>
  {detalhe?.lote&&<div className="card" style={{padding:'8px 14px',marginBottom:14,border:'1px solid var(--gold,#e5b84b)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
   <span className="small"><b>Lote ativo:</b> {detalhe.lote.config?.arroba||detalhe.lote.id} · {detalhe.itens?.length||0} item(ns) · {detalhe.lote.status}</span>
@@ -212,8 +217,8 @@ function EditorLote({dados,recarregar}:any){
  <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
  </Card></form></div>
  <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote}/></div>
- <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" style={loteId===l.id?{border:'1px solid var(--gold,#e5b84b)',background:'rgba(229,184,75,0.08)'}:undefined} onClick={()=>abrirLote(l.id)}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
- {detalhe&&<><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:20,gap:8,flexWrap:'wrap'}}>
+ <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section">
+ {detalhe&&<><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
   <h2 style={{margin:0}}>Lote selecionado</h2>
   <div className="tabs"><button type="button" className="tab" aria-selected={modoLote==='todos'} onClick={()=>setModoLote('todos')}>Ver todos</button>
   <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0)}}>Ver individual</button></div>
