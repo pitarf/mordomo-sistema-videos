@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -88,6 +89,27 @@ class TestFluxoPainel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(dir=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        # Fixtures locais para o modo de demonstração: o CI não possui
+        # os vídeos privados da máquina de desenvolvimento.
+        import subprocess
+        import sistema.worker as worker_module
+        pasta_exemplos = os.path.join(cls.tmp, "exemplos")
+        os.makedirs(pasta_exemplos, exist_ok=True)
+        amostra = os.path.join(pasta_exemplos, "amostra.mp4")
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+             "testsrc2=size=360x640:rate=24:duration=5",
+             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt",
+             "yuv420p", amostra],
+            check=True, capture_output=True, timeout=30)
+        for nome in (
+            "01-dinossauros-v7-leve.mp4",
+            "02-segunda-lua-v7-leve.mp4",
+            "03-vulcoes-v7-leve.mp4",
+        ):
+            shutil.copy2(amostra, os.path.join(pasta_exemplos, nome))
+        worker_module.PASTA_V7 = pasta_exemplos
+
         cls.painel = Painel(cls.tmp)
         cls.servidor = cls.painel.servir("127.0.0.1", 0)
         cls.porta = cls.servidor.server_address[1]
@@ -112,10 +134,17 @@ class TestFluxoPainel(unittest.TestCase):
         return resp.status, dict(resp.getheaders()), dados
 
     def test_fluxo_completo(self):
-        # sem login: raiz serve o SPA premium e a API responde 401
+        # Sem login: se o build premium estiver presente, a raiz serve o SPA.
+        # No CI/testes sem os artefatos do frontend, a rota protegida redireciona.
+        premium = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "premium", "web", "dist", "index.html")
         status, cab, corpo = self._req("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn(b'id="root"', corpo)
+        if os.path.exists(premium):
+            self.assertEqual(status, 200)
+            self.assertIn(b'id="root"', corpo)
+        else:
+            self.assertEqual(status, 303)
+            self.assertEqual(cab.get("Location"), "/login")
         status, _, _ = self._req("GET", "/api/dashboard")
         self.assertEqual(status, 401)
         # login errado e certo
