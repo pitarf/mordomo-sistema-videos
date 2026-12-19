@@ -220,8 +220,11 @@ function EditorLote({dados,recarregar}:any){
  <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section">
  {detalhe&&<><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
   <h2 style={{margin:0}}>Lote selecionado</h2>
-  <div className="tabs"><button type="button" className="tab" aria-selected={modoLote==='todos'} onClick={()=>setModoLote('todos')}>Ver todos</button>
-  <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0)}}>Ver individual</button></div>
+  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+   {modoLote==='individual'&&detalhe.itens?.[itemIdx]&&<Button size="sm" type="button" onClick={()=>{const id=detalhe.itens[itemIdx].id;setCrops(c=>({...c,[id]:c[id]?{...c[id],aberto:!c[id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}}>{crops[detalhe.itens[itemIdx].id]?.aberto?'Fechar corte':'Ajustar corte'}</Button>}
+   <div className="tabs"><button type="button" className="tab" aria-selected={modoLote==='todos'} onClick={()=>setModoLote('todos')}>Ver todos</button>
+   <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0)}}>Ver individual</button></div>
+  </div>
  </div>
  <p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  {modoLote==='individual'&&detalhe.itens?.length>0&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8}}>
@@ -253,7 +256,7 @@ function EditorLote({dados,recarregar}:any){
  </Card></div></div>
  <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
  <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
- <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden'}}>{(arquivoPreview||(modoLote==='individual'?detalhe?.itens?.[itemIdx]?.antes_url:detalhe?.itens?.[0]?.antes_url))?<img src={arquivoPreview||(modoLote==='individual'?detalhe?.itens?.[itemIdx]?.antes_url:detalhe?.itens?.[0]?.antes_url)} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`}}/>:<Play size={42}/>}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
+ <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden',background:cor,display:'flex',alignItems:'center',justifyContent:'center'}}>{(()=>{const it=modoLote==='individual'?detalhe?.itens?.[itemIdx]:detalhe?.itens?.[0];const src=arquivoPreview||it?.antes_url;const cr=it?crops[it.id]:null;if(!src)return <Play size={42}/>;const clip=cr?`inset(${cr.y}% ${Math.max(0,100-cr.x-cr.w)}% ${Math.max(0,100-cr.y-cr.h)}% ${cr.x}%)`:undefined;return <img src={src} alt="" style={{maxWidth:'100%',maxHeight:'100%',objectFit:'contain',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`,transformOrigin:'center center',clipPath:clip}}/>})()}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
  {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
  onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
  onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}
