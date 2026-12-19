@@ -29,6 +29,7 @@ import urllib.parse
 import urllib.request
 
 GRAPH_HOST = "graph.facebook.com"
+RAPIDAPI_HOST = "instagram360.p.rapidapi.com"
 HOSTS_MIDIA = (".cdninstagram.com", ".fbcdn.net")
 MAX_BYTES_VIDEO = 500 * 1024 * 1024
 MAX_RESULTADOS = 50
@@ -111,11 +112,12 @@ class _RedirectSeguro(urllib.request.HTTPRedirectHandler):
 
 
 def _abrir_real(url, headers, timeout):
-    """GET JSON no host fixo da Graph API. Devolve (status, headers, bytes)."""
+    """GET JSON no host fixo da Graph API ou RapidAPI. Devolve (status, headers, bytes)."""
     p = urllib.parse.urlparse(url)
-    if p.scheme != "https" or (p.hostname or "").lower() != GRAPH_HOST:
-        raise ErroGarimpo("Destino fora da API oficial da Meta.", 502)
-    opener = urllib.request.build_opener(_RedirectSeguro((GRAPH_HOST,)))
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or host not in (GRAPH_HOST, RAPIDAPI_HOST):
+        raise ErroGarimpo("Destino fora das APIs permitidas.", 502)
+    opener = urllib.request.build_opener(_RedirectSeguro((host,)))
     req = urllib.request.Request(url, headers=headers)
     try:
         with opener.open(req, timeout=timeout) as resp:
@@ -172,11 +174,15 @@ class GarimpoOficial:
     """
 
     def __init__(self, business_id=None, token=None, versao=None,
-                 abrir=None, baixar=None, intervalo_minimo=1.0):
+                 abrir=None, baixar=None, intervalo_minimo=1.0,
+                 rapidapi_key=None):
         self.business_id = (business_id if business_id is not None else
                             os.environ.get("GARIMPO_IG_BUSINESS_ID", "")).strip()
         self.token = (token if token is not None else
                       os.environ.get("GARIMPO_META_TOKEN", "")).strip()
+        self.rapidapi_key = (rapidapi_key if rapidapi_key is not None else
+                             os.environ.get("GARIMPO_RAPIDAPI_KEY") or
+                             os.environ.get("RAPID_API_KEY") or "").strip()
         self.versao = (versao or os.environ.get(
             "GARIMPO_GRAPH_VERSION", "v21.0")).strip()
         if not re.fullmatch(r"v\d+\.\d+", self.versao):
@@ -189,12 +195,14 @@ class GarimpoOficial:
         self._semaforo = threading.BoundedSemaphore(2)
 
     def estado(self):
+        if len(self.rapidapi_key or "") >= 20:
+            return {"configurado": True, "faltam": [], "provedor": "rapidapi"}
         faltam = []
         if not _RE_ID.fullmatch(self.business_id or ""):
             faltam.append("GARIMPO_IG_BUSINESS_ID")
         if len(self.token or "") < 20:
             faltam.append("GARIMPO_META_TOKEN")
-        return {"configurado": not faltam, "faltam": faltam}
+        return {"configurado": not faltam, "faltam": faltam, "provedor": "meta"}
 
     def _exigir_config(self):
         estado = self.estado()
@@ -211,6 +219,8 @@ class GarimpoOficial:
         usuario = normalizar_perfil(perfil)
         self._exigir_config()
         limite = min(max(int(limite or MAX_RESULTADOS), 1), MAX_RESULTADOS)
+        if len(self.rapidapi_key or "") >= 20:
+            return self._buscar_rapidapi(usuario, limite)
         campos_midia = ("id,caption,media_type,media_product_type,media_url,"
                         "thumbnail_url,permalink,timestamp,"
                         "children{id,media_type,media_url,thumbnail_url,"
@@ -253,6 +263,111 @@ class GarimpoOficial:
             "foto_url": descoberta.get("profile_picture_url") or "",
             "total_midia": descoberta.get("media_count"),
             "videos": resultados[:limite],
+        }
+
+    def _buscar_rapidapi(self, usuario, limite):
+        headers = {
+            "x-rapidapi-key": self.rapidapi_key,
+            "x-rapidapi-host": RAPIDAPI_HOST,
+            "User-Agent": "Mozilla/5.0",
+        }
+        q = urllib.parse.urlencode({"username_or_id": usuario})
+        url_perfil = f"https://{RAPIDAPI_HOST}/userinfo/?{q}"
+        url_reels = f"https://{RAPIDAPI_HOST}/userreels/?{q}"
+
+        with self._trava:
+            espera = self._intervalo - (time.monotonic() - self._ultima_busca)
+            if espera > 0:
+                time.sleep(min(espera, self._intervalo))
+            self._ultima_busca = time.monotonic()
+
+        with self._semaforo:
+            try:
+                st_p, _hp, br_p = self._abrir(url_perfil, headers, 8)
+                st_r, _hr, br_r = self._abrir(url_reels, headers, 10)
+            except ErroGarimpo:
+                raise
+            except Exception as exc:
+                raise ErroGarimpo(
+                    "A API Instagram360 (RapidAPI) não respondeu (timeout ou rede).",
+                    502) from exc
+
+        dados_p = self._json_rapidapi(br_p, st_p)
+        dados_r = self._json_rapidapi(br_r, st_r)
+
+        user_obj = (dados_p.get("data") or {}).get("user") or dados_p.get("data") or dados_p.get("user") or {}
+        if not isinstance(user_obj, dict):
+            user_obj = {}
+
+        bloco_r = dados_r.get("data") if isinstance(dados_r.get("data"), dict) else dados_r
+        itens = (bloco_r.get("items") or bloco_r.get("posts") or
+                 dados_r.get("items") or dados_r.get("posts") or [])
+
+        resultados = []
+        for item in itens:
+            res = self._extrair_reel_rapidapi(item, usuario)
+            if res:
+                resultados.append(res)
+            if len(resultados) >= limite:
+                break
+
+        return {
+            "perfil": user_obj.get("username") or usuario,
+            "nome": user_obj.get("full_name") or "",
+            "foto_url": user_obj.get("profile_pic_url_hd") or user_obj.get("profile_pic_url") or "",
+            "total_midia": user_obj.get("media_count"),
+            "videos": resultados[:limite],
+        }
+
+    @staticmethod
+    def _json_rapidapi(bruto, status):
+        try:
+            dados = json.loads(bruto.decode("utf-8", "replace")
+                               if isinstance(bruto, bytes) else bruto)
+        except (ValueError, AttributeError) as exc:
+            raise ErroGarimpo("Resposta inválida da RapidAPI.", 502) from exc
+        if not isinstance(dados, dict) or status >= 400 or dados.get("status") == "error":
+            msg = str((dados or {}).get("message") or (dados or {}).get("detail") or "erro na RapidAPI")
+            raise ErroGarimpo(f"RapidAPI recusou a busca: {msg[:200]}",
+                              status if 400 <= status < 600 else 502)
+        return dados
+
+    @staticmethod
+    def _extrair_reel_rapidapi(item, usuario):
+        if not isinstance(item, dict):
+            return None
+        media = (item.get("node") or {}).get("media") or item.get("media") or item.get("node") or item
+        if not isinstance(media, dict):
+            return None
+        code = media.get("code") or media.get("shortcode") or ""
+        mid = str(media.get("id") or media.get("pk") or code or "")
+        if not mid:
+            return None
+        video_versions = media.get("video_versions") or []
+        url = ""
+        if isinstance(video_versions, list) and video_versions:
+            url = (video_versions[0] or {}).get("url") or ""
+        url = url or media.get("video_url") or media.get("media_url") or ""
+        disponivel = _host_midia_ok(url)
+        img_cand = ((media.get("image_versions2") or {}).get("candidates") or [])
+        thumb = ""
+        if isinstance(img_cand, list) and img_cand:
+            thumb = (img_cand[0] or {}).get("url") or ""
+        thumb = thumb or media.get("thumbnail_url") or media.get("display_url") or ""
+        cap = media.get("caption")
+        if isinstance(cap, dict):
+            cap = cap.get("text") or ""
+        return {
+            "id": mid,
+            "perfil": usuario,
+            "caption": str(cap or ""),
+            "tipo": "REELS",
+            "media_url": url if disponivel else "",
+            "thumbnail_url": thumb,
+            "permalink": f"https://www.instagram.com/reel/{code}/" if code else "",
+            "timestamp": str(media.get("taken_at") or ""),
+            "disponivel": disponivel,
+            "status": "disponível" if disponivel else "sem url de vídeo na RapidAPI",
         }
 
     @staticmethod

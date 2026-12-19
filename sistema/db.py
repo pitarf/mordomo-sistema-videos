@@ -68,6 +68,7 @@ class Banco:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS lotes (
                 id TEXT PRIMARY KEY, leva_id TEXT DEFAULT '',
+                usuario_id TEXT DEFAULT '',
                 config_json TEXT DEFAULT '{}', foto_perfil TEXT DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'aguardando',
                 detalhe_status TEXT DEFAULT '', criado_em TEXT NOT NULL);
@@ -208,21 +209,27 @@ class Banco:
             "SELECT * FROM versoes WHERE video_id=? ORDER BY numero DESC LIMIT 1", (video_id,))
 
     # -- editor em lote (parte 2) ------------------------------------------
-    def criar_lote(self, config: dict, foto_perfil="", leva_id="") -> dict:
+    def criar_lote(self, config: dict, foto_perfil="", leva_id="",
+                   usuario_id="") -> dict:
         lote = {"id": uuid.uuid4().hex[:12], "leva_id": leva_id,
+                "usuario_id": usuario_id or "",
                 "config_json": json.dumps(config, ensure_ascii=False),
                 "foto_perfil": foto_perfil, "status": "aguardando",
                 "detalhe_status": "", "criado_em": agora()}
-        self._exec("INSERT INTO lotes (id,leva_id,config_json,foto_perfil,"
+        self._exec("INSERT INTO lotes (id,leva_id,usuario_id,config_json,foto_perfil,"
                    "status,detalhe_status,criado_em) VALUES "
-                   "(:id,:leva_id,:config_json,:foto_perfil,:status,"
+                   "(:id,:leva_id,:usuario_id,:config_json,:foto_perfil,:status,"
                    ":detalhe_status,:criado_em)", lote)
         return lote
 
     def obter_lote(self, lote_id):
         return self._um("SELECT * FROM lotes WHERE id=?", (lote_id,))
 
-    def listar_lotes(self):
+    def listar_lotes(self, usuario_id="", admin=False):
+        if not admin and usuario_id:
+            return self._todos(
+                "SELECT * FROM lotes WHERE usuario_id=? ORDER BY criado_em DESC",
+                (usuario_id,))
         return self._todos("SELECT * FROM lotes ORDER BY criado_em DESC")
 
     def atualizar_lote(self, lote_id, **campos):

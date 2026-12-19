@@ -374,7 +374,10 @@ class Painel:
                                           if atual and atual["folha"] else None),
                         })
                 lotes = []
-                for lt in painel.banco.listar_lotes():
+                u_atual = self._usuario() or {}
+                for lt in painel.banco.listar_lotes(
+                        usuario_id=u_atual.get("login", ""),
+                        admin=bool(u_atual.get("admin"))):
                     itens = painel.banco.listar_lote_itens(lt["id"])
                     lotes.append({**{k: lt.get(k) for k in (
                         "id","status","detalhe_status","criado_em")},
@@ -1804,7 +1807,10 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
 
             def _editor_lote(self):
                 lotes = ""
-                for lt in painel.banco.listar_lotes():
+                u_atual = self._usuario() or {}
+                for lt in painel.banco.listar_lotes(
+                        usuario_id=u_atual.get("login", ""),
+                        admin=bool(u_atual.get("admin"))):
                     itens = painel.banco.listar_lote_itens(lt["id"])
                     prontos = sum(1 for i in itens if i["status"] == "pronto")
                     lotes += (
@@ -2053,7 +2059,9 @@ de alcance ou de detecção de plataforma.</p>
                 cfg = normalizar_config({
                     "arroba": "@" + busca["perfil"],
                     "nome_perfil": busca.get("nome") or busca["perfil"]})
-                lote = painel.banco.criar_lote(cfg)
+                u_atual = self._usuario() or {}
+                lote = painel.banco.criar_lote(
+                    cfg, usuario_id=u_atual.get("login", ""))
                 pasta_lote = os.path.join(painel.pasta_dados, "lotes",
                                           lote["id"])
                 os.makedirs(pasta_lote, exist_ok=True)
@@ -2278,7 +2286,9 @@ placeholder="Cole o token gerado no painel do app">
                 cfg = normalizar_config({
                     "arroba": "@" + estado.get("username", ""),
                     "nome_perfil": estado.get("username", "")})
-                lote = painel.banco.criar_lote(cfg)
+                u_atual = self._usuario() or {}
+                lote = painel.banco.criar_lote(
+                    cfg, usuario_id=u_atual.get("login", ""))
                 pasta_lote = os.path.join(painel.pasta_dados, "lotes",
                                           lote["id"])
                 os.makedirs(pasta_lote, exist_ok=True)
@@ -2392,7 +2402,9 @@ placeholder="Cole o token gerado no painel do app">
                     campos["limpar_metadados"] = "0"
                     campos["anti_duplicidade"] = "0"
                 cfg = self._cfg_do_form(campos)
-                lote = painel.banco.criar_lote(cfg)
+                u_atual = self._usuario() or {}
+                lote = painel.banco.criar_lote(
+                    cfg, usuario_id=u_atual.get("login", ""))
                 pasta_lote = os.path.join(painel.pasta_dados, "lotes", lote["id"])
                 os.makedirs(pasta_lote, exist_ok=True)
                 foto = arquivos.get("foto_perfil") or []
