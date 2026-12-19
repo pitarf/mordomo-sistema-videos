@@ -2042,7 +2042,8 @@ de alcance ou de detecção de plataforma.</p>
                     return self._json({"erro": str(exc)}, exc.status)
 
             def _garimpo_criar_lote(self, perfil, escolhidos):
-                escolhidos = [str(x) for x in escolhidos if str(x).strip()]
+                lista = escolhidos if isinstance(escolhidos, list) else [escolhidos]
+                escolhidos = [x.strip() for item in lista for x in str(item).split(",") if x.strip()]
                 if not escolhidos:
                     raise ErroGarimpo("Selecione pelo menos um vídeo.")
                 if len(escolhidos) > MAX_VIDEOS_LOTE:

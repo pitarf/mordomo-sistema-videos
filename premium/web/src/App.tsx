@@ -115,7 +115,7 @@ function Garimpo({recarregar,abrir}:any){
   try{const fd=new FormData();fd.append('perfil',perfil);const d=await post('/api/garimpo/buscar',fd);setBusca(d);setSel(d.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id));setEstado(`${d.videos.length} vídeo(s) encontrado(s) para @${d.perfil}.`)}
   catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
  const importar=async()=>{if(!busca||!sel.length)return;setOcupado(true);setEstado('Baixando e importando selecionados…');setResumo(null)
-  try{const fd=new FormData();fd.append('perfil',busca.perfil);sel.forEach(id=>fd.append('media_ids',id));const d=await post('/api/garimpo/importar',fd);
+  try{const fd=new FormData();fd.append('perfil',busca.perfil);fd.append('media_ids',sel.join(','));const d=await post('/api/garimpo/importar',fd);
    setResumo({importados:d.importados||0,falhas:d.falhas||[]});
    setEstado(`${d.importados} vídeo(s) importado(s)${d.falhas?.length?` · ${d.falhas.length} falha(s)`:''}.`);await recarregar();if(!d.falhas?.length)abrir(d.lote_id)}
   catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
