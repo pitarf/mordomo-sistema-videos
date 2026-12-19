@@ -108,6 +108,34 @@ function Gerador({dados,video,setSel,recarregar}:any){
  {['pronto','falhou'].includes(video.status)&&<Button size="sm" onClick={async()=>{if(confirm('Reprocessar do zero? A versão atual fica preservada.')){await post(`/api/video/${video.id}/reprocessar`,new FormData());recarregar()}}}><RefreshCw size={15}/> Reprocessar</Button>}
  </div></>:<p className="muted">Crie o primeiro vídeo.</p>}</Card></div></>
 }
+
+function Garimpo({recarregar,abrir}:any){
+ const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false)
+ const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])
+  try{const fd=new FormData();fd.append('perfil',perfil);const d=await post('/api/garimpo/buscar',fd);setBusca(d);setSel(d.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id));setEstado(`${d.videos.length} vídeo(s) encontrado(s) para @${d.perfil}.`)}
+  catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
+ const importar=async()=>{if(!busca||!sel.length)return;setOcupado(true);setEstado('Baixando e importando selecionados…')
+  try{const fd=new FormData();fd.append('perfil',busca.perfil);sel.forEach(id=>fd.append('media_ids',id));const d=await post('/api/garimpo/importar',fd);
+   setEstado(`${d.importados} vídeo(s) importado(s) para o Editor em lote${d.falhas?.length?`; ${d.falhas.length} falhou(aram): ${d.falhas.map((f:any)=>f.erro).join('; ')}`:''}.`);await recarregar();abrir(d.lote_id)}
+  catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
+ return <Card className="section"><h2>Garimpo</h2>
+ <p className="hint">API oficial da Meta (Business Discovery): só conta profissional pública. Conta pessoal ou privada não aparece; vídeo sem arquivo na API fica indisponível. Sem scraping nem senha.</p>
+ <form onSubmit={buscar}><Field label="@perfil ou URL do perfil"><input className="input" value={perfil} onChange={e=>setPerfil(e.target.value)} placeholder="@perfil" required/></Field>
+ <Button variant="primary" type="submit" disabled={ocupado} style={{marginTop:12}}>Buscar vídeos</Button></form>
+ {estado&&<p className="small muted" role="status">{estado}</p>}
+ {busca&&<><h3 style={{marginTop:18}}>Vídeos encontrados</h3>
+ <div className="kpi-bar"><Button size="sm" type="button" onClick={()=>setSel(busca.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id))}>Selecionar todos</Button>
+ <Button size="sm" type="button" onClick={()=>setSel([])}>Cancelar seleção</Button></div>
+ <div className="grid cols2" style={{marginTop:12}}>{busca.videos.map((v:any)=><label key={v.id} className="card" style={{padding:12,display:'block'}}>
+  <input type="checkbox" disabled={!v.disponivel} checked={sel.includes(v.id)} onChange={e=>setSel(e.target.checked?[...sel,v.id]:sel.filter(id=>id!==v.id))}/>
+  {v.thumbnail_url&&<img src={v.thumbnail_url} alt="" loading="lazy" style={{width:'100%',borderRadius:10,margin:'8px 0'}}/>}
+  <span className="small muted">{(v.timestamp||'').slice(0,10)} · {v.tipo} · {v.status}</span><br/>
+  {(v.caption||'(sem legenda)').split('\n')[0].slice(0,90)}<br/>
+  {v.permalink&&<a href={v.permalink} target="_blank" rel="noreferrer">Ver no Instagram</a>}</label>)}</div>
+ {!busca.videos.length&&<p className="small muted">Nenhum vídeo encontrado para este perfil.</p>}
+ <Button variant="primary" type="button" disabled={ocupado||!sel.length} onClick={importar} style={{marginTop:14}}>Importar selecionados</Button></>}
+ </Card>
+}
 function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
@@ -163,6 +191,7 @@ function EditorLote({dados,recarregar}:any){
  <input type="hidden" name="limpar_metadados" value="1"/></div>
  <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
  </Card></form>
+ <Garimpo recarregar={recarregar} abrir={abrir}/>
  <Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrir(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
  {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
