@@ -1202,14 +1202,236 @@ class Painel:
                             f'<option value="{esc(d["login"])}">'
                             f'{esc(d["nome"])} ({esc(d["login"])})</option>'
                             for d in donos) + '</select>')
-                dono_filtro = (parse_qs(urlparse(self.path).query)
-                               .get("dono") or [""])[0] \
-                    if usuario["admin"] else ""
-                cartoes = ""
-                for p in painel.pedidos.listar(
-                        usuario_id=usuario["login"],
-                        admin=usuario["admin"],
-                        dono=dono_filtro or None):
+                params = parse_qs(urlparse(self.path).query)
+                def _param(nome):
+                    return (params.get(nome) or [""])[0].strip()
+                dono_filtro = _param("dono") if usuario["admin"] else ""
+                busca = _param("q")
+                estilo_filtro = _param("estilo")
+                perfil_filtro = _param("perfil")
+                etapa_filtro = _param("etapa") or "todos"
+                atencao_filtro = _param("atencao") or "todos"
+                prioridade_filtro = _param("prioridade") or "todas"
+                data_filtro = _param("data") or "todas"
+                todos_pedidos = painel.pedidos.listar(
+                    usuario_id=usuario["login"], admin=usuario["admin"],
+                    dono=dono_filtro or None, limite=500)
+                import datetime as _dt
+                def _passa(p):
+                    extras_txt = " ".join(
+                        str(v) for v in (p.get("extras") or {}).values())
+                    texto = " ".join(str(x or "") for x in (
+                        p["ideia"], p.get("roteiro"), p["estilo_nome"],
+                        p.get("perfil_nome"), p.get("agente_nome"),
+                        p.get("usuario_id"), p["status_rotulo"],
+                        extras_txt)).lower()
+                    if busca and not all(
+                            t in texto for t in busca.lower().split()):
+                        return False
+                    if estilo_filtro and p["estilo"] != estilo_filtro:
+                        return False
+                    chave_perfil = p.get("perfil_id") or "__sem_perfil__"
+                    if perfil_filtro and chave_perfil != perfil_filtro:
+                        return False
+                    esperando = p["status"] in (
+                        "aguardando_roteiro", "aguardando_previa",
+                        "aguardando_autorizacao")
+                    andamento = p["status"] in (
+                        "na_fila", "gerando", "conferindo",
+                        "renderizando_final")
+                    if etapa_filtro == "esperando" and not esperando:
+                        return False
+                    if etapa_filtro == "andamento" and not andamento:
+                        return False
+                    if etapa_filtro not in ("todos", "esperando",
+                                            "andamento") and \
+                            p["status"] != etapa_filtro:
+                        return False
+                    if atencao_filtro == "atencao" and \
+                            not p.get("precisa_atencao"):
+                        return False
+                    if atencao_filtro == "ok" and p.get("precisa_atencao"):
+                        return False
+                    if prioridade_filtro == "alta" and \
+                            not p.get("prioridade_alta"):
+                        return False
+                    if prioridade_filtro == "normal" and \
+                            p.get("prioridade_alta"):
+                        return False
+                    dias = {"hoje": 1, "7dias": 7, "30dias": 30}.get(
+                        data_filtro, 0)
+                    if dias:
+                        try:
+                            criado = _dt.datetime.fromisoformat(
+                                str(p["criado_em"]).replace("Z", "+00:00"))
+                            agora = _dt.datetime.now(_dt.timezone.utc)
+                            if criado.tzinfo is None:
+                                criado = criado.replace(
+                                    tzinfo=_dt.timezone.utc)
+                            if (agora - criado).total_seconds() > dias * 86400:
+                                return False
+                        except ValueError:
+                            return False
+                    return True
+                pedidos_filtrados = [p for p in todos_pedidos if _passa(p)]
+                # Pastas: estilo -> perfil, com contagem, só do que o
+                # usuário pode ver (admin todos, comum só os dele).
+                pastas = {}
+                for p in todos_pedidos:
+                    e = pastas.setdefault(p["estilo"], {
+                        "nome": p["estilo_nome"], "total": 0,
+                        "atencao": 0, "perfis": {}})
+                    e["total"] += 1
+                    e["atencao"] += 1 if p.get("precisa_atencao") else 0
+                    chave = p.get("perfil_id") or "__sem_perfil__"
+                    pf = e["perfis"].setdefault(chave, {
+                        "nome": p.get("perfil_nome") or "Sem perfil",
+                        "total": 0, "atencao": 0})
+                    pf["total"] += 1
+                    pf["atencao"] += 1 if p.get("precisa_atencao") else 0
+                def _link(**kw):
+                    base = {"q": busca, "dono": dono_filtro,
+                            "estilo": estilo_filtro, "perfil": perfil_filtro,
+                            "etapa": etapa_filtro, "atencao": atencao_filtro,
+                            "prioridade": prioridade_filtro,
+                            "data": data_filtro}
+                    base.update(kw)
+                    qs = "&".join(f"{k}={quote(str(v))}"
+                                  for k, v in base.items() if v)
+                    return "/pedidos" + (f"?{qs}" if qs else "")
+                migalhas = (f'<a class="pasta-link'
+                            f'{" atual" if not estilo_filtro else ""}" '
+                            f'href="{esc(_link(estilo="", perfil=""))}">'
+                            f'Todos os vídeos <b>{len(todos_pedidos)}</b></a>')
+                if estilo_filtro and estilo_filtro in pastas:
+                    migalhas += (
+                        ' › <a class="pasta-link'
+                        f'{" atual" if not perfil_filtro else ""}" '
+                        f'href="{esc(_link(perfil=""))}">'
+                        f'{esc(pastas[estilo_filtro]["nome"])} '
+                        f'<b>{pastas[estilo_filtro]["total"]}</b></a>')
+                    if perfil_filtro:
+                        nome_pf = pastas[estilo_filtro]["perfis"].get(
+                            perfil_filtro, {}).get("nome", "Perfil")
+                        total_pf = pastas[estilo_filtro]["perfis"].get(
+                            perfil_filtro, {}).get("total", 0)
+                        migalhas += (f' › <span class="pasta-link atual">'
+                                     f'{esc(nome_pf)} <b>{total_pf}</b></span>')
+                if not estilo_filtro:
+                    itens_pasta = "".join(
+                        f'<a class="pasta" href="'
+                        f'{esc(_link(estilo=eid, perfil=""))}">'
+                        f'<span class="pasta-icone">▸</span><span>'
+                        f'<b>{esc(e["nome"])}</b><small>{e["total"]} '
+                        f'vídeo(s)'
+                        + (f' · {e["atencao"]} precisa atenção'
+                           if e["atencao"] else "")
+                        + '</small></span></a>'
+                        for eid, e in sorted(
+                            pastas.items(), key=lambda kv: kv[1]["nome"]))
+                elif estilo_filtro in pastas:
+                    itens_pasta = "".join(
+                        f'<a class="pasta'
+                        f'{" selecionada" if perfil_filtro == pid else ""}" '
+                        f'href="{esc(_link(perfil="" if perfil_filtro == pid else pid))}">'
+                        f'<span class="pasta-icone">▸</span><span>'
+                        f'<b>{esc(pf["nome"])}</b><small>{pf["total"]} '
+                        f'vídeo(s)'
+                        + (f' · {pf["atencao"]} precisa atenção'
+                           if pf["atencao"] else "")
+                        + '</small></span></a>'
+                        for pid, pf in sorted(
+                            pastas[estilo_filtro]["perfis"].items(),
+                            key=lambda kv: kv[1]["nome"]))
+                else:
+                    itens_pasta = ""
+                pastas_html = (
+                    '<div class="cartao pastas"><nav class="migalhas">'
+                    + migalhas + '</nav><div class="grade-pastas">'
+                    + (itens_pasta or '<p class="suave">Nenhuma pasta '
+                       'ainda.</p>') + '</div></div>')
+                def _opcoes(valores, atual):
+                    return "".join(
+                        f'<option value="{esc(v)}"'
+                        f'{" selected" if v == atual else ""}>{esc(r)}</option>'
+                        for v, r in valores)
+                opcoes_estilo_f = _opcoes(
+                    [("", "Todos os estilos")] + [
+                        (eid, f'{e["nome"]} · {e["total"]}')
+                        for eid, e in sorted(
+                            pastas.items(), key=lambda kv: kv[1]["nome"])],
+                    estilo_filtro)
+                perfis_f = {}
+                for p in todos_pedidos:
+                    if estilo_filtro and p["estilo"] != estilo_filtro:
+                        continue
+                    chave = p.get("perfil_id") or "__sem_perfil__"
+                    pf = perfis_f.setdefault(chave, {
+                        "nome": p.get("perfil_nome") or "Sem perfil",
+                        "total": 0})
+                    pf["total"] += 1
+                opcoes_perfil_f = _opcoes(
+                    [("", "Todos os perfis")] + [
+                        (pid, f'{pf["nome"]} · {pf["total"]}')
+                        for pid, pf in sorted(
+                            perfis_f.items(), key=lambda kv: kv[1]["nome"])],
+                    perfil_filtro)
+                opcoes_etapa = _opcoes([
+                    ("todos", "Todas as etapas"),
+                    ("esperando", "Precisa de mim"),
+                    ("andamento", "Andando agora"),
+                    ("na_fila", "Na fila"),
+                    ("aguardando_roteiro", "Aguardando roteiro"),
+                    ("aguardando_autorizacao", "Aguardando autorização"),
+                    ("gerando", "Gerando"),
+                    ("aguardando_previa", "Aguardando prévia"),
+                    ("renderizando_final", "Renderizando final"),
+                    ("pronto", "Prontos"), ("erro", "Com erro"),
+                    ("cancelado", "Cancelados")], etapa_filtro)
+                opcoes_atencao = _opcoes([
+                    ("todos", "Atenção: todos"),
+                    ("atencao", "Só precisa de atenção"),
+                    ("ok", "Sem alerta de atenção")], atencao_filtro)
+                opcoes_prioridade = _opcoes([
+                    ("todas", "Prioridade: todas"),
+                    ("alta", "Só prioridade alta"),
+                    ("normal", "Prioridade normal")], prioridade_filtro)
+                opcoes_data = _opcoes([
+                    ("todas", "Data: todas"),
+                    ("hoje", "Últimas 24 horas"),
+                    ("7dias", "Últimos 7 dias"),
+                    ("30dias", "Últimos 30 dias")], data_filtro)
+                opcoes_dono_f = ""
+                if usuario["admin"]:
+                    opcoes_dono_f = (
+                        '<label>Usuário dono</label><select name="dono">'
+                        + _opcoes([("", "Todos os usuários")] + [
+                            (d["login"], f'{d["nome"]} ({d["login"]})')
+                            for d in self._usuarios_admin()], dono_filtro)
+                        + '</select>')
+                n_filtros = sum(bool(x) for x in (
+                    busca, estilo_filtro, perfil_filtro,
+                    etapa_filtro != "todos", atencao_filtro != "todos",
+                    prioridade_filtro != "todas", data_filtro != "todas",
+                    dono_filtro))
+                filtros_html = f'''<div class="cartao filtros">
+<form method="get" action="/pedidos">
+<label>Buscar por título ou palavra</label>
+<input name="q" value="{esc(busca)}" placeholder="Ex.: patinete, VOO">
+<label>Estilo</label><select name="estilo">{opcoes_estilo_f}</select>
+<label>Perfil</label><select name="perfil">{opcoes_perfil_f}</select>
+<label>Etapa</label><select name="etapa">{opcoes_etapa}</select>
+<label>Precisa de atenção</label><select name="atencao">{opcoes_atencao}</select>
+<label>Prioridade</label><select name="prioridade">{opcoes_prioridade}</select>
+<label>Data de criação</label><select name="data">{opcoes_data}</select>
+{opcoes_dono_f}
+<button>Filtrar</button>
+{('<a class="botao secundario" href="/pedidos">Limpar filtros (' + str(n_filtros) + ')</a>') if n_filtros else ''}
+</form>
+<p class="suave" aria-live="polite"><b>{len(pedidos_filtrados)}</b> de {len(todos_pedidos)} vídeo(s){' · ' + str(n_filtros) + ' filtro(s) ativo(s)' if n_filtros else ''}</p>
+</div>'''
+                cartoes_por_grupo = {}
+                for p in pedidos_filtrados:
                     player = (f'<video controls preload="metadata" '
                               f'src="{esc(p["arquivo_url"])}" '
                               f'style="width:100%;max-height:520px;background:#000">'
@@ -1316,11 +1538,19 @@ class Painel:
                             for r, t in partes_ideia)
                         ideia_html = (f'<div class="cartao"><h4>Ideia do '
                                       f'vídeo</h4>{itens_ideia}</div>')
-                    cartoes += f"""<div class="cartao"><h3>{esc(titulo_curto)}</h3>
+                    cartao_html = f"""<div class="cartao"><p class="caminho-pasta"><a href="{esc(_link(estilo=p["estilo"], perfil=""))}">{esc(p["estilo_nome"])}</a>{' › <a href="' + esc(_link(estilo=p["estilo"], perfil=p.get("perfil_id") or "__sem_perfil__")) + '">' + esc(p["perfil_nome"]) + '</a>' if p.get("perfil_nome") else ""}</p><h3>{esc(titulo_curto)}</h3>
 <p><b>{esc(p.get("status_exibicao") or p["status_rotulo"])}</b>{' <span class="selo-autorizacao">Autorização esperando</span>' if p["status"] == "aguardando_autorizacao" else ""}{fila_txt} · usuário {esc(p["usuario_id"])} · {esc(p["estilo_nome"])} + (f' · perfil {esc(p["perfil_nome"])}' if p.get("perfil_nome") else "")
                     + (f' · agente {esc(p["agente_nome"])}' if p.get("agente_nome") else "")
                     + f' · {esc(p["criado_em"])}</p>
 {etapas_html}<p class="suave">{esc(p["mensagem"])} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(p["atualizado_em"])}.</p>{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
+                    grupo = (p["estilo_nome"],
+                             p.get("perfil_nome") or "Sem perfil")
+                    cartoes_por_grupo.setdefault(grupo, []).append(cartao_html)
+                cartoes = "".join(
+                    f'<section class="grupo-pasta"><h3>{esc(e)} › {esc(pf)} '
+                    f'<span class="suave">{len(itens)} vídeo(s)</span></h3>'
+                    + "".join(itens) + "</section>"
+                    for (e, pf), itens in sorted(cartoes_por_grupo.items()))
                 conteudo = f"""
 <h1>Pedir vídeo</h1>
 <p class="suave">Quem gera é o agente Muse, com as skills e conferência
@@ -1399,15 +1629,10 @@ próprias; os pedidos dela vão só para esse agente.</p>
 <label>Regras próprias do perfil</label><textarea name="regras" rows="3" maxlength="2000"></textarea>
 <label>Observações</label><textarea name="observacoes" rows="2" maxlength="2000"></textarea>
 <button>Criar perfil e agente</button></form></div>
-<h2>Pedidos</h2>
-{('<form method="get" action="/pedidos"><label>Ver gerações do usuário</label>'
-  '<select name="dono"><option value="">Todos</option>' + "".join(
-      f'<option value="{esc(d["login"])}"'
-      f'{" selected" if dono_filtro == d["login"] else ""}>'
-      f'{esc(d["nome"])} ({esc(d["login"])})</option>'
-      for d in self._usuarios_admin()) +
-  '</select><button>Filtrar</button></form>') if usuario["admin"] else ""}
-{cartoes or '<p class="suave">Nenhum pedido ainda.</p>'}
+<h2>Pedidos por pasta</h2>
+{pastas_html}
+{filtros_html}
+{cartoes or ('<p class="suave">Nenhum vídeo bate com essa combinação de pasta e filtros. <a href="/pedidos">Limpar filtros</a></p>' if todos_pedidos else '<p class="suave">Nenhum pedido ainda.</p>')}
 {modal_info_estilo()}
 <script>setInterval(function(){{var a=document.activeElement;if(!a||!['TEXTAREA','INPUT','SELECT'].includes(a.tagName))location.reload()}},15000)</script>"""
                 return self._enviar(self._pagina("Pedir vídeo", conteudo))
@@ -1639,13 +1864,6 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <td>{esc(x['prompt_alteracao'])}</td>
 <td class="custo">{dinheiro(x['custo_estimado'])} → {dinheiro(x['custo_real'])}</td></tr>"""
                     for x in versoes)
-                form_reprocessar = ""
-                if v["status"] in ("falhou", "pronto"):
-                    form_reprocessar = (
-                        '<form method="post" action="/video/' + video_id + '/reprocessar" '
-                        'onsubmit="return confirm(\'Reprocessar este vídeo do zero? '
-                        'A versão atual fica preservada.\')">'
-                        '<button>↻ Reprocessar</button></form>')
 
                 self._enviar(self._pagina(v["titulo"] or v["ideia"], f"""
 <p><a href="/leva/{v['leva_id']}">← voltar para a leva</a></p>
@@ -1656,7 +1874,9 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <p class="custo">Custo por vídeo: GPU estimado <b>{dinheiro(v['custo_estimado'])}</b>
 de crédito · GPU real <b>{dinheiro(v['custo_real'])}</b> ·
 IA diretora <b>{dinheiro(v.get('custo_ia'))}</b> · bolso US$ 0.00</p>
-{form_reprocessar}
+{('<form method="post" action="/video/' + video_id + '/reprocessar" '
+  'onsubmit="return confirm(\'Reprocessar este vídeo do zero? A versão atual fica preservada.\')">'
+  '<button>↻ Reprocessar</button></form>') if v['status'] in ('falhou', 'pronto') else ''}
 <div class="duas"><div class="cartao"><h2>Vídeo</h2>{player or '<p class="suave">Ainda na fila ou gerando. Atualize a página.</p>'}</div>
 <div class="cartao">{folha or '<h2>Folha de frames</h2><p class="suave">Aparece quando o vídeo ficar pronto.</p>'}</div></div>
 {comparacao}

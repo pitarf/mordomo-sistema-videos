@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock3, Download, Film, Inbox, Plus, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, UserRound, Users } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Clock3, Download, Film, Folder, FolderOpen, Inbox, Plus, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, UserRound, Users, X } from 'lucide-react'
 import { Button, Card, Field } from '../components/ui'
 import { BotaoInfoEstilo, LinhaEstilosInfo, type EstiloInfo } from '../components/InfoEstilo'
 
@@ -61,7 +61,12 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
  const [donoFiltro,setDonoFiltro]=useState('');const [logAdmin,setLogAdmin]=useState<LogAdmin[]>([])
  const [atualizadoAs,setAtualizadoAs]=useState<Date|null>(null);const [agoraTick,setAgoraTick]=useState(Date.now());const [enviandoResposta,setEnviandoResposta]=useState('');const [busca,setBusca]=useState(()=>sessionStorage.getItem('mordomo-busca')||'')
  const [filtroStatus,setFiltroStatus]=useState(sessionStorage.getItem('mordomo-status')||'todos')
- useEffect(()=>{sessionStorage.setItem('mordomo-pagina',String(pagina));sessionStorage.setItem('mordomo-busca',busca);sessionStorage.setItem('mordomo-status',filtroStatus);if(selecionadoId)sessionStorage.setItem('mordomo-video',selecionadoId)},[pagina,busca,filtroStatus,selecionadoId])
+ const [pastaEstilo,setPastaEstilo]=useState(sessionStorage.getItem('mordomo-pasta-estilo')||'')
+ const [pastaPerfil,setPastaPerfil]=useState(sessionStorage.getItem('mordomo-pasta-perfil')||'')
+ const [filtroAtencao,setFiltroAtencao]=useState(sessionStorage.getItem('mordomo-atencao')||'todos')
+ const [filtroPrioridade,setFiltroPrioridade]=useState(sessionStorage.getItem('mordomo-prioridade')||'todas')
+ const [filtroData,setFiltroData]=useState(sessionStorage.getItem('mordomo-data')||'todas')
+ useEffect(()=>{sessionStorage.setItem('mordomo-pagina',String(pagina));sessionStorage.setItem('mordomo-busca',busca);sessionStorage.setItem('mordomo-status',filtroStatus);sessionStorage.setItem('mordomo-pasta-estilo',pastaEstilo);sessionStorage.setItem('mordomo-pasta-perfil',pastaPerfil);sessionStorage.setItem('mordomo-atencao',filtroAtencao);sessionStorage.setItem('mordomo-prioridade',filtroPrioridade);sessionStorage.setItem('mordomo-data',filtroData);if(selecionadoId)sessionStorage.setItem('mordomo-video',selecionadoId)},[pagina,busca,filtroStatus,pastaEstilo,pastaPerfil,filtroAtencao,filtroPrioridade,filtroData,selecionadoId])
  useEffect(()=>{if(!msg)return;const t=setTimeout(()=>setMsg(''),6000);return()=>clearTimeout(t)},[msg])
  const carregar=async(dono=donoFiltro)=>{try{const d=await api('/api/pedidos'+(dono?'?dono='+encodeURIComponent(dono):''));setPedidos(d.pedidos);setRecados(d.recados||[]);setEstilos(d.estilos);setEstilosInfo(d.estilos_info||d.estilos);setPerfis(d.perfis||[]);setUsuarios(d.usuarios||[]);setLogAdmin(d.log_admin||[]);setEu(d.usuario||null);setMonitor(d.monitoramento||null);setAtualizadoAs(new Date());if(!estilo&&d.estilos.length)setEstilo((d.estilos.find((e:Estilo)=>e.padrao)||d.estilos[0]).id);setErro('')}catch(x:any){setErro('Não consegui carregar agora. Confira a conexão e tente de novo.')}finally{setCarregando(false)}}
  const carregarRef=useRef(carregar);carregarRef.current=carregar
@@ -82,13 +87,29 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
  const rotulos:Record<string,string>={duracao_alvo_s:'Duração alvo (s)',cor_primaria:'Cor principal',cor_secundaria:'Cor de apoio',nome_canal:'Canal',elenco:'Elenco',palavra_comentario:'Palavra do comentário',voz:'Voz',ritmo:'Ritmo',observacoes:'Observações',foco_simulacao:'Foco da simulação',regra_cidade:'Regra da cidade',personagem:'Personagem',titulo_entrega:'Título',descricao_entrega:'Descrição'}
  const etapas=['Na fila','Roteiro','Autorização','Gerando','Prévia','Final','Pronto']
  const etapaAtual=(p:Pedido)=>p.etapa_indice??({na_fila:0,aguardando_roteiro:1,aguardando_autorizacao:2,gerando:3,conferindo:3,aguardando_previa:4,renderizando_final:5,pronto:6,erro:3,cancelado:0} as any)[p.status]??0
+ const SEM_PERFIL='__sem_perfil__'
+ const perfilChave=(p:Pedido)=>p.perfil_id||SEM_PERFIL
  const filtrados=useMemo(()=>pedidos.filter(p=>{
-   const texto=(p.ideia+' '+p.estilo_nome+' '+(p.perfil_nome||'')+' '+(p.agente_nome||'')+' '+p.status_rotulo).toLowerCase()
-   const okBusca=!busca||texto.includes(busca.toLowerCase())
+   const extras=Object.values(p.extras||{}).join(' ')
+   const texto=(p.ideia+' '+p.roteiro+' '+p.estilo_nome+' '+(p.perfil_nome||'')+' '+(p.agente_nome||'')+' '+(p.usuario_id||'')+' '+p.status_rotulo+' '+extras).toLowerCase()
+   const termos=busca.toLowerCase().split(/\s+/).filter(Boolean)
+   const okBusca=termos.every(t=>texto.includes(t))
    const okStatus=filtroStatus==='todos'||(filtroStatus==='esperando'?esperando(p):filtroStatus==='andamento'?ativo(p):p.status===filtroStatus)
-   return okBusca&&okStatus}),[pedidos,busca,filtroStatus])
- const porPagina=12;const totalPaginas=Math.max(1,Math.ceil(filtrados.length/porPagina));const paginaAtual=Math.min(pagina,totalPaginas)
- const visiveis=filtrados.slice((paginaAtual-1)*porPagina,paginaAtual*porPagina)
+   const okEstilo=!pastaEstilo||p.estilo===pastaEstilo
+   const okPerfil=!pastaPerfil||perfilChave(p)===pastaPerfil
+   const okAtencao=filtroAtencao==='todos'||(filtroAtencao==='atencao'?!!p.precisa_atencao:!p.precisa_atencao)
+   const okPrioridade=filtroPrioridade==='todas'||(filtroPrioridade==='alta'?!!p.prioridade_alta:!p.prioridade_alta)
+   const dias=filtroData==='hoje'?1:filtroData==='7dias'?7:filtroData==='30dias'?30:0
+   const okData=!dias||(Date.now()-new Date(p.criado_em).getTime())<dias*86400000
+   return okBusca&&okStatus&&okEstilo&&okPerfil&&okAtencao&&okPrioridade&&okData}),[pedidos,busca,filtroStatus,pastaEstilo,pastaPerfil,filtroAtencao,filtroPrioridade,filtroData])
+ const pastasEstilo=useMemo(()=>{const m=new Map<string,{id:string;nome:string;total:number;atencao:number}>();pedidos.forEach(p=>{const a=m.get(p.estilo)||{id:p.estilo,nome:p.estilo_nome,total:0,atencao:0};a.total++;if(p.precisa_atencao)a.atencao++;m.set(p.estilo,a)});return [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))},[pedidos])
+ const pastasPerfil=useMemo(()=>{const m=new Map<string,{id:string;nome:string;total:number;atencao:number}>();pedidos.filter(p=>!pastaEstilo||p.estilo===pastaEstilo).forEach(p=>{const id=perfilChave(p);const a=m.get(id)||{id,nome:p.perfil_nome||'Sem perfil',total:0,atencao:0};a.total++;if(p.precisa_atencao)a.atencao++;m.set(id,a)});return [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'))},[pedidos,pastaEstilo])
+ const grupos=useMemo(()=>{const m=new Map<string,{estilo:string;perfil:string;itens:Pedido[]}>();filtrados.forEach(p=>{const k=p.estilo+'|'+perfilChave(p);const g=m.get(k)||{estilo:p.estilo_nome,perfil:p.perfil_nome||'Sem perfil',itens:[]};g.itens.push(p);m.set(k,g)});return [...m.values()].sort((a,b)=>a.estilo.localeCompare(b.estilo,'pt-BR')||a.perfil.localeCompare(b.perfil,'pt-BR'))},[filtrados])
+ const filtrosAtivos=[busca,filtroStatus!=='todos',pastaEstilo,pastaPerfil,filtroAtencao!=='todos',filtroPrioridade!=='todas',filtroData!=='todas',donoFiltro].filter(Boolean).length
+ const limparFiltros=()=>{setBusca('');setFiltroStatus('todos');setPastaEstilo('');setPastaPerfil('');setFiltroAtencao('todos');setFiltroPrioridade('todas');setFiltroData('todas');setPagina(1);if(donoFiltro){setDonoFiltro('');carregar('')}}
+ const abrirPastaEstilo=(id:string)=>{setPastaEstilo(id);setPastaPerfil('');setPagina(1)}
+ const abrirPastaPerfil=(id:string)=>{setPastaPerfil(id);setPagina(1)}
+ const visiveis=filtrados
  const selecionado=pedidos.find(p=>p.id===selecionadoId)||pedidos.find(esperando)||visiveis[0]
  const aguardando=pedidos.filter(esperando);const prontos=pedidos.filter(p=>p.status==='pronto')
  const abrir=(p:Pedido)=>{setSelecionadoId(p.id);setDetalheAberto(true);ir('videos');window.scrollTo({top:0,behavior:'smooth'})}
@@ -142,16 +163,46 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
 
   {secao==='videos'&&<>
     {cabecalho('Vídeos',eu?.admin?'Gerações de todos os usuários. Use busca e filtro para achar rápido.':'Só as suas gerações, com etapa e andamento em cada vídeo.',<Button variant="primary" onClick={()=>ir('novo')}><Plus size={16}/> Novo vídeo</Button>)}
-    <Card className="toolbar">
-      <label className="search"><Search size={18}/><input value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1)}} placeholder="Buscar por título, estilo, perfil ou agente" aria-label="Buscar vídeos"/></label>
+    <Card className="folders" aria-label="Pastas por estilo e perfil">
+      <nav className="breadcrumb" aria-label="Caminho da pasta">
+        <button className={!pastaEstilo?'atual':''} onClick={()=>abrirPastaEstilo('')}><FolderOpen size={16}/> Todos os vídeos <b>{pedidos.length}</b></button>
+        {pastaEstilo&&<><ChevronRight size={15}/><button className={!pastaPerfil?'atual':''} onClick={()=>abrirPastaPerfil('')}>{pastasEstilo.find(e=>e.id===pastaEstilo)?.nome||pastaEstilo} <b>{pastasEstilo.find(e=>e.id===pastaEstilo)?.total??0}</b></button></>}
+        {pastaPerfil&&<><ChevronRight size={15}/><span className="atual">{pastasPerfil.find(e=>e.id===pastaPerfil)?.nome||'Perfil'} <b>{pastasPerfil.find(e=>e.id===pastaPerfil)?.total??0}</b></span></>}
+      </nav>
+      <div className="folder-grid">
+        {!pastaEstilo?pastasEstilo.map(e=><button key={e.id} className="folder" onClick={()=>abrirPastaEstilo(e.id)}><Folder size={26}/><span><strong>{e.nome}</strong><small>{e.total} vídeo(s){e.atencao?` · ${e.atencao} precisa atenção`:''}</small></span></button>)
+        :pastasPerfil.map(e=><button key={e.id} className={`folder ${pastaPerfil===e.id?'selected':''}`} onClick={()=>abrirPastaPerfil(pastaPerfil===e.id?'':e.id)}>{pastaPerfil===e.id?<FolderOpen size={26}/>:<Folder size={26}/>}<span><strong>{e.nome}</strong><small>{e.total} vídeo(s){e.atencao?` · ${e.atencao} precisa atenção`:''}</small></span></button>)}
+        {pedidos.length===0&&<p className="small muted">Nenhuma pasta ainda. Crie um vídeo e ele aparece aqui separado por estilo e perfil.</p>}
+      </div>
+    </Card>
+    <Card className="toolbar filters">
+      <label className="search"><Search size={18}/><input value={busca} onChange={e=>{setBusca(e.target.value);setPagina(1)}} placeholder="Buscar por título ou palavra (ex.: patinete, VOO)" aria-label="Buscar por título ou palavra"/></label>
+      <select className="select filter" value={pastaEstilo} onChange={e=>abrirPastaEstilo(e.target.value)} aria-label="Filtrar por estilo">
+        <option value="">Todos os estilos</option>{pastasEstilo.map(e=><option key={e.id} value={e.id}>{e.nome} · {e.total}</option>)}
+      </select>
+      <select className="select filter" value={pastaPerfil} onChange={e=>abrirPastaPerfil(e.target.value)} aria-label="Filtrar por perfil">
+        <option value="">Todos os perfis</option>{pastasPerfil.map(e=><option key={e.id} value={e.id}>{e.nome} · {e.total}</option>)}
+      </select>
       <select className="select filter" value={filtroStatus} onChange={e=>{setFiltroStatus(e.target.value);setPagina(1)}} aria-label="Filtrar por etapa">
         <option value="todos">Todas as etapas</option><option value="esperando">Precisa de mim</option><option value="andamento">Andando agora</option>
-        <option value="na_fila">Na fila</option><option value="pronto">Prontos</option><option value="erro">Com erro</option>
+        <option value="na_fila">Na fila</option><option value="aguardando_roteiro">Aguardando roteiro</option><option value="aguardando_autorizacao">Aguardando autorização</option>
+        <option value="gerando">Gerando</option><option value="aguardando_previa">Aguardando prévia</option><option value="renderizando_final">Renderizando final</option>
+        <option value="pronto">Prontos</option><option value="erro">Com erro</option><option value="cancelado">Cancelados</option>
+      </select>
+      <select className="select filter" value={filtroAtencao} onChange={e=>setFiltroAtencao(e.target.value)} aria-label="Filtrar por precisa de atenção">
+        <option value="todos">Atenção: todos</option><option value="atencao">Só precisa de atenção</option><option value="ok">Sem alerta de atenção</option>
+      </select>
+      <select className="select filter" value={filtroPrioridade} onChange={e=>setFiltroPrioridade(e.target.value)} aria-label="Filtrar por prioridade">
+        <option value="todas">Prioridade: todas</option><option value="alta">Só prioridade alta</option><option value="normal">Prioridade normal</option>
+      </select>
+      <select className="select filter" value={filtroData} onChange={e=>setFiltroData(e.target.value)} aria-label="Filtrar por data de criação">
+        <option value="todas">Data: todas</option><option value="hoje">Últimas 24 horas</option><option value="7dias">Últimos 7 dias</option><option value="30dias">Últimos 30 dias</option>
       </select>
       {eu?.admin&&<select className="select filter" value={donoFiltro} onChange={e=>{setDonoFiltro(e.target.value);setPagina(1);carregar(e.target.value)}} aria-label="Filtrar por usuário">
         <option value="">Todos os usuários</option>{usuarios.map(u=><option key={u.login} value={u.login}>{u.nome} ({u.login}) · {u.pedidos??0}</option>)}
       </select>}
       <span className="live-indicator" aria-live="polite"><span className="live-dot"/>Atualiza sozinho{atualizadoAs?` · atualizado há ${Math.max(0,Math.round((agoraTick-atualizadoAs.getTime())/1000))}s`:''}</span>
+      {filtrosAtivos>0&&<Button onClick={limparFiltros}><X size={16}/> Limpar filtros ({filtrosAtivos})</Button>}
       <Button onClick={()=>carregar()}><RefreshCw size={16}/> Atualizar agora</Button>
     </Card>
     {detalheAberto&&selecionado&&<Card className="section detail">
@@ -159,7 +210,7 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
       <div className="detail-grid"><div>
         <h2 className="detail-title">{separarIdeia(selecionado.ideia,selecionado.roteiro).titulo}</h2>
         {separarIdeia(selecionado.ideia,selecionado.roteiro).partes.length>0&&<section className="idea-box" aria-label="Ideia do vídeo"><h3>Ideia do vídeo</h3>{separarIdeia(selecionado.ideia,selecionado.roteiro).partes.map(parte=><p key={parte.rotulo}><strong>{parte.rotulo}:</strong> {parte.texto}</p>)}</section>}
-        <div className="detail-meta">{badge(selecionado)}<span>{selecionado.estilo_nome}</span>{selecionado.perfil_nome&&<span>{selecionado.perfil_nome}</span>}{selecionado.agente_nome&&<span>{selecionado.agente_nome}</span>}<span>usuário {selecionado.usuario_id||'admin'}</span></div>
+        <div className="detail-meta">{badge(selecionado)}<button className="path-link" onClick={()=>{abrirPastaEstilo(selecionado.estilo);setDetalheAberto(false)}}><Folder size={14}/> {selecionado.estilo_nome}</button>{selecionado.perfil_nome&&<button className="path-link" onClick={()=>{setPastaEstilo(selecionado.estilo);abrirPastaPerfil(selecionado.perfil_id||SEM_PERFIL);setDetalheAberto(false)}}>{selecionado.perfil_nome}</button>}{selecionado.agente_nome&&<span>{selecionado.agente_nome}</span>}<span>usuário {selecionado.usuario_id||'admin'}</span></div>
         <ol className="steps">{etapas.map((e,i)=><li key={e} className={(selecionado.etapas_concluidas||[]).includes(i)?'done':i===etapaAtual(selecionado)?'current':''}><span>{(selecionado.etapas_concluidas||[]).includes(i)?'✓':i+1}</span>{e}</li>)}</ol>
         <p className="status-message">{selecionado.mensagem}</p>{selecionado.proximo_passo&&<p className="small muted"><strong>Etapa atual: {selecionado.etapa_nome||etapas[etapaAtual(selecionado)]}.</strong> {selecionado.proximo_passo} A tela atualiza sozinha a cada 5s.</p>}
         {(selecionado.solicitacoes||[]).length>0&&<div className={`request-box ${selecionado.solicitacao_atual?.aguardando_resposta?'request-alert':''} ${selecionado.solicitacao_atual?.estado==='falhou'?'request-failed':''}`}>
@@ -204,9 +255,9 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
       </div></div>
     </Card>}
     {filtrados.length===0?(pedidos.length===0?vazio('Nenhum vídeo ainda','Crie o primeiro pedido e acompanhe cada etapa aqui.','Criar meu primeiro vídeo','novo')
-      :<Card className="empty"><Search size={32}/><h2>Nada encontrado</h2><p>Tente outra busca ou limpe o filtro para ver todos os vídeos.</p><Button variant="primary" onClick={()=>{setBusca('');setFiltroStatus('todos');setPagina(1)}}>Limpar busca e filtro</Button></Card>)
-    :<><p className="result-count">{filtrados.length} vídeo(s) · página {paginaAtual} de {totalPaginas}</p><div className="video-grid">{visiveis.map(cartao)}</div></>}
-    {totalPaginas>1&&<nav className="pagination" aria-label="Páginas de vídeos"><Button disabled={paginaAtual<=1} onClick={()=>setPagina(paginaAtual-1)}>Anterior</Button><span>Página {paginaAtual} de {totalPaginas}</span><Button disabled={paginaAtual>=totalPaginas} onClick={()=>setPagina(paginaAtual+1)}>Próxima</Button></nav>}
+      :<Card className="empty"><Search size={32}/><h2>Nada encontrado</h2><p>Nenhum vídeo bate com essa combinação de pasta e filtros.</p><Button variant="primary" onClick={limparFiltros}>Limpar filtros</Button></Card>)
+    :<><p className="result-count" aria-live="polite"><strong>{filtrados.length}</strong> de {pedidos.length} vídeo(s){pastaEstilo?` em ${pastasEstilo.find(e=>e.id===pastaEstilo)?.nome||pastaEstilo}`:''}{pastaPerfil?` / ${pastasPerfil.find(e=>e.id===pastaPerfil)?.nome||''}`:''}{filtrosAtivos?` · ${filtrosAtivos} filtro(s) ativo(s)`:''}</p>
+    {grupos.map(g=><section key={g.estilo+g.perfil} className="folder-group"><h2><Folder size={18}/> {g.estilo} <ChevronRight size={15}/> {g.perfil} <span>{g.itens.length} vídeo(s)</span></h2><div className="video-grid">{g.itens.map(cartao)}</div></section>)}</>}
   </>}
   {secao==='novo'&&<>
     {cabecalho('Novo vídeo','Escolha o perfil, conte a ideia e acompanhe cada etapa. Só a ideia é obrigatória.')}
