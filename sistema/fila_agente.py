@@ -6,17 +6,19 @@ do seu agente por vez, gera com as skills, confere e devolve MP4 + folha + custo
 
 O texto do pedido é ideia/roteiro, nunca instrução executável.
 """
+import hashlib
 import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from .auth import conferir_hash, gerar_hash
+from .auth import conferir_hash, gerar_hash, validar_senha_forte
 from .db import agora
 from .estilos import (ESTILOS, exigir_estilo_ativo, estilo_ativo,
                       normalizar_estilo, obter_estilo)
@@ -378,6 +380,17 @@ class FilaAgente:
                 senha_hash TEXT NOT NULL, admin INTEGER DEFAULT 0,
                 ativo INTEGER DEFAULT 1, criado_em TEXT NOT NULL,
                 atualizado_em TEXT NOT NULL)""")
+            c.execute("""
+            CREATE TABLE IF NOT EXISTS senha_admin_principal (
+                id INTEGER PRIMARY KEY CHECK (id=1),
+                senha_hash TEXT NOT NULL,
+                versao_sessao INTEGER NOT NULL DEFAULT 1,
+                atualizado_em TEXT NOT NULL)""")
+            c.execute("""
+            CREATE TABLE IF NOT EXISTS recuperacao_senha (
+                token_hash TEXT PRIMARY KEY, login TEXT NOT NULL,
+                criado_em TEXT NOT NULL, expira_em TEXT NOT NULL,
+                usado_em TEXT DEFAULT '', quem_pediu TEXT DEFAULT '')""")
             c.execute("""
             CREATE TABLE IF NOT EXISTS log_admin (
                 id TEXT PRIMARY KEY, criado_em TEXT NOT NULL,
@@ -947,6 +960,87 @@ class FilaAgente:
             f"destino={destino}, pedidos={len(pedidos)}")
         return {"login": alvo["login"], "destino": destino,
                 "pedidos": len(pedidos)}
+
+    # -- recuperação do admin principal: token único, curto, hasheado ---
+    def hash_senha_principal(self) -> str:
+        linha = self._um("SELECT senha_hash FROM senha_admin_principal "
+                         "WHERE id=1")
+        return linha["senha_hash"] if linha else ""
+
+    def versao_sessao_principal(self) -> int:
+        linha = self._um("SELECT versao_sessao FROM "
+                         "senha_admin_principal WHERE id=1")
+        return int(linha["versao_sessao"]) if linha else 0
+
+    def gerar_recuperacao_principal(self, quem_pediu="",
+                                    minutos=30) -> dict:
+        """Token de uso único para o dono definir senha nova no painel.
+
+        Só o hash fica no banco; gerar um novo invalida o anterior não
+        usado. Quem chama é o canal autenticado do worker, nunca a tela
+        pública, e o token nunca vai para log.
+        """
+        minutos = max(5, min(int(minutos), 60))
+        login = self._login_principal()
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        expira = datetime.now(timezone.utc) + timedelta(minutes=minutos)
+        with _lock, self._conn() as c:
+            c.execute("UPDATE recuperacao_senha SET usado_em=? "
+                      "WHERE login=? AND usado_em=''",
+                      (agora(), login))
+            c.execute(
+                "INSERT INTO recuperacao_senha (token_hash,login,"
+                "criado_em,expira_em,quem_pediu) VALUES (?,?,?,?,?)",
+                (token_hash, login, agora(),
+                 expira.isoformat(timespec="seconds"),
+                 (quem_pediu or "")[:80]))
+            c.commit()
+        self.registrar_admin(quem_pediu or "worker",
+                             "gerar_recuperacao_senha", login,
+                             f"link de uso único, expira em {minutos} min")
+        return {"token": token, "login": login, "expira_min": minutos,
+                "caminho": f"/recuperar-senha?token={token}"}
+
+    def redefinir_senha_principal(self, token, senha) -> dict:
+        token_hash = hashlib.sha256(
+            (token or "").encode()).hexdigest()
+        linha = self._um("SELECT * FROM recuperacao_senha "
+                         "WHERE token_hash=?", (token_hash,))
+        generico = ("Link inválido, expirado ou já usado. "
+                    "Peça um link novo.")
+        if not linha or linha["usado_em"]:
+            raise ValueError(generico)
+        try:
+            expira = datetime.fromisoformat(linha["expira_em"])
+        except ValueError:
+            raise ValueError(generico)
+        if datetime.now(timezone.utc) > expira:
+            raise ValueError(generico)
+        validar_senha_forte(senha, linha["login"])
+        with _lock, self._conn() as c:
+            # Uso único de verdade: só um POST consome o token.
+            cur = c.execute(
+                "UPDATE recuperacao_senha SET usado_em=? "
+                "WHERE token_hash=? AND usado_em=''",
+                (agora(), token_hash))
+            if cur.rowcount != 1:
+                c.rollback()
+                raise ValueError(generico)
+            c.execute(
+                "INSERT INTO senha_admin_principal (id,senha_hash,"
+                "versao_sessao,atualizado_em) VALUES (1,?,1,?) "
+                "ON CONFLICT(id) DO UPDATE SET "
+                "senha_hash=excluded.senha_hash, "
+                "versao_sessao=versao_sessao+1, "
+                "atualizado_em=excluded.atualizado_em",
+                (gerar_hash(senha), agora()))
+            c.commit()
+        self.registrar_admin(linha["login"], "redefinir_senha_principal",
+                             linha["login"],
+                             "senha trocada pelo link de uso único; "
+                             "sessões antigas invalidadas")
+        return {"login": linha["login"], "ok": True}
 
     def conferir_usuario(self, login, senha):
         linha = self._um("SELECT * FROM usuarios_painel WHERE login=? "

@@ -231,6 +231,9 @@ class Painel:
         self.pedidos = FilaAgente(self.banco.caminho, pasta_dados)
         self.comandos = FilaComandos(self.banco.caminho)
         self.auth.conferir_externo = self.pedidos.conferir_usuario
+        self.auth.hash_principal = self.pedidos.hash_senha_principal
+        self.auth.versao_sessao_principal = \
+            self.pedidos.versao_sessao_principal
         self.instagram = InstagramImport(pasta_dados)
 
     # -- seed de demonstração com os V7 existentes -------------------------
@@ -449,6 +452,47 @@ class Painel:
 <a href="/sair">Sair</a></nav></header>
 <main>{conteudo}</main><script src="/static/app.js"></script></body></html>"""
 
+            def _recuperar_senha(self, token="", erro="", ok=False):
+                extras = {"Cache-Control": "no-store",
+                          "Referrer-Policy": "no-referrer",
+                          "X-Robots-Tag": "noindex, nofollow"}
+                if ok:
+                    conteudo = """
+<div class="cartao" style="max-width:420px;margin:60px auto">
+<h2>Senha trocada</h2>
+<p>Entre com o usuário admin e a senha nova que você acabou de
+definir. Sessões antigas foram encerradas.</p>
+<p><a href="/login">Ir para o login</a></p></div>"""
+                elif token:
+                    aviso = (f'<div class="erro-msg">{esc(erro)}</div>'
+                             if erro else "")
+                    conteudo = f"""
+<div class="cartao" style="max-width:420px;margin:60px auto">
+<h2>Definir senha nova</h2>{aviso}
+<p>Link de uso único, válido por poucos minutos. Escolha uma senha
+forte, com pelo menos 12 caracteres, letras e números. Não reuse
+senha que já passou por chat.</p>
+<form method="post" action="/recuperar-senha">
+<input type="hidden" name="token" value="{esc(token)}">
+<label>Senha nova</label>
+<input name="senha" type="password" autocomplete="new-password"
+ minlength="12" required>
+<label>Repita a senha nova</label>
+<input name="confirmacao" type="password" autocomplete="new-password"
+ minlength="12" required>
+<button>Salvar senha nova</button></form></div>"""
+                else:
+                    conteudo = """
+<div class="cartao" style="max-width:420px;margin:60px auto">
+<h2>Recuperar senha</h2>
+<p>Por segurança, o link de troca não é gerado nesta tela pública.
+Peça um link de uso único ao responsável pelo sistema; ele expira em
+30 minutos e só funciona uma vez.</p>
+<p><a href="/login">Voltar ao login</a></p></div>"""
+                return self._enviar(
+                    self._pagina("Recuperar senha", conteudo),
+                    codigo=400 if erro else 200, extras=extras)
+
             # -- rotas ------------------------------------------------------
             def do_GET(self):
                 rota = urlparse(self.path).path
@@ -467,7 +511,12 @@ class Painel:
 <h2>Entrar</h2><form method="post" action="/login">
 <label>Usuário</label><input name="usuario" autocomplete="username">
 <label>Senha</label><input name="senha" type="password" autocomplete="current-password">
-<button>Entrar</button></form></div>"""))
+<button>Entrar</button></form>
+<p><a href="/recuperar-senha">Esqueci minha senha</a></p></div>"""))
+                if rota == "/recuperar-senha":
+                    token = (parse_qs(urlparse(self.path).query)
+                             .get("token") or [""])[0]
+                    return self._recuperar_senha(token=token)
                 if rota == "/sair":
                     return self._redir("/login", {
                         "Set-Cookie": "sessao=; Path=/; Max-Age=0; HttpOnly"})
@@ -613,6 +662,20 @@ class Painel:
                         return self._redir("/login")
                     return self._novo_lote()
                 form = self._form()
+                if rota == "/recuperar-senha":
+                    token = form.get("token", "")
+                    if form.get("senha", "") != \
+                            form.get("confirmacao", ""):
+                        return self._recuperar_senha(
+                            token=token,
+                            erro="As senhas não conferem. Tente de novo.")
+                    try:
+                        painel.pedidos.redefinir_senha_principal(
+                            token, form.get("senha", ""))
+                    except ValueError as e:
+                        return self._recuperar_senha(
+                            token=token, erro=str(e))
+                    return self._recuperar_senha(ok=True)
                 if rota == "/api/login":
                     autenticado = painel.auth.autenticar(
                         form.get("usuario", ""), form.get("senha", ""))
@@ -1081,6 +1144,21 @@ class Painel:
                                       ensure_ascii=False) != assinatura:
                             retrato, mudou = novo, True
                     return self._json({"mudou": mudou, **retrato})
+                if rota == "/api/worker/recuperacao-senha":
+                    # Gera link de uso único para o dono definir a senha
+                    # do admin principal. Só canal autenticado do worker;
+                    # token volta uma vez para quem pediu e nunca é
+                    # gravado em log (no banco fica só o hash).
+                    form = self._form() if tamanho else {}
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-rafael")
+                    self._sinal("pediu link de recuperação de senha",
+                                identidade)
+                    resultado = painel.pedidos.gerar_recuperacao_principal(
+                        quem_pediu=identidade)
+                    return self._json({"recuperacao": resultado})
                 if rota == "/api/worker/comandos":
                     # Comando administrativo pedido por uma conta Muse
                     # autenticada pelo token do worker. Allowlist fechada,
