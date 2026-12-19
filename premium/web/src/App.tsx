@@ -126,9 +126,9 @@ function Garimpo({recarregar,abrir}:any){
  {busca&&<><h3 style={{marginTop:18}}>Vídeos encontrados</h3>
  <div className="kpi-bar"><Button size="sm" type="button" onClick={()=>setSel(busca.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id))}>Selecionar todos</Button>
  <Button size="sm" type="button" onClick={()=>setSel([])}>Cancelar seleção</Button></div>
- <div className="grid cols2" style={{marginTop:12}}>{busca.videos.map((v:any)=><label key={v.id} className="card" style={{padding:12,display:'block'}}>
+ <div className="grid" style={{marginTop:12,gridTemplateColumns:'repeat(auto-fill, minmax(180px, 1fr))'}}>{busca.videos.map((v:any)=><label key={v.id} className="card" style={{padding:10,display:'block'}}>
   <input type="checkbox" disabled={!v.disponivel} checked={sel.includes(v.id)} onChange={e=>setSel(e.target.checked?[...sel,v.id]:sel.filter(id=>id!==v.id))}/>
-  {v.thumbnail_url&&<img src={v.thumbnail_url} alt="" loading="lazy" style={{width:'100%',borderRadius:10,margin:'8px 0'}}/>}
+  {v.thumbnail_url&&<img src={v.thumbnail_url} alt="" loading="lazy" style={{width:'100%',aspectRatio:'9/16',maxHeight:240,objectFit:'cover',borderRadius:8,margin:'6px 0'}}/>}
   <span className="small muted">{(v.timestamp||'').slice(0,10)} · {v.tipo} · {v.status}</span><br/>
   {(v.caption||'(sem legenda)').split('\n')[0].slice(0,90)}<br/>
   {v.permalink&&<a href={v.permalink} target="_blank" rel="noreferrer">Ver no Instagram</a>}</label>)}</div>
@@ -149,12 +149,19 @@ function EditorLote({dados,recarregar}:any){
  useEffect(()=>{if(loteId)abrir(loteId)},[])
  useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
- const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrir(d.lote_id)}catch(x:any){setMsg(x.message)}}
+ const [etapa,setEtapa]=useState<'garimpo'|'novo'|'lotes'>('garimpo')
+ const abrirLote=(id:string)=>{setEtapa('lotes');abrir(id)}
+ const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrirLote(d.lote_id)}catch(x:any){setMsg(x.message)}}
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
  return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe suas fotos ou vídeos, o sistema monta o canvas novo em todos.</p></div>
  <span className="badge gold">{dados.lotes.length} lote(s)</span></div>
+ <div className="tabs" style={{marginBottom:16}}>
+  <button type="button" className="tab" aria-selected={etapa==='garimpo'} onClick={()=>setEtapa('garimpo')}>1. Garimpo (Instagram)</button>
+  <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>2. Montar lote</button>
+  <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>3. Lotes ({dados.lotes.length})</button>
+ </div>
  <div className="grid lote-layout"><div className="grid">
- <form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
+ <div style={{display:etapa==='novo'?'block':'none'}}><form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
  <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple/></Field>
  <Field label="Exportação oficial em ZIP (opcional)"><input className="input" type="file" name="exportacao_zip" accept=".zip"/></Field>
  <div className="tabs">{abas.map(([n,Icon])=><button type="button" key={n} className="tab" aria-selected={aba===n} onClick={()=>setAba(n)}><span className="rowflex" style={{gap:6}}><Icon size={14}/>{n}</span></button>)}</div>
@@ -190,9 +197,9 @@ function EditorLote({dados,recarregar}:any){
  <Field label="Velocidade"><select className="select" name="velocidade"><option value="1.0">Normal</option><option value="1.02">1.02x</option><option value="1.05">1.05x</option></select></Field>
  <input type="hidden" name="limpar_metadados" value="1"/></div>
  <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
- </Card></form>
- <Garimpo recarregar={recarregar} abrir={abrir}/>
- <Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrir(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
+ </Card></form></div>
+ <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote}/></div>
+ <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrirLote(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
  {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
  {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
@@ -207,7 +214,7 @@ function EditorLote({dados,recarregar}:any){
  {i.descricao_post&&<textarea className="textarea" readOnly rows={5} value={i.descricao_post} style={{marginTop:10}}/>}</div>)}
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
  <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
- </Card></div>
+ </Card></div></div>
  <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
  <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
  <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video"><Play size={42}/><span style={{position:'absolute',bottom:12,fontWeight:800}}>{rodape}</span></div>
