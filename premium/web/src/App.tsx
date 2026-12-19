@@ -110,13 +110,14 @@ function Gerador({dados,video,setSel,recarregar}:any){
 }
 
 function Garimpo({recarregar,abrir}:any){
- const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false)
+ const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
  const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])
   try{const fd=new FormData();fd.append('perfil',perfil);const d=await post('/api/garimpo/buscar',fd);setBusca(d);setSel(d.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id));setEstado(`${d.videos.length} vídeo(s) encontrado(s) para @${d.perfil}.`)}
   catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
- const importar=async()=>{if(!busca||!sel.length)return;setOcupado(true);setEstado('Baixando e importando selecionados…')
+ const importar=async()=>{if(!busca||!sel.length)return;setOcupado(true);setEstado('Baixando e importando selecionados…');setResumo(null)
   try{const fd=new FormData();fd.append('perfil',busca.perfil);sel.forEach(id=>fd.append('media_ids',id));const d=await post('/api/garimpo/importar',fd);
-   setEstado(`${d.importados} vídeo(s) importado(s) para o Editor em lote${d.falhas?.length?`; ${d.falhas.length} falhou(aram): ${d.falhas.map((f:any)=>f.erro).join('; ')}`:''}.`);await recarregar();abrir(d.lote_id)}
+   setResumo({importados:d.importados||0,falhas:d.falhas||[]});
+   setEstado(`${d.importados} vídeo(s) importado(s)${d.falhas?.length?` · ${d.falhas.length} falha(s)`:''}.`);await recarregar();if(!d.falhas?.length)abrir(d.lote_id)}
   catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
  return <Card className="section"><h2>Garimpo</h2>
  <p className="hint">API oficial da Meta (Business Discovery): só conta profissional pública. Conta pessoal ou privada não aparece; vídeo sem arquivo na API fica indisponível. Sem scraping nem senha.</p>
@@ -133,7 +134,11 @@ function Garimpo({recarregar,abrir}:any){
   {(v.caption||'(sem legenda)').split('\n')[0].slice(0,90)}<br/>
   {v.permalink&&<a href={v.permalink} target="_blank" rel="noreferrer">Ver no Instagram</a>}</label>)}</div>
  {!busca.videos.length&&<p className="small muted">Nenhum vídeo encontrado para este perfil.</p>}
- <Button variant="primary" type="button" disabled={ocupado||!sel.length} onClick={importar} style={{marginTop:14}}>{ocupado?'Importando vídeos…':'Importar selecionados'}</Button></>}
+ <Button variant="primary" type="button" disabled={ocupado||!sel.length} onClick={importar} style={{marginTop:14}}>{ocupado?'Importando vídeos…':'Importar selecionados'}</Button>
+ {resumo&&<div className="card" style={{marginTop:14,padding:12,border:'1px solid var(--line)'}}>
+  <p style={{margin:0,fontWeight:600}}>{resumo.importados} vídeo(s) importado(s) com sucesso · {resumo.falhas.length} falha(s)</p>
+  {resumo.falhas.length>0&&<ul className="small muted" style={{margin:'8px 0 0 18px',padding:0}}>{resumo.falhas.map((f,idx)=><li key={idx}><b>{f.id}:</b> {f.erro}</li>)}</ul>}
+ </div>}</>}
  {estado&&<div role="status" style={{position:'fixed',bottom:20,right:20,zIndex:9999,background:'var(--card,#18181b)',border:'1px solid var(--gold,#e5b84b)',color:'var(--fg,#fff)',padding:'12px 16px',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,0.45)',maxWidth:360,fontSize:14}}>{estado}</div>}
  </Card>
 }
