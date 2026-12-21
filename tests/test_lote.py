@@ -253,7 +253,8 @@ class TestLoteCompleto(unittest.TestCase):
                 self.assertEqual(status, 200)
                 nomes = zipfile.ZipFile(io.BytesIO(dados_zip)).namelist()
                 self.assertEqual(len([n for n in nomes if n.endswith(".mp4")]), 2)
-                self.assertEqual(len([n for n in nomes if n.endswith(".txt")]), 2)
+                self.assertEqual(len([n for n in nomes if n.endswith("-legenda.txt")]), 2)
+                self.assertEqual(len([n for n in nomes if n.endswith("-transcricao.txt")]), 2)
             finally:
                 painel.fila.parar()
                 servidor.shutdown()
@@ -505,7 +506,8 @@ class TestZipLoteNaoVazio(unittest.TestCase):
                 infos = zipfile.ZipFile(io.BytesIO(dados_zip)).infolist()
                 nomes = [i.filename for i in infos]
                 self.assertEqual(len([n for n in nomes if n.endswith(".mp4")]), 1)
-                self.assertEqual(len([n for n in nomes if n.endswith(".txt")]), 1)
+                self.assertEqual(len([n for n in nomes if n.endswith("-legenda.txt")]), 1)
+                self.assertEqual(len([n for n in nomes if n.endswith("-transcricao.txt")]), 1)
                 self.assertTrue(all(i.file_size > 0 for i in infos))
             finally:
                 painel.fila.parar()

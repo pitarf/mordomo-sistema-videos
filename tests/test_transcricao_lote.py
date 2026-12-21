@@ -24,7 +24,7 @@ from sistema.db import Banco
 from sistema.lote import (cues_legenda, descricao_item, gerar_ass_legenda,
                           normalizar_config, parece_caption_spam,
                           preparar_item, processar_item, processar_lote,
-                          sondar)
+                          sondar, texto_transcricao)
 from sistema.transcricao import segmentos_para_srt, transcrever_video
 from sistema.web import _config_transcricao_do_form
 
@@ -343,6 +343,13 @@ class TestLoteComTranscricao(unittest.TestCase):
                              "Transcrição que eu forneci do meu vídeo.")
             self.assertIn("Transcrição que eu forneci",
                           item["descricao_post"])
+
+    def test_texto_transcricao_txt_com_e_sem_fala(self):
+        self.assertEqual(texto_transcricao(TEXTO_FALA, "ok"),
+                         TEXTO_FALA + "\n")
+        sem_fala = texto_transcricao("", "sem_fala")
+        self.assertIn("sem fala detectada", sem_fala)
+        self.assertTrue(sem_fala.endswith("\n"))
 
     def test_config_nova_padrao_e_validacao(self):
         cfg = normalizar_config({})

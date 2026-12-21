@@ -31,7 +31,8 @@ from .instagram_import import ErroInstagram, InstagramImport
 from .lote import (EXTENSOES_FOTO, EXTENSOES_MIDIA, EXTENSOES_VIDEO,
                    MAX_VIDEOS_LOTE, canais_para_texto, interpretar_canais,
                    nome_seguro, normalizar_config, preparar_item,
-                   processar_lote, tipo_midia, validar_midia)
+                   processar_lote, texto_transcricao, tipo_midia, validar_midia)
+from .transcricao import segmentos_para_srt
 from .plano import beats_no_trecho, custo_estimado_credito
 from . import vozes as vozes_mod
 from .worker import ErroRender, Fila
@@ -3400,14 +3401,26 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                                              None))
                             midias += 1
                             entrou = True
-                        if var.get("descricao"):
+                        if var.get("arquivo") and os.path.exists(var["arquivo"]):
+                            # Cada vídeo vai com a legenda de postagem
+                            # em .txt pareada pelo mesmo nome-base: é a
+                            # descrição gerada pelo conteúdo transcrito,
+                            # pronta para colar na publicação. A
+                            # transcrição pura vai em .txt próprio e o
+                            # .srt entra como extra quando houver fala.
                             entradas.append((None,
-                                             f"{pasta_zip}/{base}-descricao.txt",
-                                             var["descricao"]))
-                        if var.get("transcricao_srt"):
+                                             f"{pasta_zip}/{base}-legenda.txt",
+                                             var.get("descricao") or
+                                             "Sem legenda de postagem.\n"))
                             entradas.append((None,
-                                             f"{pasta_zip}/{base}-transcricao.srt",
-                                             var["transcricao_srt"]))
+                                             f"{pasta_zip}/{base}-transcricao.txt",
+                                             texto_transcricao(
+                                                 var.get("transcricao"),
+                                                 var.get("transcricao_status"))))
+                            if var.get("transcricao_srt"):
+                                entradas.append((None,
+                                                 f"{pasta_zip}/{base}-transcricao.srt",
+                                                 var["transcricao_srt"]))
                     if entrou:
                         continue
                     # Sem variante aproveitável, cai para o arquivo final
@@ -3417,9 +3430,25 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                         entradas.append((item["arquivo_final"],
                                          base + "-editado" + ext, None))
                         midias += 1
-                        if item["descricao_post"]:
-                            entradas.append((None, base + "-descricao.txt",
-                                             item["descricao_post"]))
+                        entradas.append((None, base + "-legenda.txt",
+                                         item["descricao_post"] or
+                                         "Sem legenda de postagem.\n"))
+                        entradas.append((None, base + "-transcricao.txt",
+                                         texto_transcricao(
+                                             item.get("transcricao"))))
+                        try:
+                            dados_segmentos = json.loads(
+                                item.get("transcricao_segmentos_json")
+                                or "{}")
+                        except ValueError:
+                            dados_segmentos = {}
+                        segmentos = (dados_segmentos.get("segmentos")
+                                     if isinstance(dados_segmentos, dict)
+                                     else dados_segmentos) or []
+                        if segmentos:
+                            entradas.append(
+                                (None, base + "-transcricao.srt",
+                                 segmentos_para_srt(segmentos)))
                 if not midias:
                     return self._enviar(
                         "Nenhum vídeo ou foto deste lote está pronto ainda. "

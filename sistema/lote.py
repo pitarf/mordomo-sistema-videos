@@ -1013,6 +1013,20 @@ _DECLARACAO_SEM_FALA = {
 }
 
 
+def texto_transcricao(transcricao="", status_transcricao=""):
+    """Texto puro da legenda/transcrição para o .txt do ZIP.
+
+    Com fala, é a transcrição real. Sem fala ou sem transcrição,
+    declara o que aconteceu em vez de inventar conteúdo.
+    """
+    texto = (transcricao or "").strip()
+    if texto:
+        return texto + "\n"
+    return _DECLARACAO_SEM_FALA.get(
+        status_transcricao,
+        "Vídeo sem fala detectada na transcrição automática.") + "\n"
+
+
 def descricao_item(headline, cfg, nome_original="", transcricao="",
                    canal=None, status_transcricao=""):
     """Descrição do post pelo conteúdo falado, por vídeo/canal.
@@ -1200,8 +1214,8 @@ def processar_lote(banco, lote_id):
                     f.write(descricao)
                 with open(os.path.join(pasta_canal, "transcricao.txt"),
                           "w", encoding="utf-8") as f:
-                    f.write((texto_conteudo or _DECLARACAO_SEM_FALA.get(
-                        status_transcricao, "Sem transcrição.")) + "\n")
+                    f.write(texto_transcricao(texto_conteudo,
+                                          status_transcricao))
                 if srt:
                     with open(os.path.join(pasta_canal, "transcricao.srt"),
                               "w", encoding="utf-8") as f:
