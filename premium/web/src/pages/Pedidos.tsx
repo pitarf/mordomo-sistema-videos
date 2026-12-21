@@ -85,6 +85,10 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const [pagina,setPagina]=useState(()=>Number(sessionStorage.getItem('mordomo-pagina')||1))
  const [selecionadoId,setSelecionadoId]=useState(()=>sessionStorage.getItem('mordomo-video')||'')
  const [detalheAberto,setDetalheAberto]=useState(false);const [ajuste,setAjuste]=useState('')
+ const timelineRef=useRef<HTMLOListElement|null>(null)
+ // Ao abrir/trocar o detalhe, Atualizações começa no topo: sem isso a
+ // rolagem interna herdada cortava o cabeçalho do primeiro evento.
+ useEffect(()=>{if(detalheAberto&&timelineRef.current)timelineRef.current.scrollTop=0},[detalheAberto,selecionadoId])
  const [donoFiltro,setDonoFiltro]=useState('');const [logAdmin,setLogAdmin]=useState<LogAdmin[]>([])
  const [vozesLista,setVozesLista]=useState<Voz[]>([]);const [vozesAviso,setVozesAviso]=useState('');const [elencoVoz,setElencoVoz]=useState<PapelVoz[]>([{papel:'Narrador',tipo:'narrador',falas:0,caracteres:0,voz_provedor:'piper',voz_id:'',voz_nome:''}]);const [vozFallback,setVozFallback]=useState(false);const [elStatus,setElStatus]=useState<any>(null);const [elMsg,setElMsg]=useState('')
  const [atualizadoAs,setAtualizadoAs]=useState<Date|null>(null);const [agoraTick,setAgoraTick]=useState(Date.now());const [enviandoResposta,setEnviandoResposta]=useState('');const [busca,setBusca]=useState(()=>sessionStorage.getItem('mordomo-busca')||'')
@@ -261,7 +265,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
         <p className="status-message">{mensagemBanner(selecionado)}</p>{selecionado.proximo_passo&&<p className="small muted"><strong>Etapa atual: {selecionado.etapa_nome||etapas[etapaAtual(selecionado)]}.</strong> {selecionado.proximo_passo} A tela atualiza sozinha a cada 5s.</p>}
         {(selecionado.linha_do_tempo||[]).length>0&&<section className="timeline-box" aria-label="Atualizações do pedido">
           <div className="timeline-head"><h3>Atualizações</h3><span className="small muted">Último sinal {quandoBRT(selecionado.ultimo_sinal_em||selecionado.atualizado_em)} · {haQuanto(selecionado.tempo_parado_min)}</span></div>
-          <ol className="timeline">{[...(selecionado.linha_do_tempo||[])].reverse().map(e=><li key={e.id} className={`evento-${e.tipo}`}><span className="timeline-dot"/><div><strong>{quandoBRT(e.criado_em)} · {e.rotulo}</strong>{e.descricao&&e.descricao!==e.rotulo&&<p>{resumoEvento(e.descricao,100000)}</p>}</div></li>)}</ol>
+          <ol className="timeline" key={selecionado.id} ref={timelineRef}>{[...(selecionado.linha_do_tempo||[])].reverse().map(e=><li key={e.id} className={`evento-${e.tipo}`}><span className="timeline-dot"/><div><strong>{quandoBRT(e.criado_em)} · {e.rotulo}</strong>{e.descricao&&e.descricao!==e.rotulo&&<p>{resumoEvento(e.descricao,100000)}</p>}</div></li>)}</ol>
         </section>}
         {(selecionado.solicitacoes||[]).length>0&&<div className={`request-box ${selecionado.solicitacao_atual?.aguardando_resposta?'request-alert':''} ${selecionado.solicitacao_atual?.estado==='falhou'?'request-failed':''}`}>
           <div className="request-head"><h3>{selecionado.solicitacao_atual?.decisao_rotulo||'Sua solicitação'}{selecionado.solicitacao_atual?.etapa_rotulo?` · ${selecionado.solicitacao_atual.etapa_rotulo}`:''}</h3><span className={`badge ${selecionado.solicitacao_atual?.estado==='concluida'?'ok':selecionado.solicitacao_atual?.estado==='falhou'||selecionado.solicitacao_atual?.aguardando_resposta?'err':'warn'}`}><span className="dot"/>{selecionado.solicitacao_atual?.estado_rotulo}</span></div>
