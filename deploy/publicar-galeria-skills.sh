@@ -35,6 +35,14 @@ rsync -az --delete -e "ssh -i $HOME/.ssh/id_ed25519" \
 
 ssh -i $HOME/.ssh/id_ed25519 root@mordomo.digital '
 set -e
+chown -R sistema-videos:sistema-videos \
+  /opt/novo-sistema-videos-atual/sistema \
+  /opt/novo-sistema-videos-atual/agente-worker \
+  /opt/novo-sistema-videos-atual/premium/web/dist \
+  /opt/novo-sistema-videos-atual/FILA-AGENTE.md
+chmod -R a+rX /opt/novo-sistema-videos-atual/sistema \
+  /opt/novo-sistema-videos-atual/agente-worker \
+  /opt/novo-sistema-videos-atual/premium/web/dist
 systemctl restart novo-sistema-videos
 sleep 3
 systemctl is-active novo-sistema-videos
