@@ -83,7 +83,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-21.2"
+VERSAO_KIT = "2026-12-21.3"
 
 
 def token() -> str:
@@ -584,6 +584,17 @@ def main():
     p.add_argument("--origem",
                    default="Vídeo gerado na instalação da skill",
                    help="origem registrada e mostrada na galeria")
+    p = sub.add_parser("evento",
+                       help="registra evento na linha do tempo visível "
+                            "do pedido (QA reprovou, refazendo, render)")
+    p.add_argument("id")
+    p.add_argument("tipo", choices=[
+        "roteiro", "stills", "renderizando", "render_previa",
+        "aguardando_qa", "qa_reprovou", "refazendo_beat",
+        "qa_aprovou", "previa_subiu", "aguardando_resposta",
+        "final_renderizando", "final_subiu", "erro", "bloqueio",
+        "atualizacao"])
+    p.add_argument("descricao", nargs="?", default="")
     p = sub.add_parser("autorizacao",
                        help="para o pedido e sobe a pergunta para o front end")
     p.add_argument("id"); p.add_argument("pergunta")
@@ -691,6 +702,11 @@ def main():
                        dados={"origem": args.origem,
                               "identidade": identidade()},
                        arquivos={"video": args.video}, timeout=600)
+    elif args.cmd == "evento":
+        saida = chamar(f"/api/worker/pedidos/{args.id}/evento",
+                       dados={"tipo": args.tipo,
+                              "descricao": args.descricao,
+                              "quem": identidade()})
     elif args.cmd == "status":
         saida = chamar(f"/api/worker/pedidos/{args.id}/status",
                        dados={"status": args.status, "mensagem": args.mensagem})

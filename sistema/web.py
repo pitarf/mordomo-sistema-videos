@@ -46,6 +46,21 @@ def esc(x) -> str:
     return html.escape(str(x or ""), quote=True)
 
 
+def hora_brt(iso) -> str:
+    """Carimbo ISO em UTC para dd/mm hh:mm no horário de Brasília."""
+    import datetime as _dt
+    try:
+        instante = _dt.datetime.fromisoformat(
+            str(iso or "").replace("Z", "+00:00"))
+    except ValueError:
+        return str(iso or "")
+    if instante.tzinfo is None:
+        instante = instante.replace(tzinfo=_dt.timezone.utc)
+    brt = instante.astimezone(
+        _dt.timezone(_dt.timedelta(hours=-3)))
+    return brt.strftime("%d/%m %H:%M")
+
+
 CAMPOS_ROBLOX = ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
                  "nome_canal", "elenco", "palavra_comentario", "voz",
                  "ritmo", "observacoes", "foco_simulacao", "regra_cidade",
@@ -1522,7 +1537,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     except ValueError as e:
                         return self._json({"erro": str(e)}, 400)
                     return self._json({"recado": resposta})
-                m = re.fullmatch(r"/api/worker/pedidos/([\w-]+)/(status|erro|resultado|solicitacao)", rota)
+                m = re.fullmatch(r"/api/worker/pedidos/([\w-]+)/(status|erro|resultado|solicitacao|evento)", rota)
                 if not m:
                     return self._json({"erro": "não encontrado"}, 404)
                 pedido_id, acao = m.group(1), m.group(2)
@@ -1556,6 +1571,24 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         return self._json({"erro": str(e)}, 400)
                     return self._json({"pedido": pedido})
                 form = self._form()
+                if acao == "evento":
+                    # Linha do tempo visível: QA reprovou, refazendo
+                    # beat, renderizando etc. aparecem no front com
+                    # hora, em vez de o pedido parecer parado.
+                    try:
+                        evento = painel.pedidos.registrar_evento(
+                            pedido_id, form.get("tipo", ""),
+                            (form.get("descricao") or "")[:500],
+                            quem=form.get("quem") or "muse-matheus")
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    if not evento:
+                        return self._json(
+                            {"erro": "pedido não encontrado"}, 404)
+                    return self._json(
+                        {"evento": evento,
+                         "pedido": painel.pedidos.publico(
+                             painel.pedidos.obter(pedido_id))})
                 if acao == "solicitacao":
                     try:
                         solicitacao = painel.pedidos.atualizar_solicitacao(
@@ -2071,6 +2104,29 @@ com o estilo escolhido.</p>
                         f'<li class="{"feita" if i in (p.get("etapas_concluidas") or []) else "atual" if i == p.get("etapa_indice", 0) else ""}">'
                         f'{"✓" if i in (p.get("etapas_concluidas") or []) else i + 1}. {esc(nome)}</li>'
                         for i, nome in enumerate(p.get("etapas") or [])) + "</ol>"
+                    # Linha do tempo visível: última atualização em
+                    # destaque e histórico com hora (BRT), para QA
+                    # reprovou/refazendo não parecer pedido parado.
+                    eventos = list(reversed(
+                        p.get("linha_do_tempo") or []))
+                    ultimo = p.get("ultimo_evento") or {}
+                    tempo_txt = (
+                        f"há {p['tempo_parado_min']} min"
+                        if p.get("tempo_parado_min") is not None
+                        else "")
+                    linha_html = (
+                        '<div class="cartao linha-do-tempo">'
+                        '<h4>Atualizações</h4>'
+                        f'<p><b>Último sinal {esc(hora_brt(p.get("ultimo_sinal_em") or p["atualizado_em"]))}'
+                        f'{" · " + esc(tempo_txt) if tempo_txt else ""}:</b> '
+                        f'{esc(ultimo.get("rotulo") or "")}'
+                        f'{" · " + esc(ultimo.get("descricao")) if ultimo.get("descricao") else ""}</p>'
+                        '<ol>' + "".join(
+                            f'<li><b>{esc(hora_brt(e.get("criado_em")))}</b> '
+                            f'{esc(e.get("rotulo") or e.get("tipo"))}'
+                            f'{" · " + esc(e.get("descricao")) if e.get("descricao") else ""}</li>'
+                            for e in eventos) + '</ol></div>'
+                        if eventos else "")
                     titulo_curto, partes_ideia = separar_ideia(
                         p["ideia"], p.get("roteiro") or "")
                     ideia_html = ""
@@ -2084,7 +2140,7 @@ com o estilo escolhido.</p>
 <p><b>{esc(p.get("status_exibicao") or p["status_rotulo"])}</b>{' <span class="selo-autorizacao">Autorização esperando</span>' if p["status"] == "aguardando_autorizacao" else ""}{fila_txt} · usuário {esc(p["usuario_id"])} · {esc(p["estilo_nome"])}{' · perfil ' + esc(p["perfil_nome"]) if p.get("perfil_nome") else ""}
                     + (f' · agente {esc(p["agente_nome"])}' if p.get("agente_nome") else "")
                     + f' · {esc(p["criado_em"])}</p>
-{etapas_html}<p class="suave">{esc(p["mensagem"])} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(p["atualizado_em"])}.</p>{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
+{etapas_html}<p class="suave">{esc(p["mensagem"])} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(hora_brt(p["atualizado_em"]))}.</p>{linha_html}{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
                     grupo = (p["estilo_nome"],
                              p.get("perfil_nome") or "Sem perfil")
                     cartoes_por_grupo.setdefault(grupo, []).append(cartao_html)

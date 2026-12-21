@@ -74,6 +74,33 @@ ROTULOS_DECISAO = {
     "aprovar": "Aprovação", "pedir_ajuste": "Ajuste pedido",
     "nao_aprovar": "Não aprovação", "cancelar": "Cancelamento",
 }
+# Linha do tempo visível do pedido (pedido do Rafael, 2026-12-21):
+# cada mudança de etapa vira evento com hora, para "QA reprovou e está
+# refazendo" aparecer no front em vez de parecer parado. Evento antigo
+# que não foi registrado não é inventado: a exibição reaproveita
+# criado_em, claim_em, solicitações e a última atualização reais.
+ROTULOS_EVENTO = {
+    "pedido_criado": "Pedido criado",
+    "agente_assumiu": "Agente assumiu",
+    "roteiro": "Roteiro",
+    "stills": "Stills conferidos",
+    "renderizando": "Renderizando",
+    "render_previa": "Render da prévia",
+    "aguardando_qa": "Aguardando QA",
+    "qa_reprovou": "QA reprovou",
+    "refazendo_beat": "Refazendo beat",
+    "qa_aprovou": "QA aprovou",
+    "previa_subiu": "Prévia subiu",
+    "aguardando_resposta": "Aguardando tua resposta",
+    "resposta_usuario": "Resposta no painel",
+    "final_renderizando": "Final renderizando",
+    "final_subiu": "Final subiu",
+    "erro": "Erro",
+    "bloqueio": "Bloqueio",
+    "cancelado": "Cancelado",
+    "atualizacao": "Atualização",
+}
+TIPOS_EVENTO = tuple(ROTULOS_EVENTO)
 
 # Prioridade da fila: quem volta de ajuste ou de aprovação de roteiro,
 # prévia ou autorização é o próximo, na frente de pedido novo. Dentro da
@@ -81,7 +108,9 @@ ROTULOS_DECISAO = {
 PRIORIDADE_RETORNO = 10
 PRIORIDADE_NORMAL = 0
 
-_lock = threading.Lock()
+# RLock: registrar evento da linha do tempo acontece dentro de
+# operações que já seguram a trava (claim, atualizar).
+_lock = threading.RLock()
 
 
 ETAPAS_EXIBICAO = ("Na fila", "Roteiro", "Autorização", "Gerando",
@@ -475,6 +504,13 @@ class FilaAgente:
                 falhou_em TEXT DEFAULT '', motivo TEXT DEFAULT '',
                 cobrado_em TEXT DEFAULT '')""")
             c.execute("""
+            CREATE TABLE IF NOT EXISTS eventos_pedido (
+                id TEXT PRIMARY KEY, pedido_id TEXT NOT NULL,
+                criado_em TEXT NOT NULL, tipo TEXT NOT NULL,
+                descricao TEXT DEFAULT '', quem TEXT DEFAULT '')""")
+            c.execute("CREATE INDEX IF NOT EXISTS eventos_pedido_idx "
+                      "ON eventos_pedido(pedido_id, criado_em)")
+            c.execute("""
             CREATE TABLE IF NOT EXISTS voz_uso (
                 id TEXT PRIMARY KEY, pedido_id TEXT NOT NULL,
                 criado_em TEXT NOT NULL, provedor TEXT NOT NULL,
@@ -687,6 +723,104 @@ class FilaAgente:
             "estado IN ('enviada','recebida','lida','em_execucao') "
             "ORDER BY criado_em DESC LIMIT 1", (pedido_id,))
         return self._solicitacao_publica(linha)
+
+    # -- linha do tempo do pedido ---------------------------------------
+    def registrar_evento(self, pedido_id, tipo, descricao="",
+                         quem="", atualizar_sinal=True):
+        """Grava um evento da linha do tempo e renova o último sinal.
+
+        Tipo precisa estar na lista fechada. A descrição é curta e vai
+        para a tela: defeito do QA resumido pode, segredo e instrução
+        de skill licenciada nunca. Com atualizar_sinal, a mensagem do
+        pedido passa a ser a descrição, para o card dizer o que está
+        acontecendo agora (ex.: QA reprovou, refazendo o beat).
+        """
+        tipo = (tipo or "").strip().lower()
+        if tipo not in ROTULOS_EVENTO:
+            raise ValueError(
+                "tipo de evento inválido: use um de "
+                + ", ".join(TIPOS_EVENTO))
+        if not self.obter(pedido_id):
+            return None
+        descricao = (descricao or "").strip()[:500] \
+            or ROTULOS_EVENTO[tipo]
+        evento = {
+            "id": uuid.uuid4().hex[:12], "pedido_id": pedido_id,
+            "criado_em": agora(), "tipo": tipo,
+            "descricao": descricao, "quem": (quem or "").strip()[:80],
+        }
+        with _lock, self._conn() as c:
+            c.execute(
+                "INSERT INTO eventos_pedido (id,pedido_id,criado_em,"
+                "tipo,descricao,quem) VALUES (:id,:pedido_id,"
+                ":criado_em,:tipo,:descricao,:quem)", evento)
+            if atualizar_sinal:
+                c.execute(
+                    "UPDATE pedidos_agente SET atualizado_em=?, "
+                    "mensagem=? WHERE id=?",
+                    (evento["criado_em"], descricao, pedido_id))
+            c.commit()
+        return {**evento, "rotulo": ROTULOS_EVENTO[tipo]}
+
+    def listar_eventos(self, pedido_id, limite=60):
+        linhas = self._todos(
+            "SELECT * FROM eventos_pedido WHERE pedido_id=? "
+            "ORDER BY criado_em DESC, rowid DESC LIMIT ?",
+            (pedido_id, max(1, min(int(limite), 200))))
+        return [{**l, "rotulo": ROTULOS_EVENTO.get(l["tipo"],
+                                                   l["tipo"])}
+                for l in reversed(linhas)]
+
+    def linha_do_tempo(self, pedido):
+        """Eventos reais + marcos antigos já gravados, sem inventar.
+
+        Pedido de antes desta tabela não tem evento de QA/render
+        registrado: mostra criado, claim, respostas e o estado atual
+        com os horários reais que já existem no banco.
+        """
+        eventos = self.listar_eventos(pedido["id"])
+        tipos = {e["tipo"] for e in eventos}
+
+        def marco(tipo, em, descricao):
+            if em:
+                eventos.append({
+                    "id": f"marco-{tipo}-{em}", "pedido_id": pedido["id"],
+                    "criado_em": em, "tipo": tipo,
+                    "descricao": descricao, "quem": "",
+                    "rotulo": ROTULOS_EVENTO[tipo]})
+
+        if "pedido_criado" not in tipos:
+            marco("pedido_criado", pedido.get("criado_em"),
+                  "Pedido criado e entrou na fila.")
+        if "agente_assumiu" not in tipos:
+            marco("agente_assumiu", pedido.get("claim_em"),
+                  "O agente deste perfil pegou o pedido.")
+        for sol in self.listar_solicitacoes(pedido["id"], limite=20):
+            if sol.get("decisao"):
+                marco("resposta_usuario", sol.get("criado_em"),
+                      f"{sol.get('decisao_rotulo') or 'Resposta'}"
+                      + (f" · {sol['etapa_rotulo']}"
+                         if sol.get("etapa_rotulo") else "")
+                      + (f": {sol['texto'][:200]}"
+                         if sol.get("texto") else ""))
+        ultimo_real = eventos[-1]["criado_em"] if eventos else ""
+        atualizado = pedido.get("atualizado_em") or ""
+        if atualizado and atualizado > ultimo_real:
+            marco("atualizacao", atualizado,
+                  (pedido.get("mensagem") or "").strip()
+                  or ROTULOS.get(pedido.get("status"),
+                                 pedido.get("status") or "Atualização"))
+        eventos.sort(key=lambda e: e["criado_em"])
+        # Marco repetido no mesmo instante e tipo (ex.: resposta que
+        # também virou evento) aparece uma vez só.
+        vistos, saida = set(), []
+        for e in eventos:
+            chave = (e["tipo"], e["criado_em"][:19])
+            if chave in vistos and e["id"].startswith("marco-"):
+                continue
+            vistos.add(chave)
+            saida.append(e)
+        return saida[-60:]
 
     def registrar_solicitacao(self, pedido_id, etapa, decisao, texto="",
                               quem="", criado_em=""):
@@ -1384,6 +1518,10 @@ class FilaAgente:
                 ":agente_instrucoes,:prioridade,:fila_desde,"
                 ":prioridade_motivo)", pedido)
             c.commit()
+        self.registrar_evento(
+            pedido["id"], "pedido_criado",
+            "Pedido criado e entrou na fila.",
+            quem=pedido["usuario_id"], atualizar_sinal=False)
         return self.publico(self.obter(pedido["id"]))
 
     def publico(self, pedido: dict) -> dict:
@@ -1548,6 +1686,12 @@ class FilaAgente:
             f"{saida['posicao_agente']}º na fila deste agente"
             if saida["posicao_agente"] else "")
         saida["gerando_agora"] = pedido.get("status") in STATUS_ATIVOS
+        saida["linha_do_tempo"] = self.linha_do_tempo(pedido)
+        saida["ultimo_evento"] = (saida["linha_do_tempo"][-1]
+                                  if saida["linha_do_tempo"] else None)
+        saida["ultimo_sinal_em"] = max(
+            pedido.get("atualizado_em") or "",
+            (saida["ultimo_evento"] or {}).get("criado_em") or "")
         saida["solicitacoes"] = self.listar_solicitacoes(pedido["id"])
         saida["solicitacao_atual"] = (saida["solicitacoes"][0]
                                       if saida["solicitacoes"] else None)
@@ -1901,6 +2045,12 @@ class FilaAgente:
                          "a fila sozinho para não travar os próximos. "
                          "Quem retomar confere o que já foi feito antes "
                          "de gerar de novo.", agora(), travado["id"]))
+                    c.commit()
+                    self.registrar_evento(
+                        travado["id"], "bloqueio",
+                        f"Sem atualização há {parado} min: voltou "
+                        "para a fila sozinho para não travar os "
+                        "próximos.", atualizar_sinal=False)
             c.commit()
             ocupados = {agente_chave(dict(l)) for l in c.execute(
                 "SELECT perfil_id,usuario_id,estilo,agente_nome "
@@ -1936,6 +2086,10 @@ class FilaAgente:
             c.commit()
             if cur.rowcount != 1:
                 return None
+        self.registrar_evento(
+            linha["id"], "agente_assumiu",
+            "O agente deste perfil pegou o pedido e está gerando.",
+            atualizar_sinal=False)
         self.atualizar_solicitacao(linha["id"], "em_execucao")
         return self.publico(self.obter(linha["id"]))
 
@@ -1954,6 +2108,7 @@ class FilaAgente:
             raise ValueError("status inválido")
         if not campos:
             return self.publico(self.obter(pedido_id))
+        antes = self.obter(pedido_id) or {}
         campos["atualizado_em"] = agora()
         sets = ", ".join(f"{k}=?" for k in campos)
         with _lock, self._conn() as c:
@@ -1968,6 +2123,33 @@ class FilaAgente:
                 campos.get("mensagem") or "Falhou ao gerar.")
         elif campos.get("status") in STATUS_ATIVOS:
             self.atualizar_solicitacao(pedido_id, "em_execucao")
+        # Linha do tempo: mudança de status ou de mensagem do back end
+        # vira evento na hora, sem ele precisar de comando novo para o
+        # básico. Status repetido com a mesma mensagem não duplica.
+        novo_status = campos.get("status")
+        nova_mensagem = (campos.get("mensagem") or "").strip()
+        if novo_status and novo_status != antes.get("status"):
+            tipo = {
+                "gerando": "renderizando",
+                "conferindo": "aguardando_qa",
+                "renderizando_final": "final_renderizando",
+                "aguardando_roteiro": "aguardando_resposta",
+                "aguardando_previa": "previa_subiu",
+                "aguardando_autorizacao": "aguardando_resposta",
+                "pronto": "final_subiu",
+                "erro": "erro",
+                "cancelado": "cancelado",
+                "na_fila": "atualizacao",
+            }.get(novo_status, "atualizacao")
+            self.registrar_evento(
+                pedido_id, tipo,
+                nova_mensagem or ROTULOS.get(novo_status, novo_status),
+                atualizar_sinal=False)
+        elif nova_mensagem and nova_mensagem != (
+                antes.get("mensagem") or "").strip():
+            self.registrar_evento(
+                pedido_id, "atualizacao", nova_mensagem,
+                atualizar_sinal=False)
         return self.publico(self.obter(pedido_id))
 
     def pedir_autorizacao(self, pedido_id: str, pergunta: str):

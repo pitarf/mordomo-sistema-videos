@@ -1,0 +1,134 @@
+"""Linha do tempo visível do pedido: evento com hora no front.
+
+Pedido do Rafael em 2026-12-21: QA reprovou e está refazendo tem que
+aparecer no painel com horário, não parecer pedido parado.
+"""
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("RENDER_MODO", "local-exemplo")
+
+from sistema.fila_agente import FilaAgente, TIPOS_EVENTO
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def ler(*partes):
+    with open(os.path.join(RAIZ, *partes), encoding="utf-8") as f:
+        return f.read()
+
+
+class TestLinhaDoTempo(unittest.TestCase):
+    def _fila(self, dados):
+        return FilaAgente(os.path.join(dados, "sistema.db"), dados)
+
+    def test_criar_claim_e_status_viram_evento(self):
+        with tempfile.TemporaryDirectory() as dados:
+            fila = self._fila(dados)
+            pedido = fila.criar("Ideia de teste da linha do tempo",
+                                estilo="roblox-e-se")
+            tipos = [e["tipo"] for e in pedido["linha_do_tempo"]]
+            self.assertEqual(tipos, ["pedido_criado"])
+            self.assertEqual(pedido["ultimo_evento"]["tipo"],
+                             "pedido_criado")
+            assumido = fila.claim_proximo()
+            self.assertEqual(assumido["id"], pedido["id"])
+            tipos = [e["tipo"] for e in assumido["linha_do_tempo"]]
+            self.assertIn("agente_assumiu", tipos)
+            # Status repetido com a mesma mensagem não duplica evento.
+            fila.atualizar(pedido["id"], status="gerando",
+                           mensagem="O agente deste perfil pegou o "
+                                    "pedido e está gerando.")
+            fila.atualizar(pedido["id"], status="conferindo",
+                           mensagem="Conferindo frame a frame.")
+            publico = fila.publico(fila.obter(pedido["id"]))
+            tipos = [e["tipo"] for e in publico["linha_do_tempo"]]
+            self.assertEqual(tipos.count("aguardando_qa"), 1)
+            self.assertEqual(publico["ultimo_evento"]["tipo"],
+                             "aguardando_qa")
+            self.assertTrue(publico["ultimo_sinal_em"])
+
+    def test_qa_reprovou_e_refazendo_aparecem_com_hora(self):
+        with tempfile.TemporaryDirectory() as dados:
+            fila = self._fila(dados)
+            pedido = fila.criar("Outra ideia de teste",
+                                estilo="roblox-e-se")
+            fila.claim_proximo()
+            evento = fila.registrar_evento(
+                pedido["id"], "qa_reprovou",
+                "QA reprovou: objeto citado fora de cena aos 12s.",
+                quem="muse-matheus")
+            self.assertEqual(evento["rotulo"], "QA reprovou")
+            fila.registrar_evento(
+                pedido["id"], "refazendo_beat",
+                "Refazendo só o beat dos 12s e voltando ao QA.",
+                quem="muse-matheus")
+            publico = fila.publico(fila.obter(pedido["id"]))
+            tipos = [e["tipo"] for e in publico["linha_do_tempo"]]
+            self.assertIn("qa_reprovou", tipos)
+            self.assertEqual(publico["ultimo_evento"]["tipo"],
+                             "refazendo_beat")
+            # Último sinal renova e o card mostra o que acontece agora.
+            self.assertIn("Refazendo só o beat",
+                          publico["mensagem"])
+            for e in publico["linha_do_tempo"]:
+                self.assertTrue(e["criado_em"], e)
+                self.assertTrue(e["rotulo"], e)
+
+    def test_tipo_invalido_e_pedido_inexistente(self):
+        with tempfile.TemporaryDirectory() as dados:
+            fila = self._fila(dados)
+            pedido = fila.criar("Ideia válida de teste",
+                                estilo="roblox-e-se")
+            with self.assertRaises(ValueError):
+                fila.registrar_evento(pedido["id"], "inventado", "x")
+            self.assertIsNone(fila.registrar_evento(
+                "naoexiste123", "qa_reprovou", "x"))
+            for tipo in ("qa_reprovou", "refazendo_beat",
+                         "render_previa", "qa_aprovou",
+                         "final_renderizando", "bloqueio"):
+                self.assertIn(tipo, TIPOS_EVENTO)
+
+    def test_pedido_antigo_sem_evento_mostra_marcos_reais(self):
+        with tempfile.TemporaryDirectory() as dados:
+            fila = self._fila(dados)
+            pedido = fila.criar("Pedido antigo de teste",
+                                estilo="roblox-e-se")
+            # Simula pedido de antes da tabela: apaga os eventos e
+            # deixa só criado_em/atualizado_em/mensagem reais.
+            with fila._conn() as c:
+                c.execute("DELETE FROM eventos_pedido")
+                c.execute(
+                    "UPDATE pedidos_agente SET mensagem=?, "
+                    "criado_em=?, atualizado_em=? WHERE id=?",
+                    ("Gerando a prévia.", "2026-12-21T17:44:00+00:00",
+                     "2026-12-21T18:20:00+00:00", pedido["id"]))
+                c.commit()
+            publico = fila.publico(fila.obter(pedido["id"]))
+            tipos = [e["tipo"] for e in publico["linha_do_tempo"]]
+            self.assertIn("pedido_criado", tipos)
+            self.assertIn("atualizacao", tipos)
+            self.assertNotIn("qa_reprovou", tipos)
+
+    def test_front_worker_e_kit(self):
+        pedidos = ler("premium", "web", "src", "pages", "Pedidos.tsx")
+        self.assertIn("linha_do_tempo", pedidos)
+        self.assertIn("Atualizações", pedidos)
+        self.assertIn("Último sinal", pedidos)
+        self.assertIn("America/Sao_Paulo", pedidos)
+        web = ler("sistema", "web.py")
+        self.assertIn("linha-do-tempo", web)
+        self.assertIn("evento", web)
+        worker = ler("agente-worker", "worker.py")
+        self.assertIn('"evento"', worker)
+        self.assertIn("qa_reprovou", worker)
+        self.assertIn("2026-12-21.3", worker)
+        self.assertIn("2026-12-21.3",
+                      ler("sistema", "kit_backend.py"))
+
+
+if __name__ == "__main__":
+    unittest.main()

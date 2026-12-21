@@ -403,3 +403,24 @@ admin mostra versão publicada e última reportada pelo back end, com aviso
 de atraso. Publicar versão nova é editar os arquivos do kit, subir
 `KIT_VERSAO` em `sistema/kit_backend.py` e `VERSAO_KIT` no worker e
 publicar na VPS; o back end pega na próxima vez que rodar `atualizar`.
+
+## Linha do tempo visível do pedido (2026-12-21)
+
+Toda mudança de etapa aparece no front com data e hora, para o dono
+ver "tal hora QA reprovou, sendo refeito" em vez de pedido parado.
+Mudança de status e de mensagem pelo `status` já vira evento sozinha.
+O que o status não cobre, registrar na hora com o comando `evento`:
+
+```bash
+python3 worker.py evento <id> qa_reprovou "QA reprovou: objeto citado fora de cena aos 12s. Refazendo só esse beat."
+python3 worker.py evento <id> refazendo_beat "Refazendo o beat dos 12s e voltando ao QA."
+python3 worker.py evento <id> render_previa "Render da prévia iniciado."
+python3 worker.py evento <id> qa_aprovou "QA aprovou com prova. Subindo a prévia."
+```
+
+Tipos: `roteiro`, `stills`, `renderizando`, `render_previa`,
+`aguardando_qa`, `qa_reprovou`, `refazendo_beat`, `qa_aprovou`,
+`previa_subiu`, `aguardando_resposta`, `final_renderizando`,
+`final_subiu`, `erro`, `bloqueio`, `atualizacao`. Descrição curta em
+pt-BR, defeito do QA resumido pode; segredo e instrução de skill
+licenciada nunca. Registrar evento renova o último sinal do pedido.
