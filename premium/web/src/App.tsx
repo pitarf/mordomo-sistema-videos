@@ -108,10 +108,49 @@ function Gerador({dados,video,setSel,recarregar}:any){
  {['pronto','falhou'].includes(video.status)&&<Button size="sm" onClick={async()=>{if(confirm('Reprocessar do zero? A versão atual fica preservada.')){await post(`/api/video/${video.id}/reprocessar`,new FormData());recarregar()}}}><RefreshCw size={15}/> Reprocessar</Button>}
  </div></>:<p className="muted">Crie o primeiro vídeo.</p>}</Card></div></>
 }
+
+function Garimpo({recarregar,abrir}:any){
+ const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
+ const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])
+  try{const fd=new FormData();fd.append('perfil',perfil);const d=await post('/api/garimpo/buscar',fd);setBusca(d);setSel(d.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id));setEstado(`${d.videos.length} vídeo(s) encontrado(s) para @${d.perfil}.`)}
+  catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
+ const importar=async()=>{if(!busca||!sel.length)return;setOcupado(true);setEstado('Baixando e importando selecionados…');setResumo(null)
+  try{const fd=new FormData();fd.append('perfil',busca.perfil);fd.append('media_ids',sel.join(','));const d=await post('/api/garimpo/importar',fd);
+   setResumo({importados:d.importados||0,falhas:d.falhas||[]});
+   setEstado(`${d.importados} vídeo(s) importado(s)${d.falhas?.length?` · ${d.falhas.length} falha(s)`:''}.`);await recarregar();if(!d.falhas?.length)abrir(d.lote_id)}
+  catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
+ return <Card className="section"><h2>Garimpo</h2>
+ <p className="hint">API oficial da Meta (Business Discovery): só conta profissional pública. Conta pessoal ou privada não aparece; vídeo sem arquivo na API fica indisponível. Sem scraping nem senha.</p>
+ <form onSubmit={buscar}><Field label="@perfil ou URL do perfil"><input className="input" value={perfil} onChange={e=>setPerfil(e.target.value)} placeholder="@perfil" required/></Field>
+ <Button variant="primary" type="submit" disabled={ocupado} style={{marginTop:12}}>Buscar vídeos</Button></form>
+ {estado&&<p className="small muted" role="status">{estado}</p>}
+ {busca&&<><h3 style={{marginTop:18}}>Vídeos encontrados</h3>
+ <div className="kpi-bar"><Button size="sm" type="button" onClick={()=>setSel(busca.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id))}>Selecionar todos</Button>
+ <Button size="sm" type="button" onClick={()=>setSel([])}>Cancelar seleção</Button></div>
+ <div className="grid" style={{marginTop:12,gridTemplateColumns:'repeat(auto-fill, minmax(180px, 1fr))'}}>{busca.videos.map((v:any)=><label key={v.id} className="card" style={{padding:10,display:'block'}}>
+  <input type="checkbox" disabled={!v.disponivel} checked={sel.includes(v.id)} onChange={e=>setSel(e.target.checked?[...sel,v.id]:sel.filter(id=>id!==v.id))}/>
+  {v.thumbnail_url&&<img src={v.thumbnail_url} alt="" loading="lazy" style={{width:'100%',aspectRatio:'9/16',maxHeight:240,objectFit:'cover',borderRadius:8,margin:'6px 0'}}/>}
+  <span className="small muted">{(v.timestamp||'').slice(0,10)} · {v.tipo} · {v.status}</span><br/>
+  {(v.caption||'(sem legenda)').split('\n')[0].slice(0,90)}<br/>
+  {v.permalink&&<a href={v.permalink} target="_blank" rel="noreferrer">Ver no Instagram</a>}</label>)}</div>
+ {!busca.videos.length&&<p className="small muted">Nenhum vídeo encontrado para este perfil.</p>}
+ <Button variant="primary" type="button" disabled={ocupado||!sel.length} onClick={importar} style={{marginTop:14}}>{ocupado?'Importando vídeos…':'Importar selecionados'}</Button>
+ {resumo&&<div className="card" style={{marginTop:14,padding:12,border:'1px solid var(--line)'}}>
+  <p style={{margin:0,fontWeight:600}}>{resumo.importados} vídeo(s) importado(s) com sucesso · {resumo.falhas.length} falha(s)</p>
+  {resumo.falhas.length>0&&<ul className="small muted" style={{margin:'8px 0 0 18px',padding:0}}>{resumo.falhas.map((f,idx)=><li key={idx}><b>{f.id}:</b> {f.erro}</li>)}</ul>}
+ </div>}</>}
+ {estado&&<div role="status" style={{position:'fixed',bottom:20,right:20,zIndex:9999,background:'var(--card,#18181b)',border:'1px solid var(--gold,#e5b84b)',color:'var(--fg,#fff)',padding:'12px 16px',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,0.45)',maxWidth:360,fontSize:14}}>{estado}</div>}
+ </Card>
+}
 function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
+ const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('')
+ const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
+ const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
+ const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
+ const [tutorial,setTutorial]=useState(false)
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
  const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
@@ -121,18 +160,95 @@ function EditorLote({dados,recarregar}:any){
  useEffect(()=>{if(loteId)abrir(loteId)},[])
  useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
- const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrir(d.lote_id)}catch(x:any){setMsg(x.message)}}
+ const [etapa,setEtapa]=useState<'garimpo'|'novo'|'lotes'>('garimpo')
+ const abrirLote=(id:string)=>{setEtapa('lotes');setItemIdx(0);abrir(id)}
+ const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrirLote(d.lote_id)}catch(x:any){setMsg(x.message)}}
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
  return <><div className="topbar"><div><h1>Editor em lote</h1><p className="sub">Separado do gerador: sobe suas fotos ou vídeos, o sistema monta o canvas novo em todos.</p></div>
- <span className="badge gold">{dados.lotes.length} lote(s)</span></div>
+ <div style={{display:'flex',gap:8,alignItems:'center'}}>
+  <Button size="sm" type="button" onClick={()=>setTutorial(t=>!t)}>{tutorial?'Fechar tutorial':'Tutorial'}</Button>
+  <span className="badge gold">{dados.lotes.length} lote(s)</span>
+ </div></div>
+ {tutorial&&<Card className="section" style={{marginBottom:16,border:'1px solid var(--gold,#e5b84b)'}}>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+   <h2 style={{margin:0}}>Como usar o Editor em lote</h2>
+   <Button size="sm" variant="ghost" type="button" onClick={()=>setTutorial(false)}>Fechar</Button>
+  </div>
+  <div className="grid cols3" style={{gap:14}}>
+   <div>
+    <b>1. Garimpo (Instagram)</b>
+    <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
+     <li>Digite o <code>@perfil</code> (ou link do perfil) e clique em <b>Buscar vídeos</b>.</li>
+     <li>Os Reels aparecem com status <i>disponível</i>. Use <b>Selecionar todos</b> ou marque só os que quiser.</li>
+     <li>Clique em <b>Importar selecionados</b>. Um aviso mostra quantos foram baixados e se algum falhou.</li>
+     <li>Se todos derem certo, o lote já abre direto na aba <b>3. Lotes</b>.</li>
+    </ul>
+   </div>
+   <div>
+    <b>2. Montar lote (Upload manual)</b>
+    <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
+     <li>Suba fotos/vídeos do PC (até 50 itens) ou um arquivo <b>ZIP</b>.</li>
+     <li><b>Bordas:</b> ajuste Zoom %, Posição X/Y e cor/estilo do fundo.</li>
+     <li><b>Título e Inferior:</b> defina headlines (1 por linha) e texto padrão do rodapé.</li>
+     <li><b>Overlay:</b> configure Nome, @, foto de perfil, logo e arraste o @ direto no <i>Preview do canvas</i>. Você pode salvar até 7 pré-definições.</li>
+     <li><b>Legendas e Extras:</b> cole transcrições (separadas por <code>---</code>), canais de destino e velocidade.</li>
+    </ul>
+   </div>
+   <div>
+    <b>3. Lotes (Edição e Exportação)</b>
+    <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
+     <li>Use o <b>seletor suspenso</b> no topo para alternar entre seus lotes.</li>
+     <li>Escolha <b>Ver todos</b> ou <b>Ver individual</b> (navegue com <i>← Anterior / Próximo →</i>; o que você digitar é salvo automaticamente).</li>
+     <li>Clique em <b>Ajustar corte</b> para definir X, Y, Largura e Altura de cada vídeo vendo o resultado no <i>Preview do canvas</i>.</li>
+     <li>Edite <b>Headline</b> e <b>Transcrição</b> individuais e clique em <b>Processar todos</b>. Depois baixe cada vídeo ou o <b>ZIP completo</b>.</li>
+    </ul>
+   </div>
+  </div>
+  <div style={{marginTop:14,paddingTop:12,borderTop:'1px solid var(--line)'}}>
+   <b>O que cada botão faz</b>
+   <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.55,columns:2}}>
+    <li><b>Buscar vídeos:</b> consulta o perfil no Instagram e lista os Reels disponíveis.</li>
+    <li><b>Selecionar todos / Cancelar seleção:</b> marca ou desmarca todos os Reels listados.</li>
+    <li><b>Importar selecionados:</b> baixa os Reels marcados e cria o lote automaticamente.</li>
+    <li><b>Salvar pré-definição:</b> guarda Nome, @, cor, rodapé e posição da marca para reutilizar.</li>
+    <li><b>Enviar lote e detectar bordas:</b> envia os arquivos do PC/ZIP e detecta bordas pretas.</li>
+    <li><b>Ver todos / Ver individual:</b> alterna entre lista completa ou um vídeo por vez com setas.</li>
+    <li><b>Ajustar corte:</b> abre os sliders de X, Y, Largura e Altura para recortar cada vídeo.</li>
+    <li><b>Processar todos:</b> renderiza todos os vídeos do lote com os ajustes aplicados.</li>
+    <li><b>Baixar vídeo editado / Baixar ZIP:</b> baixa cada vídeo pronto ou todos juntos em .zip.</li>
+   </ul>
+  </div>
+  <div style={{marginTop:12,paddingTop:12,borderTop:'1px solid var(--line)'}}>
+   <b>Como ajustar frames e canvas</b>
+   <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.55}}>
+    <li><b>Enquadramento geral (aba 2 · Bordas):</b> use <i>Zoom %</i> e <i>Posição Horizontal / Vertical %</i> para aproximar ou centralizar o vídeo no canvas 9:16.</li>
+    <li><b>Fundo do canvas:</b> em <i>Cor do fundo</i> escolha a cor que preenche a área quando o recorte for menor que o canvas (o vídeo fica sempre centralizado).</li>
+    <li><b>Recorte por vídeo (aba 3 · Lotes):</b> clique em <i>Ajustar corte</i> e mova <i>X, Y, Largura e Altura</i>. O <i>Preview do canvas</i> à direita mostra o recorte ao vivo.</li>
+    <li><b>Posição do @:</b> na aba <i>Overlay</i>, use os botões rápidos ou clique e arraste o <code>@</code> diretamente em cima do <i>Preview do canvas</i>.</li>
+   </ul>
+  </div>
+ </Card>}
+ <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:16}}>
+  <div className="tabs">
+   <button type="button" className="tab" aria-selected={etapa==='garimpo'} onClick={()=>setEtapa('garimpo')}>1. Garimpo (Instagram)</button>
+   <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>2. Montar lote</button>
+   <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>3. Lotes ({dados.lotes.length})</button>
+  </div>
+  {dados.lotes.length>0&&<select className="select" aria-label="Selecionar lote" value={loteId} onChange={e=>abrirLote(e.target.value)} style={{maxWidth:360}}>
+   {dados.lotes.map((l:Lote)=><option key={l.id} value={l.id}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.status}</option>)}
+  </select>}
+ </div>
+ {detalhe?.lote&&<div className="card" style={{padding:'8px 14px',marginBottom:14,border:'1px solid var(--gold,#e5b84b)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+  <span className="small"><b>Lote ativo:</b> {detalhe.lote.config?.arroba||detalhe.lote.id} · {detalhe.itens?.length||0} item(ns) · {detalhe.lote.status}</span>
+ </div>}
  <div className="grid lote-layout"><div className="grid">
- <form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
- <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple/></Field>
+ <div style={{display:etapa==='novo'?'block':'none'}}><form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
+ <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple onChange={e=>{const f=e.target.files?.[0];if(f&&f.type.startsWith('image/'))setArquivoPreview(URL.createObjectURL(f))}}/></Field>
  <Field label="Exportação oficial em ZIP (opcional)"><input className="input" type="file" name="exportacao_zip" accept=".zip"/></Field>
  <div className="tabs">{abas.map(([n,Icon])=><button type="button" key={n} className="tab" aria-selected={aba===n} onClick={()=>setAba(n)}><span className="rowflex" style={{gap:6}}><Icon size={14}/>{n}</span></button>)}</div>
- <div style={{marginTop:18,display:aba==='Bordas'?'block':'none'}}><Field label="Zoom %"><input className="input" type="range" name="zoom" min="50" max="300" defaultValue="100"/></Field>
- <div className="grid cols2"><Field label="Posição horizontal %"><input className="input" type="range" name="pos_x" min="0" max="100" defaultValue="50"/></Field>
- <Field label="Posição vertical %"><input className="input" type="range" name="pos_y" min="0" max="100" defaultValue="50"/></Field></div>
+ <div style={{marginTop:18,display:aba==='Bordas'?'block':'none'}}><Field label={`Zoom ${zoom}%`}><input className="input" type="range" name="zoom" min="50" max="300" value={zoom} onChange={e=>setZoom(+e.target.value)}/></Field>
+ <div className="grid cols2"><Field label={`Posição horizontal ${posX}%`}><input className="input" type="range" name="pos_x" min="0" max="100" value={posX} onChange={e=>setPosX(+e.target.value)}/></Field>
+ <Field label={`Posição vertical ${posY}%`}><input className="input" type="range" name="pos_y" min="0" max="100" value={posY} onChange={e=>setPosY(+e.target.value)}/></Field></div>
  <Field label="Fundo"><select className="select" name="fundo"><option value="cor">Cor sólida</option><option value="desfocado">Desfocado</option><option value="preencher">Preencher</option><option value="imagem">Imagem enviada</option></select></Field>
  <div className="grid cols2"><Field label="Cor do fundo"><input className="input" type="color" name="cor_fundo" value={cor} onChange={e=>setCor(e.target.value)}/></Field>
  <Field label="Cor do texto"><input className="input" type="color" name="cor_texto" defaultValue="#000000"/></Field></div>
@@ -162,15 +278,37 @@ function EditorLote({dados,recarregar}:any){
  <Field label="Velocidade"><select className="select" name="velocidade"><option value="1.0">Normal</option><option value="1.02">1.02x</option><option value="1.05">1.05x</option></select></Field>
  <input type="hidden" name="limpar_metadados" value="1"/></div>
  <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
- </Card></form>
- <Card className="section"><h2>Lotes</h2>{dados.lotes.map((l:Lote)=><p key={l.id}><button className="navitem" onClick={()=>abrir(l.id)}>{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.prontos} prontos · {l.status}</button></p>)}
- {detalhe&&<><h2 style={{marginTop:20}}>Lote selecionado</h2><p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
+ </Card></form></div>
+ <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote}/></div>
+ <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section">
+ {detalhe&&<><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+  <h2 style={{margin:0}}>Lote selecionado</h2>
+  <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+   {modoLote==='individual'&&detalhe.itens?.[itemIdx]&&<Button size="sm" type="button" onClick={()=>{const id=detalhe.itens[itemIdx].id;setCrops(c=>({...c,[id]:c[id]?{...c[id],aberto:!c[id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}}>{crops[detalhe.itens[itemIdx].id]?.aberto?'Fechar corte':'Ajustar corte'}</Button>}
+   <div className="tabs"><button type="button" className="tab" aria-selected={modoLote==='todos'} onClick={()=>setModoLote('todos')}>Ver todos</button>
+   <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0)}}>Ver individual</button></div>
+  </div>
+ </div>
+ <p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
+ {modoLote==='individual'&&detalhe.itens?.length>0&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8}}>
+  <Button size="sm" type="button" disabled={itemIdx<=0} onClick={()=>setItemIdx(x=>Math.max(0,x-1))}>← Anterior</Button>
+  <span className="small"><b>Vídeo {itemIdx+1} de {detalhe.itens.length}</b></span>
+  <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>setItemIdx(x=>Math.min(detalhe.itens.length-1,x+1))}>Próximo →</Button>
+ </div>}
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
- {detalhe.itens.map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
- <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<img src={i.antes_url} style={{width:'100%',borderRadius:10}}/>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
- <Field label="Headline"><input className="input" name={`headline_${i.id}`} defaultValue={i.headline}/></Field>
- <Field label="Transcrição"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} defaultValue={i.transcricao||''}/></Field>
- <input type="hidden" name={`crop_${i.id}`} value={i.crop_manual||''}/>
+ {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
+ <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<div style={{position:'relative'}}><img src={i.antes_url} style={{width:'100%',borderRadius:10,display:'block'}}/>{crops[i.id]?.aberto&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
+ {i.tipo_midia!=='foto'&&i.final_url&&<video controls src={i.final_url} style={{width:'100%',maxHeight:360,borderRadius:10,marginTop:10}}/>}
+ <div style={{marginTop:8}}><Button size="sm" type="button" onClick={()=>setCrops(c=>({...c,[i.id]:c[i.id]?{...c[i.id],aberto:!c[i.id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}>{crops[i.id]?.aberto?'Fechar ajuste de corte':'Ajustar corte individual'}</Button></div>
+ {crops[i.id]?.aberto&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+  <Field label={`X: ${crops[i.id].x}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].x} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],x:+e.target.value}}))}/></Field>
+  <Field label={`Y: ${crops[i.id].y}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].y} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],y:+e.target.value}}))}/></Field>
+  <Field label={`Largura: ${crops[i.id].w}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].w} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],w:+e.target.value}}))}/></Field>
+  <Field label={`Altura: ${crops[i.id].h}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].h} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],h:+e.target.value}}))}/></Field>
+ </div>}
+ <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} value={rascunhos[i.id]?.headline??i.headline??''} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],headline:e.target.value}}))}/></Field>
+ <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} value={rascunhos[i.id]?.transcricao??i.transcricao??''} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],transcricao:e.target.value}}))}/></Field>
+ <input type="hidden" name={`crop_${i.id}`} value={crops[i.id]?`${crops[i.id].x},${crops[i.id].y},${crops[i.id].w},${crops[i.id].h}`:(i.crop_manual||'')}/>
  <div className="kpi-bar">{i.final_url&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}
  {i.variantes?.map((v:any,n:number)=><span key={n} className="kpi-bar"><a className="btn sm" href={v.url}><Download size={14}/> {v.canal}</a>
  <Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(v.descricao||'')}><Copy size={14}/> Descrição {v.canal}</Button></span>)}
@@ -178,10 +316,10 @@ function EditorLote({dados,recarregar}:any){
  {i.descricao_post&&<textarea className="textarea" readOnly rows={5} value={i.descricao_post} style={{marginTop:10}}/>}</div>)}
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
  <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
- </Card></div>
+ </Card></div></div>
  <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
  <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
- <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video"><Play size={42}/><span style={{position:'absolute',bottom:12,fontWeight:800}}>{rodape}</span></div>
+ <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden',background:cor,display:'flex',alignItems:'center',justifyContent:'center'}}>{(()=>{const it=modoLote==='individual'?detalhe?.itens?.[itemIdx]:detalhe?.itens?.[0];const src=arquivoPreview||it?.antes_url;const cr=it?crops[it.id]:null;if(!src)return <Play size={42}/>;const clip=cr?`inset(${cr.y}% ${Math.max(0,100-cr.x-cr.w)}% ${Math.max(0,100-cr.y-cr.h)}% ${cr.x}%)`:undefined;return <img src={src} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`,transformOrigin:'center center',clipPath:clip}}/>})()}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
  {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
  onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
  onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}

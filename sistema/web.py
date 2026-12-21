@@ -26,6 +26,7 @@ from .fila_agente import (STATUS, FilaAgente, token_ok, validar_folha,
                           validar_video)
 from .kit_backend import manifesto as kit_manifesto
 from .kit_backend import pacote_zip as kit_pacote_zip
+from .garimpo import ErroGarimpo, GarimpoOficial
 from .instagram_import import ErroInstagram, InstagramImport
 from .lote import (EXTENSOES_FOTO, EXTENSOES_MIDIA, EXTENSOES_VIDEO,
                    MAX_VIDEOS_LOTE, canais_para_texto, interpretar_canais,
@@ -235,6 +236,7 @@ class Painel:
         self.auth.versao_sessao_principal = \
             self.pedidos.versao_sessao_principal
         self.instagram = InstagramImport(pasta_dados)
+        self.garimpo = GarimpoOficial()
 
     # -- seed de demonstração com os V7 existentes -------------------------
     def seed_demo(self):
@@ -390,7 +392,10 @@ class Painel:
                                           if atual and atual["folha"] else None),
                         })
                 lotes = []
-                for lt in painel.banco.listar_lotes():
+                u_atual = self._usuario() or {}
+                for lt in painel.banco.listar_lotes(
+                        usuario_id=u_atual.get("login", ""),
+                        admin=bool(u_atual.get("admin"))):
                     itens = painel.banco.listar_lote_itens(lt["id"])
                     lotes.append({**{k: lt.get(k) for k in (
                         "id","status","detalhe_status","criado_em")},
@@ -626,6 +631,8 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._editor_lote()
                 if rota == "/editor-lote/instagram":
                     return self._instagram()
+                if rota == "/editor-lote/garimpo":
+                    return self._garimpo()
                 m = re.fullmatch(r"/editor-lote/([\w-]+)", rota)
                 if m:
                     return self._lote(m.group(1))
@@ -688,6 +695,10 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                 if rota.startswith("/api/"):
                     if not self._logado():
                         return self._json({"erro":"não autenticado"}, 401)
+                    if rota in ("/api/garimpo/buscar", "/api/garimpo/importar"):
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        return self._api_garimpo(rota, form)
                     if rota == "/api/logout":
                         return self._json({"ok":True}, extras={
                             "Set-Cookie":"sessao=; Path=/; Max-Age=0; HttpOnly"})
@@ -1070,6 +1081,10 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._redir("/editor-lote/instagram")
                 if rota == "/editor-lote/instagram/importar":
                     return self._instagram_importar()
+                if rota == "/editor-lote/garimpo/buscar":
+                    return self._garimpo_buscar(form)
+                if rota == "/editor-lote/garimpo/importar":
+                    return self._garimpo_importar(form)
                 if rota == "/editor-lote/presets":
                     return self._salvar_preset(form)
                 m = re.fullmatch(r"/editor-lote/presets/([\w-]+)/apagar", rota)
@@ -2318,7 +2333,10 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
 
             def _editor_lote(self):
                 lotes = ""
-                for lt in painel.banco.listar_lotes():
+                u_atual = self._usuario() or {}
+                for lt in painel.banco.listar_lotes(
+                        usuario_id=u_atual.get("login", ""),
+                        admin=bool(u_atual.get("admin"))):
                     itens = painel.banco.listar_lote_itens(lt["id"])
                     prontos = sum(1 for i in itens if i["status"] == "pronto")
                     lotes += (
@@ -2342,10 +2360,13 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
 <b>fotos e vídeos próprios</b> nos outros canais dele. Sobe os arquivos, escolhe
 na grade quais entram, e o sistema monta o <b>canvas novo</b> por canal
 de destino: perfil, headline, foto ou vídeo sem bordas, @ arrastável, logo e
-descrição pronta. Até 50 por vez e ZIP. Custo US$ 0. Sem baixar vídeo
-de terceiros: importação é por upload ou pela exportação oficial
-(ZIP) que ele mesmo fornecer.</p>
+descrição pronta. Até 50 por vez e ZIP. Custo US$ 0. Importação por
+upload, exportação oficial (ZIP), canal próprio conectado ou Garimpo
+oficial da Meta para conta profissional pública.</p>
 <div class="cartao"><h2>Lotes</h2>{lotes or '<p class="suave">Nenhum lote ainda.</p>'}</div>
+<div class="cartao"><h2>Garimpo</h2>
+<p class="suave">Busque vídeos de conta profissional pública pelo @, só pela API oficial da Meta (Business Discovery), selecione e importe para um novo lote. Conta pessoal ou privada não é descoberta.</p>
+<p><a class="botao" href="/editor-lote/garimpo">Abrir Garimpo</a></p></div>
 <div class="cartao"><h2>Importar dos meus canais</h2>
 <p class="suave">Envie a exportação oficial em ZIP no formulário abaixo.</p>
 <details><summary>Como gerar a exportação oficial (ZIP)</summary>
@@ -2518,6 +2539,171 @@ de alcance ou de detecção de plataforma.</p>
 <button>Enviar lote e detectar bordas</button></form></div>"""))
 
             # -- importação oficial dos canais dele -------------------------
+
+            # -- Garimpo oficial (Business Discovery) ----------------------
+            def _garimpo_publico(self, busca):
+                """Galeria sem media_url: download só revalidando na API."""
+                return {**{k: busca.get(k) for k in
+                           ("perfil", "nome", "foto_url", "total_midia")},
+                        "videos": [{k: v.get(k) for k in
+                                    ("id", "perfil", "caption", "tipo",
+                                     "thumbnail_url", "permalink",
+                                     "timestamp", "disponivel", "status")}
+                                   for v in busca["videos"]]}
+
+            def _api_garimpo(self, rota, form):
+                try:
+                    if rota.endswith("/buscar"):
+                        busca = painel.garimpo.buscar(form.get("perfil", ""),
+                                                      MAX_VIDEOS_LOTE)
+                        return self._json(self._garimpo_publico(busca))
+                    lote_id, importados, falhas = self._garimpo_criar_lote(
+                        form.get("perfil", ""),
+                        (getattr(self, "_form_todos", {})
+                         .get("media_ids") or []))
+                    return self._json({"lote_id": lote_id,
+                                       "importados": importados,
+                                       "falhas": falhas})
+                except ErroGarimpo as exc:
+                    return self._json({"erro": str(exc)}, exc.status)
+
+            def _garimpo_criar_lote(self, perfil, escolhidos):
+                lista = escolhidos if isinstance(escolhidos, list) else [escolhidos]
+                escolhidos = [x.strip() for item in lista for x in str(item).split(",") if x.strip()]
+                if not escolhidos:
+                    raise ErroGarimpo("Selecione pelo menos um vídeo.")
+                if len(escolhidos) > MAX_VIDEOS_LOTE:
+                    raise ErroGarimpo(
+                        f"Máximo de {MAX_VIDEOS_LOTE} vídeos por lote.")
+                # Revalida na API: id do navegador nunca vira URL de download.
+                busca = painel.garimpo.buscar(perfil, MAX_VIDEOS_LOTE)
+                videos = {v["id"]: v for v in busca["videos"]}
+                fila = [videos[i] for i in escolhidos if i in videos]
+                if not fila:
+                    raise ErroGarimpo(
+                        "Os vídeos selecionados não estão mais na lista "
+                        "oficial deste perfil.", 404)
+                cfg = normalizar_config({
+                    "arroba": "@" + busca["perfil"],
+                    "nome_perfil": busca.get("nome") or busca["perfil"]})
+                u_atual = self._usuario() or {}
+                lote = painel.banco.criar_lote(
+                    cfg, usuario_id=u_atual.get("login", ""))
+                pasta_lote = os.path.join(painel.pasta_dados, "lotes",
+                                          lote["id"])
+                os.makedirs(pasta_lote, exist_ok=True)
+                importados, falhas = 0, []
+                for v in fila:
+                    pasta_item = os.path.join(
+                        pasta_lote, f"item-{importados + 1:02d}")
+                    os.makedirs(pasta_item, exist_ok=True)
+                    nome = "garimpo-" + nome_seguro(v["id"], "video") + ".mp4"
+                    caminho = os.path.join(pasta_item, nome)
+                    try:
+                        painel.garimpo.baixar(v, caminho)
+                        if tipo_midia(nome, caminho=caminho,
+                                      estrito=True) != "video":
+                            raise ErroGarimpo("Arquivo não é vídeo válido.")
+                    except ErroGarimpo as exc:
+                        falhas.append({"id": v["id"], "erro": str(exc)})
+                        shutil.rmtree(pasta_item, ignore_errors=True)
+                        continue
+                    legenda = (v["caption"] or "").strip()
+                    item = painel.banco.criar_lote_item(
+                        lote["id"], importados + 1, nome, caminho,
+                        headline=(legenda.splitlines()[0][:120]
+                                  if legenda else ""),
+                        transcricao=legenda)
+                    preparar_item(painel.banco, item, cfg)
+                    importados += 1
+                if not importados:
+                    shutil.rmtree(pasta_lote, ignore_errors=True)
+                    painel.banco.apagar_lote(lote["id"])
+                    raise ErroGarimpo(
+                        "Nenhum vídeo selecionado pôde ser importado. "
+                        + (falhas[0]["erro"] if falhas else ""), 422)
+                return lote["id"], importados, falhas
+
+            def _garimpo(self, erro="", busca=None, aviso=""):
+                estado = painel.garimpo.estado()
+                conexao = ("<p>API oficial da Meta conectada neste servidor.</p>"
+                           if estado["configurado"] else
+                           "<p class=\"suave\">API oficial ainda não "
+                           "configurada neste servidor (falta "
+                           + esc(" e ".join(estado["faltam"]))
+                           + "). Sem app/token oficial, o Instagram não "
+                           "permite descobrir vídeos de outro perfil só "
+                           "pelo @; use upload, exportação ZIP ou o seu "
+                           "próprio canal conectado.</p>")
+                grade = ""
+                if busca is not None:
+                    cartoes = ""
+                    for v in busca["videos"]:
+                        thumb = (f'<img class="folha" src="{esc(v["thumbnail_url"])}" '
+                                 'alt="" loading="lazy">'
+                                 if v["thumbnail_url"].startswith("https://")
+                                 else "")
+                        legenda = (v["caption"] or "").strip().splitlines()
+                        cartoes += f"""<label class="cartao" style="display:block">
+<input type="checkbox" name="media_ids" value="{esc(v['id'])}"
+{'checked' if v['disponivel'] else 'disabled'}>
+{thumb}<span class="suave">{esc(v['timestamp'][:10])} ·
+{esc(v['tipo'])} · {esc(v['status'])}</span><br>
+{esc(legenda[0][:90] if legenda else '(sem legenda)')}
+<br><a href="{esc(v['permalink'])}" target="_blank" rel="noopener">Ver no Instagram</a></label>"""
+                    grade = f"""<div class="cartao"><h2>Vídeos encontrados</h2>
+<p class="suave">@{esc(busca['perfil'])} · {len(busca['videos'])} vídeo(s)
+na API oficial. Só importa quem veio com arquivo disponível.</p>
+<form method="post" action="/editor-lote/garimpo/importar">
+<input type="hidden" name="perfil" value="{esc(busca['perfil'])}">
+<p><button type="button" class="botao secundario" id="gar-todos">Selecionar todos</button>
+<button type="button" class="botao secundario" id="gar-nenhum">Cancelar seleção</button></p>
+<div class="grade-selecao">{cartoes or '<p class="suave">Nenhum vídeo encontrado para este perfil.</p>'}</div>
+<button>Importar selecionados para o Editor em lote</button></form>
+<script>
+document.getElementById('gar-todos').onclick=function(){{document.querySelectorAll('[name=media_ids]:not(:disabled)').forEach(function(c){{c.checked=true}})}};
+document.getElementById('gar-nenhum').onclick=function(){{document.querySelectorAll('[name=media_ids]').forEach(function(c){{c.checked=false}})}};
+</script></div>"""
+                self._enviar(self._pagina("Garimpo", f"""
+<h1>Garimpo</h1>
+<p class="suave">Busca oficial da Meta (Business Discovery): só conta
+profissional (Business/Creator) pública, sem scraping, sem cookie e sem
+senha. Conta pessoal ou privada não aparece, e vídeo sem arquivo na API
+fica marcado como indisponível.</p>
+{f'<div class="erro-msg">{esc(erro)}</div>' if erro else ''}
+{f'<div class="cartao">{esc(aviso)}</div>' if aviso else ''}
+<div class="cartao"><h2>Buscar vídeos</h2>{conexao}
+<form method="post" action="/editor-lote/garimpo/buscar">
+<label>@perfil ou URL do perfil</label>
+<input name="perfil" placeholder="@perfil" required>
+<button>Buscar vídeos</button></form></div>
+{grade}
+<p><a href="/editor-lote">Voltar ao editor em lote</a> ·
+<a href="/editor-lote/instagram">Importar do meu canal conectado</a></p>"""))
+
+            def _garimpo_buscar(self, form):
+                try:
+                    busca = painel.garimpo.buscar(form.get("perfil", ""),
+                                                  MAX_VIDEOS_LOTE)
+                except ErroGarimpo as exc:
+                    return self._garimpo(erro=str(exc))
+                return self._garimpo(busca=busca)
+
+            def _garimpo_importar(self, form):
+                try:
+                    lote_id, importados, falhas = self._garimpo_criar_lote(
+                        form.get("perfil", ""),
+                        (getattr(self, "_form_todos", {})
+                         .get("media_ids") or []))
+                except ErroGarimpo as exc:
+                    return self._garimpo(erro=str(exc))
+                if falhas:
+                    return self._garimpo(aviso=(
+                        f"{importados} vídeo(s) importado(s) para o lote "
+                        f"/editor-lote/{lote_id}; {len(falhas)} falhou(aram): "
+                        + "; ".join(f["erro"] for f in falhas)))
+                return self._redir(f"/editor-lote/{lote_id}")
+
             def _instagram(self, erro=""):
                 estado = painel.instagram.estado()
                 aviso = f'<div class="erro-msg">{esc(erro)}</div>' if erro else ""
@@ -2627,7 +2813,9 @@ placeholder="Cole o token gerado no painel do app">
                 cfg = normalizar_config({
                     "arroba": "@" + estado.get("username", ""),
                     "nome_perfil": estado.get("username", "")})
-                lote = painel.banco.criar_lote(cfg)
+                u_atual = self._usuario() or {}
+                lote = painel.banco.criar_lote(
+                    cfg, usuario_id=u_atual.get("login", ""))
                 pasta_lote = os.path.join(painel.pasta_dados, "lotes",
                                           lote["id"])
                 os.makedirs(pasta_lote, exist_ok=True)
@@ -2741,7 +2929,9 @@ placeholder="Cole o token gerado no painel do app">
                     campos["limpar_metadados"] = "0"
                     campos["anti_duplicidade"] = "0"
                 cfg = self._cfg_do_form(campos)
-                lote = painel.banco.criar_lote(cfg)
+                u_atual = self._usuario() or {}
+                lote = painel.banco.criar_lote(
+                    cfg, usuario_id=u_atual.get("login", ""))
                 pasta_lote = os.path.join(painel.pasta_dados, "lotes", lote["id"])
                 os.makedirs(pasta_lote, exist_ok=True)
                 foto = arquivos.get("foto_perfil") or []
