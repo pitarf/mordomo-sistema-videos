@@ -24,6 +24,23 @@ async function api(path:string,opt?:RequestInit){const r=await fetch(path,{crede
 const esperando=(p:Pedido)=>['aguardando_roteiro','aguardando_previa','aguardando_autorizacao'].includes(p.status)
 const haQuanto=(min:number|null|undefined)=>min==null?'':min<1?'agora mesmo':min<60?`há ${min} min`:min<1440?`há ${Math.floor(min/60)}h${min%60?` ${min%60}min`:''}`:`há ${Math.floor(min/1440)} dia(s)`
 const quando=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})
+
+const quandoBRT=(iso:string)=>quando(iso)+' BRT'
+// Resumo do evento: sem hora escrita à mão (o carimbo é a hora de
+// registro) e corte em fronteira de palavra com reticências.
+const resumoEvento=(texto:string|undefined,limite=130)=>{
+ const limpo=(texto||'').trim().replace(/^(?:\d{2}\/\d{2}(?:\/\d{2,4})?\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:BRT|BRST|UTC)\b\s*[·:\-–—]?\s*/,'')
+ if(limpo.length<=limite)return limpo
+ const corte=limpo.slice(0,limite-1).replace(/\s+\S*$/,'').replace(/[ ,;:]+$/,'')
+ return (corte||limpo.slice(0,limite-1))+'…'
+}
+// Banner curto: se a mensagem é a descrição do último evento, o
+// detalhe fica só na linha do tempo, sem duplicar o texto longo.
+const mensagemBanner=(p:Pedido)=>{
+ const ultimo=p.ultimo_evento
+ if(ultimo?.descricao&&(p.mensagem||'').trim()===ultimo.descricao.trim())return ultimo.rotulo
+ return resumoEvento(p.mensagem,180)
+}
 const ativo=(p:Pedido)=>['na_fila','gerando','conferindo','renderizando_final'].includes(p.status)
 // Pedidos antigos vieram com título + prompt juntos no campo ideia
 // ("E se...? Regra absurda: ... Onde piora: ... Virada: ...").
@@ -147,9 +164,9 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
    {p.status==='aguardando_autorizacao'&&<span className="auth-waiting"><ShieldCheck size={14}/> Autorização esperando · toque para autorizar</span>}
    <span className="video-estado">{p.precisa_atencao&&<AlertTriangle size={14}/>}{esperando(p)&&<Clock3 size={14}/>}<span>{linhaEstado(p)}</span>{p.prioridade_alta&&<span className="video-prioridade">prioridade</span>}</span>
    {p.solicitacao_atual&&['enviada','recebida','lida','em_execucao'].includes(p.solicitacao_atual.estado)&&<span className={p.solicitacao_atual.aguardando_resposta?'needs-attention':'needs-progress'}>{p.solicitacao_atual.aguardando_resposta?<AlertTriangle size={13}/>:<Clock3 size={13}/>} {p.solicitacao_atual.decisao_rotulo||'Solicitação'}: {p.solicitacao_atual.estado_rotulo.toLowerCase()} · {haQuanto(p.solicitacao_atual.tempo_decorrido_min)}</span>}
-   {p.ultimo_evento&&<span className={`video-ultimo-evento evento-${p.ultimo_evento.tipo}`}><Clock3 size={13}/><span><strong>{quando(p.ultimo_evento.criado_em)} · {p.ultimo_evento.rotulo}</strong>{p.ultimo_evento.descricao&&p.ultimo_evento.descricao!==p.ultimo_evento.rotulo?` · ${p.ultimo_evento.descricao}`:''}</span></span>}
+   {p.ultimo_evento&&<span className={`video-ultimo-evento evento-${p.ultimo_evento.tipo}`}><Clock3 size={13}/><span className="evento-texto"><strong>{quandoBRT(p.ultimo_evento.criado_em)} · {p.ultimo_evento.rotulo}</strong>{p.ultimo_evento.descricao&&p.ultimo_evento.descricao!==p.ultimo_evento.rotulo&&<span className="video-ultimo-descricao" title={p.ultimo_evento.descricao}>{resumoEvento(p.ultimo_evento.descricao)}</span>}</span></span>}
    <span className="video-meta">{[p.perfil_nome,p.agente_nome].filter(Boolean).join(' · ')||p.estilo_nome}</span>
-   <span className="video-rodape"><span>Último sinal {quando(p.ultimo_sinal_em||p.atualizado_em)} · {haQuanto(p.tempo_parado_min)}</span>{p.status==='pronto'&&<span>bolso {fmt(p.custo_bolso)}</span>}</span>
+   <span className="video-rodape"><span>Último sinal {quandoBRT(p.ultimo_sinal_em||p.atualizado_em)} · {haQuanto(p.tempo_parado_min)}</span>{p.status==='pronto'&&<span>bolso {fmt(p.custo_bolso)}</span>}</span>
    </span></button>
  if(carregando)return <div className="loading" aria-live="polite"><div className="skeleton wide"/><div className="skeleton-grid">{[1,2,3,4,5].map(i=><div key={i} className="skeleton card-skeleton"/>)}</div><p>Carregando seus vídeos…</p></div>
  return <>
@@ -236,10 +253,10 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
         {separarIdeia(selecionado.ideia,selecionado.roteiro).partes.length>0&&<section className="idea-box" aria-label="Ideia do vídeo"><h3>Ideia do vídeo</h3>{separarIdeia(selecionado.ideia,selecionado.roteiro).partes.map(parte=><p key={parte.rotulo}><strong>{parte.rotulo}:</strong> {parte.texto}</p>)}</section>}
         <div className="detail-meta">{badge(selecionado)}<button className="path-link" onClick={()=>{abrirPastaEstilo(selecionado.estilo);setDetalheAberto(false)}}><Folder size={14}/> {selecionado.estilo_nome}</button>{selecionado.perfil_nome&&<button className="path-link" onClick={()=>{setPastaEstilo(selecionado.estilo);abrirPastaPerfil(selecionado.perfil_id||SEM_PERFIL);setDetalheAberto(false)}}>{selecionado.perfil_nome}</button>}{selecionado.agente_nome&&<span>{selecionado.agente_nome}</span>}<span>usuário {selecionado.usuario_id||'admin'}</span></div>
         <ol className="steps">{etapas.map((e,i)=><li key={e} className={(selecionado.etapas_concluidas||[]).includes(i)?'done':i===etapaAtual(selecionado)?'current':''}><span>{(selecionado.etapas_concluidas||[]).includes(i)?'✓':i+1}</span>{e}</li>)}</ol>
-        <p className="status-message">{selecionado.mensagem}</p>{selecionado.proximo_passo&&<p className="small muted"><strong>Etapa atual: {selecionado.etapa_nome||etapas[etapaAtual(selecionado)]}.</strong> {selecionado.proximo_passo} A tela atualiza sozinha a cada 5s.</p>}
+        <p className="status-message">{mensagemBanner(selecionado)}</p>{selecionado.proximo_passo&&<p className="small muted"><strong>Etapa atual: {selecionado.etapa_nome||etapas[etapaAtual(selecionado)]}.</strong> {selecionado.proximo_passo} A tela atualiza sozinha a cada 5s.</p>}
         {(selecionado.linha_do_tempo||[]).length>0&&<section className="timeline-box" aria-label="Atualizações do pedido">
-          <div className="timeline-head"><h3>Atualizações</h3><span className="small muted">Último sinal {quando(selecionado.ultimo_sinal_em||selecionado.atualizado_em)} · {haQuanto(selecionado.tempo_parado_min)}</span></div>
-          <ol className="timeline">{[...(selecionado.linha_do_tempo||[])].reverse().map(e=><li key={e.id} className={`evento-${e.tipo}`}><span className="timeline-dot"/><div><strong>{quando(e.criado_em)} · {e.rotulo}</strong>{e.descricao&&e.descricao!==e.rotulo&&<p>{e.descricao}</p>}</div></li>)}</ol>
+          <div className="timeline-head"><h3>Atualizações</h3><span className="small muted">Último sinal {quandoBRT(selecionado.ultimo_sinal_em||selecionado.atualizado_em)} · {haQuanto(selecionado.tempo_parado_min)}</span></div>
+          <ol className="timeline">{[...(selecionado.linha_do_tempo||[])].reverse().map(e=><li key={e.id} className={`evento-${e.tipo}`}><span className="timeline-dot"/><div><strong>{quandoBRT(e.criado_em)} · {e.rotulo}</strong>{e.descricao&&e.descricao!==e.rotulo&&<p>{resumoEvento(e.descricao,100000)}</p>}</div></li>)}</ol>
         </section>}
         {(selecionado.solicitacoes||[]).length>0&&<div className={`request-box ${selecionado.solicitacao_atual?.aguardando_resposta?'request-alert':''} ${selecionado.solicitacao_atual?.estado==='falhou'?'request-failed':''}`}>
           <div className="request-head"><h3>{selecionado.solicitacao_atual?.decisao_rotulo||'Sua solicitação'}{selecionado.solicitacao_atual?.etapa_rotulo?` · ${selecionado.solicitacao_atual.etapa_rotulo}`:''}</h3><span className={`badge ${selecionado.solicitacao_atual?.estado==='concluida'?'ok':selecionado.solicitacao_atual?.estado==='falhou'||selecionado.solicitacao_atual?.aguardando_resposta?'err':'warn'}`}><span className="dot"/>{selecionado.solicitacao_atual?.estado_rotulo}</span></div>
@@ -252,7 +269,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
         </div>}
 
         {selecionado.status==='na_fila'&&<div className="queue-box"><strong>{selecionado.posicao_agente_rotulo||selecionado.posicao_rotulo||'Na fila'}</strong>{selecionado.posicao_rotulo&&<span className="small muted">{selecionado.posicao_rotulo} na ordem geral</span>}{selecionado.prioridade_rotulo&&<span className="badge gold"><span className="dot"/>{selecionado.prioridade_rotulo}</span>}<span className="small muted">Ajuste e aprovação voltam na frente na fila deste agente. Agentes de outros estilos podem gerar em paralelo e quem já está gerando não é interrompido.</span>{eu?.admin&&<span className="queue-actions"><Button onClick={()=>mudarPrioridade(selecionado.id,'subir')}>Subir prioridade</Button><Button variant="ghost" onClick={()=>mudarPrioridade(selecionado.id,'descer')}>Descer prioridade</Button></span>}</div>}
-        <p className="small muted">Última atualização {quando(selecionado.atualizado_em)} · {haQuanto(selecionado.tempo_parado_min)} nesta etapa</p>
+        <p className="small muted">Última atualização {quandoBRT(selecionado.atualizado_em)} · {haQuanto(selecionado.tempo_parado_min)} nesta etapa</p>
         {selecionado.precisa_atencao&&<div className="notice attention-box"><AlertTriangle size={19}/><span><strong>Precisa de atenção.</strong> {selecionado.atencao_motivo} O pedido continua aqui, sem apagar nem duplicar, e o back end já foi cobrado automaticamente.</span></div>}
         {esperando(selecionado)&&<div className={`approval ${selecionado.status==='aguardando_autorizacao'?'approval-auth':''}`}>
           <h3>{selecionado.status==='aguardando_autorizacao'?'Autorização necessária':selecionado.status==='aguardando_roteiro'?'Roteiro aguardando sua resposta':'Prévia aguardando sua resposta'}</h3>

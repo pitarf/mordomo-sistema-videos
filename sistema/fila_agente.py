@@ -102,6 +102,32 @@ ROTULOS_EVENTO = {
 }
 TIPOS_EVENTO = tuple(ROTULOS_EVENTO)
 
+def _cortar_texto(texto, limite):
+    """Corta em fronteira de palavra com reticências, nunca no meio."""
+    texto = (texto or "").strip()
+    if len(texto) <= limite:
+        return texto
+    corte = texto[:limite - 1].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return (corte + "…") if corte else texto[:limite - 1] + "…"
+
+
+def _limpar_descricao_evento(texto):
+    """Descrição sem hora escrita à mão: o carimbo é a hora de registro.
+
+    Backend já mandou descrição começando "15:54 BRT" num evento
+    registrado às 15:49, divergindo na tela. Remove o prefixo de hora
+    e conserta corte antigo no meio da palavra (limite de 500).
+    """
+    texto = (texto or "").strip()
+    texto = re.sub(
+        r"^(?:\d{2}/\d{2}(?:/\d{2,4})?\s+)?\d{1,2}:\d{2}"
+        r"(?::\d{2})?\s*(?:BRT|BRST|UTC)\b\s*[·:\-–—]?\s*",
+        "", texto)
+    if len(texto) >= 500 and not texto.endswith(("…", ".", "!", "?")):
+        texto = _cortar_texto(texto, 500)
+    return texto
+
+
 # Prioridade da fila: quem volta de ajuste ou de aprovação de roteiro,
 # prévia ou autorização é o próximo, na frente de pedido novo. Dentro da
 # mesma prioridade vale a ordem de chegada à fila (fila_desde).
@@ -742,7 +768,8 @@ class FilaAgente:
                 + ", ".join(TIPOS_EVENTO))
         if not self.obter(pedido_id):
             return None
-        descricao = (descricao or "").strip()[:500] \
+        descricao = _cortar_texto(
+            _limpar_descricao_evento(descricao), 500) \
             or ROTULOS_EVENTO[tipo]
         evento = {
             "id": uuid.uuid4().hex[:12], "pedido_id": pedido_id,
@@ -767,8 +794,10 @@ class FilaAgente:
             "SELECT * FROM eventos_pedido WHERE pedido_id=? "
             "ORDER BY criado_em DESC, rowid DESC LIMIT ?",
             (pedido_id, max(1, min(int(limite), 200))))
-        return [{**l, "rotulo": ROTULOS_EVENTO.get(l["tipo"],
-                                                   l["tipo"])}
+        return [{**l,
+                 "descricao": _limpar_descricao_evento(
+                     l.get("descricao")),
+                 "rotulo": ROTULOS_EVENTO.get(l["tipo"], l["tipo"])}
                 for l in reversed(linhas)]
 
     def linha_do_tempo(self, pedido):
@@ -786,7 +815,8 @@ class FilaAgente:
                 eventos.append({
                     "id": f"marco-{tipo}-{em}", "pedido_id": pedido["id"],
                     "criado_em": em, "tipo": tipo,
-                    "descricao": descricao, "quem": "",
+                    "descricao": _limpar_descricao_evento(descricao),
+                    "quem": "",
                     "rotulo": ROTULOS_EVENTO[tipo]})
 
         if "pedido_criado" not in tipos:
@@ -801,7 +831,7 @@ class FilaAgente:
                       f"{sol.get('decisao_rotulo') or 'Resposta'}"
                       + (f" · {sol['etapa_rotulo']}"
                          if sol.get("etapa_rotulo") else "")
-                      + (f": {sol['texto'][:200]}"
+                      + (f": {_cortar_texto(sol['texto'], 200)}"
                          if sol.get("texto") else ""))
         ultimo_real = eventos[-1]["criado_em"] if eventos else ""
         atualizado = pedido.get("atualizado_em") or ""
@@ -1686,6 +1716,8 @@ class FilaAgente:
             f"{saida['posicao_agente']}º na fila deste agente"
             if saida["posicao_agente"] else "")
         saida["gerando_agora"] = pedido.get("status") in STATUS_ATIVOS
+        saida["mensagem"] = _limpar_descricao_evento(
+            saida.get("mensagem"))
         saida["linha_do_tempo"] = self.linha_do_tempo(pedido)
         saida["ultimo_evento"] = (saida["linha_do_tempo"][-1]
                                   if saida["linha_do_tempo"] else None)

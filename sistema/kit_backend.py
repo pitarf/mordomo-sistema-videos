@@ -16,7 +16,7 @@ import os
 import re
 import zipfile
 
-KIT_VERSAO = "2026-12-21.3"
+KIT_VERSAO = "2026-12-21.4"
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

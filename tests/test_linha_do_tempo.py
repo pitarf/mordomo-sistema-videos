@@ -125,9 +125,42 @@ class TestLinhaDoTempo(unittest.TestCase):
         worker = ler("agente-worker", "worker.py")
         self.assertIn('"evento"', worker)
         self.assertIn("qa_reprovou", worker)
-        self.assertIn("2026-12-21.3", worker)
-        self.assertIn("2026-12-21.3",
+        self.assertIn("2026-12-21.4", worker)
+        self.assertIn("2026-12-21.4",
                       ler("sistema", "kit_backend.py"))
+
+    def test_descricao_sem_hora_a_mao_e_corte_limpo(self):
+        with tempfile.TemporaryDirectory() as dados:
+            fila = self._fila(dados)
+            pedido = fila.criar("Ideia do corte limpo",
+                                estilo="roblox-e-se")
+            fila.claim_proximo()
+            longa = "15:54 BRT · " + " ".join(
+                ["renderizando"] * 60)
+            evento = fila.registrar_evento(
+                pedido["id"], "render_previa", longa,
+                quem="muse-matheus")
+            # Hora escrita à mão sai; carimbo é o registro.
+            self.assertFalse(
+                evento["descricao"].startswith("15:54"))
+            # Corte em fronteira de palavra com reticências.
+            self.assertTrue(evento["descricao"].endswith("…"))
+            self.assertNotIn("renderizand…", evento["descricao"])
+            self.assertLessEqual(len(evento["descricao"]), 500)
+            publico = fila.publico(fila.obter(pedido["id"]))
+            ultimo = publico["ultimo_evento"]
+            self.assertFalse(ultimo["descricao"].startswith("15:54"))
+            self.assertFalse(publico["mensagem"].startswith("15:54"))
+
+    def test_front_resumo_banner_e_brt(self):
+        pedidos = ler("premium", "web", "src", "pages", "Pedidos.tsx")
+        self.assertIn("quandoBRT", pedidos)
+        self.assertIn("resumoEvento", pedidos)
+        self.assertIn("mensagemBanner", pedidos)
+        self.assertIn("video-ultimo-descricao", pedidos)
+        web = ler("sistema", "web.py")
+        self.assertIn("%H:%M BRT", web)
+        self.assertIn("mensagem_banner", web)
 
 
 if __name__ == "__main__":

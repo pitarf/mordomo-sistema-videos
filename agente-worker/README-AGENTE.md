@@ -199,6 +199,10 @@ Tipos: `roteiro`, `stills`, `renderizando`, `render_previa`,
 `final_subiu`, `erro`, `bloqueio`, `atualizacao`. Descrição curta em
 pt-BR, defeito do QA resumido pode; segredo e instrução de skill
 licenciada nunca. Registrar evento renova o último sinal do pedido.
+A descrição NÃO leva hora escrita à mão (nada de começar com
+"15:54 BRT"): o carimbo exibido é a hora de registro do evento
+no servidor, em BRT. Hora dentro da descrição diverge do
+carimbo e é removida na exibição.
 
 ## Prévia da Galeria de skills
 

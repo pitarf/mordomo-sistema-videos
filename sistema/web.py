@@ -58,7 +58,7 @@ def hora_brt(iso) -> str:
         instante = instante.replace(tzinfo=_dt.timezone.utc)
     brt = instante.astimezone(
         _dt.timezone(_dt.timedelta(hours=-3)))
-    return brt.strftime("%d/%m %H:%M")
+    return brt.strftime("%d/%m %H:%M BRT")
 
 
 CAMPOS_ROBLOX = ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
@@ -2119,14 +2119,19 @@ com o estilo escolhido.</p>
                         '<h4>Atualizações</h4>'
                         f'<p><b>Último sinal {esc(hora_brt(p.get("ultimo_sinal_em") or p["atualizado_em"]))}'
                         f'{" · " + esc(tempo_txt) if tempo_txt else ""}:</b> '
-                        f'{esc(ultimo.get("rotulo") or "")}'
-                        f'{" · " + esc(ultimo.get("descricao")) if ultimo.get("descricao") else ""}</p>'
+                        f'{esc(ultimo.get("rotulo") or "")}</p>'
                         '<ol>' + "".join(
                             f'<li><b>{esc(hora_brt(e.get("criado_em")))}</b> '
                             f'{esc(e.get("rotulo") or e.get("tipo"))}'
                             f'{" · " + esc(e.get("descricao")) if e.get("descricao") else ""}</li>'
                             for e in eventos) + '</ol></div>'
                         if eventos else "")
+                    mensagem_banner = (
+                        ultimo.get("rotulo") or p["mensagem"]
+                        if (p.get("mensagem") or "").strip()
+                        == (ultimo.get("descricao") or "").strip()
+                        and ultimo.get("descricao")
+                        else p["mensagem"])
                     titulo_curto, partes_ideia = separar_ideia(
                         p["ideia"], p.get("roteiro") or "")
                     ideia_html = ""
@@ -2140,7 +2145,7 @@ com o estilo escolhido.</p>
 <p><b>{esc(p.get("status_exibicao") or p["status_rotulo"])}</b>{' <span class="selo-autorizacao">Autorização esperando</span>' if p["status"] == "aguardando_autorizacao" else ""}{fila_txt} · usuário {esc(p["usuario_id"])} · {esc(p["estilo_nome"])}{' · perfil ' + esc(p["perfil_nome"]) if p.get("perfil_nome") else ""}
                     + (f' · agente {esc(p["agente_nome"])}' if p.get("agente_nome") else "")
                     + f' · {esc(p["criado_em"])}</p>
-{etapas_html}<p class="suave">{esc(p["mensagem"])} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(hora_brt(p["atualizado_em"]))}.</p>{linha_html}{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
+{etapas_html}<p class="suave">{esc(mensagem_banner)} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(hora_brt(p["atualizado_em"]))}.</p>{linha_html}{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
                     grupo = (p["estilo_nome"],
                              p.get("perfil_nome") or "Sem perfil")
                     cartoes_por_grupo.setdefault(grupo, []).append(cartao_html)
