@@ -235,9 +235,13 @@ def _python_venv():
                    os.path.join(pasta, "venv", "bin", "python"),
                    os.path.join(pasta, ".venv", "bin", "python")]
     for candidato in candidatos:
+        # O python do venv costuma ser symlink para o python do
+        # sistema; o que distingue é o pyvenv.cfg ao lado da pasta bin.
         if candidato and os.path.isfile(candidato) \
                 and os.access(candidato, os.X_OK) \
-                and os.path.realpath(candidato) != os.path.realpath(sys.executable):
+                and os.path.isfile(os.path.join(
+                    os.path.dirname(os.path.dirname(candidato)),
+                    "pyvenv.cfg")):
             return candidato
     return ""
 
