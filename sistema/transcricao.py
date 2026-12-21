@@ -101,7 +101,8 @@ def _caminho_modelo_local(nome):
                    os.path.join(pasta, f"faster-whisper-{nome}")]
     repo = _REPO_MODELO.get(nome, "")
     if repo:
-        for raiz in (os.path.join(pasta, "huggingface", "hub"),
+        for raiz in (os.path.join(pasta, "modelos"),
+                     os.path.join(pasta, "huggingface", "hub"),
                      os.path.join(pasta, "hub"),
                      os.path.expanduser("~/.cache/huggingface/hub")):
             snapshots = os.path.join(raiz, repo, "snapshots")
