@@ -843,13 +843,58 @@ class FilaAgente:
         eventos.sort(key=lambda e: e["criado_em"])
         # Marco repetido no mesmo instante e tipo (ex.: resposta que
         # também virou evento) aparece uma vez só.
-        vistos, saida = set(), []
+        vistos, sem_marco_repetido = set(), []
         for e in eventos:
             chave = (e["tipo"], e["criado_em"][:19])
             if chave in vistos and e["id"].startswith("marco-"):
                 continue
             vistos.add(chave)
-            saida.append(e)
+            sem_marco_repetido.append(e)
+        # Mesmo texto longo em sequência (ex.: "Atualização" e logo
+        # depois "Renderizando" com a descrição idêntica, como no
+        # A4) é um fato só na tela: fica o tipo mais específico,
+        # com a hora mais recente do grupo. Descrição distinta, ou
+        # repetida fora de sequência, é histórico real e fica.
+        especificidade = {
+            "atualizacao": 0, "pedido_criado": 1, "agente_assumiu": 1,
+            "resposta_usuario": 2, "aguardando_resposta": 3,
+            "roteiro": 4, "stills": 4, "renderizando": 4,
+            "render_previa": 4, "aguardando_qa": 4,
+            "final_renderizando": 4, "qa_reprovou": 5,
+            "refazendo_beat": 5, "qa_aprovou": 5, "previa_subiu": 5,
+            "final_subiu": 5, "erro": 5, "bloqueio": 5,
+            "cancelado": 5,
+        }
+
+        def normalizada(e):
+            return " ".join(
+                (e.get("descricao") or "").strip().lower()
+                .rstrip("…").split())
+
+        def mesma_descricao(a, b):
+            na, nb = normalizada(a), normalizada(b)
+            if not na or not nb:
+                return False
+            if na == nb:
+                return True
+            curta, longa = sorted((na, nb), key=len)
+            return len(curta) >= 60 and longa.startswith(curta)
+
+        saida = []
+        for e in sem_marco_repetido:
+            if saida and mesma_descricao(saida[-1], e):
+                anterior = saida[-1]
+                vencedor = max(
+                    (anterior, e),
+                    key=lambda x: especificidade.get(x["tipo"], 3))
+                fundido = dict(vencedor)
+                fundido["criado_em"] = max(anterior["criado_em"],
+                                            e["criado_em"])
+                if len(normalizada(e)) > len(normalizada(anterior)):
+                    fundido["descricao"] = e["descricao"]
+                saida[-1] = fundido
+            else:
+                saida.append(e)
         return saida[-60:]
 
     def registrar_solicitacao(self, pedido_id, etapa, decisao, texto="",

@@ -152,6 +152,36 @@ class TestLinhaDoTempo(unittest.TestCase):
             self.assertFalse(ultimo["descricao"].startswith("15:54"))
             self.assertFalse(publico["mensagem"].startswith("15:54"))
 
+    def test_mesma_descricao_em_sequencia_nao_duplica(self):
+        # Caso A4: o mesmo texto longo como Atualização e logo
+        # depois Renderizando aparecia duas vezes nas Atualizações.
+        with tempfile.TemporaryDirectory() as dados:
+            fila = self._fila(dados)
+            pedido = fila.criar("Ideia do A4 duplicado",
+                                estilo="palito-a4-acolhedor")
+            fila.claim_proximo()
+            texto = ("Renderizando a prévia do palito com a luminária "
+                     "e o gato trazendo o parafuso que faltava, "
+                     "conferindo cada beat contra a narração.")
+            fila.registrar_evento(pedido["id"], "atualizacao", texto)
+            fila.registrar_evento(pedido["id"], "renderizando", texto)
+            fila.registrar_evento(
+                pedido["id"], "atualizacao",
+                "Outra coisa de verdade aconteceu depois.")
+            # Repetida fora de sequência é histórico real: fica.
+            fila.registrar_evento(pedido["id"], "renderizando", texto)
+            publico = fila.publico(fila.obter(pedido["id"]))
+            descricoes = [e["descricao"]
+                          for e in publico["linha_do_tempo"]]
+            self.assertEqual(descricoes.count(texto), 2)
+            tipos_texto = [e["tipo"] for e in publico["linha_do_tempo"]
+                           if e["descricao"] == texto]
+            # O par em sequência virou um só, no tipo específico.
+            self.assertEqual(tipos_texto,
+                             ["renderizando", "renderizando"])
+            self.assertIn("Outra coisa de verdade aconteceu depois.",
+                          descricoes)
+
     def test_front_resumo_banner_e_brt(self):
         pedidos = ler("premium", "web", "src", "pages", "Pedidos.tsx")
         self.assertIn("quandoBRT", pedidos)
@@ -161,6 +191,16 @@ class TestLinhaDoTempo(unittest.TestCase):
         web = ler("sistema", "web.py")
         self.assertIn("%H:%M BRT", web)
         self.assertIn("mensagem_banner", web)
+        # Card corta em palavra inteira no JS, sem line-clamp
+        # fatiando a palavra na tela ("skil...", "dizi...").
+        self.assertIn("tituloCard", pedidos)
+        self.assertIn("resumoEvento(tituloCurto(ideia),52)", pedidos)
+        self.assertIn("limite=66", pedidos)
+        css = ler("premium", "web", "src", "styles.css")
+        for classe in (".video-titulo{", ".video-ultimo-descricao{",
+                       ".video-estado>span:first-of-type{"):
+            trecho = css.split(classe, 1)[1].split("}", 1)[0]
+            self.assertNotIn("line-clamp", trecho, classe)
 
 
 if __name__ == "__main__":

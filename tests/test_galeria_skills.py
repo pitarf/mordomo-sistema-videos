@@ -7,8 +7,10 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("RENDER_MODO", "local-exemplo")
 
-from sistema.galeria_skills import (backfill_oficiais, info_previa,
-                                    listar_galeria, salvar_previa)
+from sistema.galeria_skills import (backfill_oficiais, backfill_posters,
+                                    caminho_poster, info_previa,
+                                    listar_galeria, origem_exibicao,
+                                    salvar_previa)
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MP4_MINIMO = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
@@ -112,6 +114,69 @@ class TestGaleriaSkills(unittest.TestCase):
             self.assertFalse(
                 info_previa(dados, "roblox-e-se")["previa_oficial"])
 
+    def test_origem_exibicao_com_acento_sem_mudar_a_gravada(self):
+        with tempfile.TemporaryDirectory() as dados:
+            previa = salvar_previa(
+                dados, "palito-a4-acolhedor", MP4_MINIMO,
+                origem="video de instalacao/teste confirmado por "
+                       "Rafael em 2026-12-21",
+                enviado_por="muse-matheus")
+            # Gravada intacta, oficial continua oficial.
+            self.assertEqual(
+                previa["previa_origem"],
+                "video de instalacao/teste confirmado por "
+                "Rafael em 2026-12-21")
+            self.assertTrue(previa["previa_oficial"])
+            # Tela em pt-BR acentuado.
+            self.assertEqual(
+                previa["previa_origem_exibicao"],
+                "vídeo de instalação/teste confirmado por "
+                "Rafael em 2026-12-21")
+        self.assertEqual(
+            origem_exibicao("aguardando confirmacao do video"),
+            "aguardando confirmação do vídeo")
+
+    def test_poster_pula_comeco_preto(self):
+        import shutil
+        import subprocess
+        if not shutil.which("ffmpeg"):
+            self.skipTest("sem ffmpeg")
+        with tempfile.TemporaryDirectory() as dados:
+            video = os.path.join(dados, "a4.mp4")
+            # 1s preto e depois cena colorida, como a prévia do A4.
+            subprocess.run(
+                ["ffmpeg", "-y", "-v", "error",
+                 "-f", "lavfi", "-i", "color=black:s=270x480:d=1:r=10",
+                 "-f", "lavfi", "-i",
+                 "color=0xE8B84B:s=270x480:d=2:r=10",
+                 "-filter_complex", "[0][1]concat=n=2:v=1:a=0",
+                 "-pix_fmt", "yuv420p", video],
+                check=True, capture_output=True, timeout=60)
+            with open(video, "rb") as f:
+                previa = salvar_previa(
+                    dados, "palito-a4-acolhedor", f.read(),
+                    origem="video de instalacao/teste confirmado "
+                           "por Rafael em 2026-12-21",
+                    enviado_por="muse-matheus")
+            self.assertTrue(previa["previa_poster_url"].startswith(
+                "/galeria-skill/palito-a4-acolhedor/poster?v="))
+            poster = caminho_poster(dados, "palito-a4-acolhedor")
+            self.assertTrue(os.path.getsize(poster) > 0)
+            with open(poster, "rb") as f:
+                self.assertEqual(f.read(2), b"\xff\xd8")  # JPEG
+            # Poster não é o frame preto do começo.
+            from sistema.galeria_skills import _brilho_frame
+            brilho = _brilho_frame(poster, 0)
+            self.assertGreater(brilho["yavg"], 40)
+            # Backfill regenera sem reenviar o vídeo.
+            os.remove(poster)
+            resultado = backfill_posters(dados)
+            self.assertTrue(
+                resultado["palito-a4-acolhedor"]["poster"])
+            self.assertGreater(
+                resultado["palito-a4-acolhedor"]["instante"], 1)
+            self.assertTrue(os.path.isfile(poster))
+
     def test_previa_rejeita_estilo_e_video_invalidos(self):
         with tempfile.TemporaryDirectory() as dados:
             with self.assertRaises(ValueError):
@@ -139,6 +204,9 @@ class TestGaleriaSkills(unittest.TestCase):
         self.assertIn("!novoInicial", app)
         self.assertIn("window.scrollTo", app)
         self.assertIn("previa_oficial", galeria)
+        self.assertIn("previa_poster_url", galeria)
+        self.assertIn("poster={", galeria)
+        self.assertIn("previa_origem_exibicao", galeria)
         self.assertIn("Prova/teste aguardando confirmação", galeria)
         self.assertIn("Escolher vídeo MP4", galeria)
         self.assertIn("Gerar nessa skill (pausado)", galeria)
@@ -152,6 +220,8 @@ class TestGaleriaSkills(unittest.TestCase):
         worker = ler("agente-worker", "worker.py")
         for trecho in ('"/api/galeria-skills"', '"/galeria-skills"',
                        "/galeria-skill/([\\w-]+)/video",
+                       "/galeria-skill/([\\w-]+)/poster",
+                       "previa_poster_url", "previa_origem_exibicao",
                        "/api/admin/galeria-skills/([\\w-]+)/previa",
                        "/api/worker/galeria-skills/([\\w-]+)/previa",
                        "Gerar nessa skill", "novo_estilo"):

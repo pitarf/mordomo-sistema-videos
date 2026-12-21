@@ -201,9 +201,9 @@ h1{font-size:32px}.sub{font-size:15px;max-width:760px;line-height:1.55}
 .estado-atencao{border-color:rgba(251,191,36,.8)}
 .estado-pronto .video-selo .badge{color:var(--ok)}
 .video-card-body{flex:1;width:100%;gap:9px;padding:16px}
-.video-titulo{font-size:16px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em}
+.video-titulo{font-size:16px;line-height:1.4;min-height:2.8em;overflow-wrap:break-word}
 .video-estado{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:650;color:var(--text);line-height:1.4}
-.video-estado>span:first-of-type{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.video-estado>span:first-of-type{overflow-wrap:break-word}
 .estado-aguardando .video-estado{color:var(--warn)}
 .estado-atencao .video-estado{color:var(--warn)}
 .estado-pronto .video-estado{color:var(--ok)}
@@ -402,7 +402,7 @@ h1{font-size:32px}.sub{font-size:15px;max-width:760px;line-height:1.55}
    sem parecer parado. Último evento também no cartão da grade. */
 .video-ultimo-evento{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:var(--muted)}
 .video-ultimo-evento .evento-texto{display:grid;gap:1px;min-width:0}
-.video-ultimo-descricao{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.video-ultimo-descricao{overflow-wrap:break-word}
 .video-ultimo-evento svg{flex:none;margin-top:2px}
 .video-ultimo-evento.evento-qa_reprovou,.video-ultimo-evento.evento-erro,.video-ultimo-evento.evento-bloqueio{color:var(--err)}
 .video-ultimo-evento.evento-refazendo_beat,.video-ultimo-evento.evento-aguardando_qa,.video-ultimo-evento.evento-aguardando_resposta{color:var(--warn)}

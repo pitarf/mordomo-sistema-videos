@@ -27,8 +27,12 @@ const quando=(iso:string)=>new Date(iso).toLocaleString('pt-BR',{day:'2-digit',m
 
 const quandoBRT=(iso:string)=>quando(iso)+' BRT'
 // Resumo do evento: sem hora escrita à mão (o carimbo é a hora de
-// registro) e corte em fronteira de palavra com reticências.
-const resumoEvento=(texto:string|undefined,limite=130)=>{
+// registro) e corte em fronteira de palavra com reticências. No
+// card o limite é curto de propósito (título 52, evento 66): cabe
+// nas duas linhas da largura mínima sem o line-clamp fatiar a
+// palavra no meio ("skil...", "dizi..."). O texto inteiro fica no
+// title e nas Atualizações do detalhe.
+const resumoEvento=(texto:string|undefined,limite=66)=>{
  const limpo=(texto||'').trim().replace(/^(?:\d{2}\/\d{2}(?:\/\d{2,4})?\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:BRT|BRST|UTC)\b\s*[·:\-–—]?\s*/,'')
  if(limpo.length<=limite)return limpo
  const corte=limpo.slice(0,limite-1).replace(/\s+\S*$/,'').replace(/[ ,;:]+$/,'')
@@ -69,6 +73,7 @@ function separarIdeia(ideia:string,roteiro=''):{titulo:string;partes:ParteIdeia[
  return {titulo,partes}
 }
 const tituloCurto=(ideia:string)=>separarIdeia(ideia).titulo
+const tituloCard=(ideia:string)=>resumoEvento(tituloCurto(ideia),52)
 
 export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any)=>void;inicial?:NovoPedidoInicial}){
  const [pedidos,setPedidos]=useState<Pedido[]>([]);const [recados,setRecados]=useState<Recado[]>([])
@@ -160,9 +165,9 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const cartao=(p:Pedido)=><button key={p.id} className={`video-card estado-${estadoCartao(p)} ${selecionado?.id===p.id&&detalheAberto?'selected':''}`} onClick={()=>abrir(p)}>
    <span className="video-thumb">{(p.capa_url||p.folha_url)?<img src={p.capa_url||p.folha_url||''} alt=""/>:<span className="video-placeholder"><Film size={30}/><span>{p.estilo_nome}</span></span>}<span className="video-selo">{badge(p)}</span></span>
    <span className="video-card-body">
-   <strong className="video-titulo">{tituloCurto(p.ideia)}</strong>
+   <strong className="video-titulo" title={tituloCurto(p.ideia)}>{tituloCard(p.ideia)}</strong>
    {p.status==='aguardando_autorizacao'&&<span className="auth-waiting"><ShieldCheck size={14}/> Autorização esperando · toque para autorizar</span>}
-   <span className="video-estado">{p.precisa_atencao&&<AlertTriangle size={14}/>}{esperando(p)&&<Clock3 size={14}/>}<span>{linhaEstado(p)}</span>{p.prioridade_alta&&<span className="video-prioridade">prioridade</span>}</span>
+   <span className="video-estado">{p.precisa_atencao&&<AlertTriangle size={14}/>}{esperando(p)&&<Clock3 size={14}/>}<span title={linhaEstado(p)}>{resumoEvento(linhaEstado(p),44)}</span>{p.prioridade_alta&&<span className="video-prioridade">prioridade</span>}</span>
    {p.solicitacao_atual&&['enviada','recebida','lida','em_execucao'].includes(p.solicitacao_atual.estado)&&<span className={p.solicitacao_atual.aguardando_resposta?'needs-attention':'needs-progress'}>{p.solicitacao_atual.aguardando_resposta?<AlertTriangle size={13}/>:<Clock3 size={13}/>} {p.solicitacao_atual.decisao_rotulo||'Solicitação'}: {p.solicitacao_atual.estado_rotulo.toLowerCase()} · {haQuanto(p.solicitacao_atual.tempo_decorrido_min)}</span>}
    {p.ultimo_evento&&<span className={`video-ultimo-evento evento-${p.ultimo_evento.tipo}`}><Clock3 size={13}/><span className="evento-texto"><strong>{quandoBRT(p.ultimo_evento.criado_em)} · {p.ultimo_evento.rotulo}</strong>{p.ultimo_evento.descricao&&p.ultimo_evento.descricao!==p.ultimo_evento.rotulo&&<span className="video-ultimo-descricao" title={p.ultimo_evento.descricao}>{resumoEvento(p.ultimo_evento.descricao)}</span>}</span></span>}
    <span className="video-meta">{[p.perfil_nome,p.agente_nome].filter(Boolean).join(' · ')||p.estilo_nome}</span>

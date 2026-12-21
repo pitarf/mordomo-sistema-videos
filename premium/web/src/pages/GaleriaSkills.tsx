@@ -6,7 +6,9 @@ import type { EstiloInfo } from '../components/InfoEstilo'
 export type SkillGaleria = EstiloInfo & {
   tem_previa?: boolean
   previa_url?: string | null
+  previa_poster_url?: string | null
   previa_origem?: string
+  previa_origem_exibicao?: string
   previa_oficial?: boolean
 }
 
@@ -138,7 +140,8 @@ export default function GaleriaSkills({ aoGerar }: {
             className={`galeria-card ${aberta === s.id ? 'selected' : ''}`}>
             {s.tem_previa && s.previa_url ? (
               <video className="galeria-previa" controls preload="metadata"
-                playsInline src={s.previa_url} />
+                playsInline src={s.previa_url}
+                poster={s.previa_poster_url || undefined} />
             ) : (
               <div className="galeria-sem-previa">
                 <Clapperboard size={34} aria-hidden="true" />
@@ -155,7 +158,9 @@ export default function GaleriaSkills({ aoGerar }: {
                   ? 'Prévia oficial de instalação'
                   : 'Prova/teste aguardando confirmação do vídeo '
                     + 'oficial de instalação'}
-                {s.previa_origem ? `: ${s.previa_origem}` : ''}</small>
+                {s.previa_origem
+                  ? `: ${s.previa_origem_exibicao || s.previa_origem}`
+                  : ''}</small>
             )}
             {s.ativo === false && (
               <span className="badge warn"><span className="dot" />
@@ -202,14 +207,16 @@ export default function GaleriaSkills({ aoGerar }: {
                 <>
                   <video className="galeria-player" controls
                     preload="metadata" playsInline
-                    src={detalhe.previa_url} />
+                    src={detalhe.previa_url}
+                    poster={detalhe.previa_poster_url || undefined} />
                   <p className="galeria-origem">
                     {detalhe.previa_oficial
                       ? 'Prévia oficial de instalação da skill'
                       : 'Prova/teste da skill, aguardando confirmação '
                         + 'do vídeo oficial de instalação'}
                     {detalhe.previa_origem
-                      ? `: ${detalhe.previa_origem}` : ''}</p>
+                      ? `: ${detalhe.previa_origem_exibicao
+                          || detalhe.previa_origem}` : ''}</p>
                 </>
               ) : (
                 <div className="galeria-sem-previa grande">

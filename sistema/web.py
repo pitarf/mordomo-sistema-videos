@@ -26,8 +26,8 @@ from .fila_agente import (STATUS, FilaAgente, token_ok, validar_folha,
                           validar_video)
 from .kit_backend import manifesto as kit_manifesto
 from .kit_backend import pacote_zip as kit_pacote_zip
-from .galeria_skills import (caminho_previa, info_previa, listar_galeria,
-                             salvar_previa)
+from .galeria_skills import (caminho_poster, caminho_previa, info_previa,
+                             listar_galeria, salvar_previa)
 from .garimpo import ErroGarimpo, GarimpoOficial
 from .instagram_import import ErroInstagram, InstagramImport
 from .lote import (EXTENSOES_FOTO, EXTENSOES_MIDIA, EXTENSOES_VIDEO,
@@ -709,6 +709,9 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                 m = re.fullmatch(r"/galeria-skill/([\w-]+)/video", rota)
                 if m:
                     return self._video_galeria(m.group(1))
+                m = re.fullmatch(r"/galeria-skill/([\w-]+)/poster", rota)
+                if m:
+                    return self._poster_galeria(m.group(1))
                 if rota == "/pedidos":
                     return self._pedidos()
                 if rota == "/recados":
@@ -1672,20 +1675,33 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._enviar("arquivo não encontrado", codigo=404)
                 return self._servir_arquivo(caminho, "video/mp4", None)
 
+            def _poster_galeria(self, estilo_id):
+                try:
+                    caminho = caminho_poster(painel.pasta_dados,
+                                             estilo_id)
+                except ValueError:
+                    return self._enviar("arquivo não encontrado", codigo=404)
+                if not os.path.isfile(caminho):
+                    return self._enviar("arquivo não encontrado", codigo=404)
+                return self._servir_arquivo(caminho, "image/jpeg", None)
+
             def _galeria_skills(self):
                 cartoes = []
                 for s in listar_galeria(painel.pasta_dados):
                     ins = s.get("instrucoes") or {}
                     if s["tem_previa"]:
+                        poster = (
+                            f' poster="{esc(s["previa_poster_url"])}"'
+                            if s.get("previa_poster_url") else "")
                         midia = (
                             f'<video controls preload="metadata" playsinline '
-                            f'src="{esc(s["previa_url"])}" '
+                            f'src="{esc(s["previa_url"])}"{poster} '
                             f'style="width:100%;aspect-ratio:9/16;'
                             f'object-fit:contain;background:#000;'
                             f'border-radius:12px"></video>'
                             f'<p class="suave">'
                             f'{"Prévia oficial de instalação" if s.get("previa_oficial") else "Prova/teste aguardando confirmação do vídeo oficial de instalação"}'
-                            f': {esc(s["previa_origem"])}</p>')
+                            f': {esc(s.get("previa_origem_exibicao") or s["previa_origem"])}</p>')
                     else:
                         midia = ('<p class="suave"><b>Aguardando vídeo de '
                                  'instalação</b> desta skill.</p>')
