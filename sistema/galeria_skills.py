@@ -9,7 +9,9 @@ nunca vídeo de outra leva fingindo ser a prévia da skill.
 import hashlib
 import json
 import os
+import re
 import threading
+import unicodedata
 from datetime import datetime, timezone
 
 from .estilos import ESTILOS, listar_estilos_info
@@ -37,18 +39,59 @@ def _caminho_meta(pasta_dados: str, estilo_id: str) -> str:
                         _estilo_exato(estilo_id) + ".json")
 
 
+def _sem_acento(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize(
+        "NFKD", str(texto or "").lower())
+        if not unicodedata.combining(c))
+
+
 def _previa_oficial(origem: str) -> bool:
     """Oficial só com origem de instalação confirmada.
 
-    Prova/teste aguardando confirmação não vira "oficial" no texto:
-    a galeria mostra o que a origem registrada realmente diz.
+    "video de instalacao/teste confirmado por Rafael" é oficial: a
+    confirmação do Rafael é justamente o que marca. Prova/teste
+    aguardando confirmação continua não oficial. A versão antiga
+    tratava qualquer "confirma"/"teste" como negativo e marcava os
+    6 oficiais confirmados como prova.
     """
-    texto = str(origem or "").lower()
+    texto = _sem_acento(origem)
+    if "instala" not in texto:
+        return False
     if any(marca in texto for marca in (
-            "aguardando", "confirma", "prova", "teste", "não oficial",
+            "aguardando", "sem confirmacao", "nao confirmad",
             "nao oficial")):
         return False
-    return "instala" in texto
+    confirmado_rafael = bool(re.search(
+        r"confirmad[oa]\s+(?:por|pelo)\s+rafael", texto))
+    if ("prova" in texto or "teste" in texto) \
+            and not confirmado_rafael:
+        return False
+    return True
+
+
+def backfill_oficiais(pasta_dados: str) -> dict:
+    """Grava previa_oficial nos metadados já subidos, sem reenviar.
+
+    Só marca a partir da origem já registrada: instalação
+    confirmada pelo Rafael vira oficial, prova aguardando
+    confirmação fica não oficial. Arquivo de vídeo não é tocado.
+    """
+    resultado = {}
+    for estilo_id in ESTILOS:
+        caminho = _caminho_meta(pasta_dados, estilo_id)
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            continue
+        oficial = _previa_oficial(meta.get("origem") or "")
+        resultado[estilo_id] = oficial
+        if meta.get("previa_oficial") is not oficial:
+            meta["previa_oficial"] = oficial
+            with _lock:
+                with open(caminho, "w", encoding="utf-8") as f:
+                    json.dump(meta, f, ensure_ascii=False, indent=1)
+    return resultado
 
 
 def info_previa(pasta_dados: str, estilo_id: str) -> dict:
@@ -73,7 +116,11 @@ def info_previa(pasta_dados: str, estilo_id: str) -> dict:
         "tem_previa": True,
         "previa_url": f"/galeria-skill/{estilo_id}/video?v={versao}",
         "previa_origem": str(meta.get("origem") or ""),
-        "previa_oficial": _previa_oficial(meta.get("origem") or ""),
+        "previa_oficial": (meta["previa_oficial"]
+                           if isinstance(meta.get("previa_oficial"),
+                                         bool)
+                           else _previa_oficial(
+                               meta.get("origem") or "")),
         "previa_tamanho": os.path.getsize(caminho),
         "previa_atualizado_em": str(meta.get("atualizado_em") or ""),
         "previa_sha256": sha,
@@ -94,6 +141,7 @@ def salvar_previa(pasta_dados: str, estilo_id: str, dados: bytes,
     meta = {
         "estilo": estilo_id,
         "origem": origem,
+        "previa_oficial": _previa_oficial(origem),
         "enviado_por": str(enviado_por or "")[:80],
         "tamanho": len(dados),
         "sha256": hashlib.sha256(dados).hexdigest(),

@@ -7,8 +7,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("RENDER_MODO", "local-exemplo")
 
-from sistema.galeria_skills import (info_previa, listar_galeria,
-                                    salvar_previa)
+from sistema.galeria_skills import (backfill_oficiais, info_previa,
+                                    listar_galeria, salvar_previa)
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MP4_MINIMO = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
@@ -64,6 +64,53 @@ class TestGaleriaSkills(unittest.TestCase):
                 enviado_por="muse-matheus")
             self.assertTrue(previa["tem_previa"])
             self.assertFalse(previa["previa_oficial"])
+
+    def test_instalacao_confirmada_pelo_rafael_e_oficial(self):
+        # Origem exata dos 6 vídeos subidos em 2026-12-21.
+        with tempfile.TemporaryDirectory() as dados:
+            previa = salvar_previa(
+                dados, "animacao-pixel-art", MP4_MINIMO,
+                origem="video de instalacao/teste confirmado por "
+                       "Rafael em 2026-12-21",
+                enviado_por="muse-matheus")
+            self.assertTrue(previa["previa_oficial"])
+            prova = salvar_previa(
+                dados, "sen-yapardin-25d", MP4_MINIMO,
+                origem="Vídeo de prova/teste da skill Sen Yapardın "
+                       "(café); aguardando confirmação do vídeo "
+                       "oficial de instalação",
+                enviado_por="muse-rafael")
+            self.assertFalse(prova["previa_oficial"])
+
+    def test_backfill_marca_oficiais_sem_reenviar(self):
+        import json as _json
+        with tempfile.TemporaryDirectory() as dados:
+            salvar_previa(
+                dados, "conto-da-regra", MP4_MINIMO,
+                origem="video de instalacao/teste confirmado por "
+                       "Rafael em 2026-12-21",
+                enviado_por="muse-matheus")
+            salvar_previa(
+                dados, "roblox-e-se", MP4_MINIMO,
+                origem="Vídeo de prova/teste da skill; aguardando "
+                       "confirmação do vídeo oficial de instalação",
+                enviado_por="muse-rafael")
+            # Simula metadado antigo sem o campo gravado.
+            for estilo in ("conto-da-regra", "roblox-e-se"):
+                caminho = os.path.join(
+                    dados, "previews-skill", estilo + ".json")
+                with open(caminho, encoding="utf-8") as f:
+                    meta = _json.load(f)
+                meta.pop("previa_oficial", None)
+                with open(caminho, "w", encoding="utf-8") as f:
+                    _json.dump(meta, f)
+            resultado = backfill_oficiais(dados)
+            self.assertTrue(resultado["conto-da-regra"])
+            self.assertFalse(resultado["roblox-e-se"])
+            self.assertTrue(
+                info_previa(dados, "conto-da-regra")["previa_oficial"])
+            self.assertFalse(
+                info_previa(dados, "roblox-e-se")["previa_oficial"])
 
     def test_previa_rejeita_estilo_e_video_invalidos(self):
         with tempfile.TemporaryDirectory() as dados:
