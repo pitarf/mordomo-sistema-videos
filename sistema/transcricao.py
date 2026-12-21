@@ -179,6 +179,24 @@ def _normalizar_segmentos(brutos):
     return segmentos
 
 
+def _carregar_wav(caminho):
+    """WAV 16kHz mono 16-bit -> array float32, sem depender do PyAV.
+
+    O PyAV do venv do servidor é incompatível com o faster-whisper
+    instalado (metadata_errors), então o áudio já extraído pelo
+    ffmpeg entra como array, que o modelo aceita direto.
+    """
+    import wave
+    import numpy as np
+    with wave.open(caminho, "rb") as w:
+        quadros = w.readframes(w.getnframes())
+        canais = w.getnchannels()
+    dados = np.frombuffer(quadros, dtype=np.int16).astype(np.float32)
+    if canais > 1:
+        dados = dados.reshape(-1, canais).mean(axis=1)
+    return dados / 32768.0
+
+
 def _transcrever_com_modelo(audio, referencia, nome_modelo, idioma):
     """Roda o faster-whisper neste processo. Levanta se indisponível."""
     faster_whisper = _importar_faster_whisper()
@@ -190,7 +208,7 @@ def _transcrever_com_modelo(audio, referencia, nome_modelo, idioma):
             local_files_only=True)
         _modelos_carregados[chave] = modelo
     segmentos_brutos, info = modelo.transcribe(
-        audio, language=idioma or None, beam_size=5,
+        _carregar_wav(audio), language=idioma or None, beam_size=5,
         word_timestamps=True, vad_filter=True,
         condition_on_previous_text=False)
     segmentos = _normalizar_segmentos(list(segmentos_brutos))
@@ -202,13 +220,20 @@ def _transcrever_com_modelo(audio, referencia, nome_modelo, idioma):
 # Worker executado pelo Python do venv dedicado do servidor. Recebe
 # áudio, referência do modelo e idioma; imprime um JSON por stdout.
 _CODIGO_WORKER = r"""
-import json, sys
+import json, sys, wave
+import numpy as np
 audio, referencia, idioma = sys.argv[1], sys.argv[2], sys.argv[3]
+with wave.open(audio, "rb") as w:
+    quadros = w.readframes(w.getnframes()); canais = w.getnchannels()
+dados = np.frombuffer(quadros, dtype=np.int16).astype(np.float32)
+if canais > 1:
+    dados = dados.reshape(-1, canais).mean(axis=1)
+dados = dados / 32768.0
 from faster_whisper import WhisperModel
 modelo = WhisperModel(referencia, device="cpu", compute_type="int8",
                       local_files_only=True)
 segmentos, info = modelo.transcribe(
-    audio, language=idioma or None, beam_size=5, word_timestamps=True,
+    dados, language=idioma or None, beam_size=5, word_timestamps=True,
     vad_filter=True, condition_on_previous_text=False)
 saida = {"segmentos": [], "idioma": getattr(info, "language", "") or "",
          "duracao_s": float(getattr(info, "duration", 0) or 0)}

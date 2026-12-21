@@ -296,7 +296,7 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
         </>:null}
         <div className="notice" style={{display:'block'}}><b>Vozes do vídeo</b><p className="help">Analise o roteiro para separar narrador e cada personagem com fala. Piper é local e gratuito. ElevenLabs cobra por caractere, teto de US$ 1 por vídeo. A mesma voz pode ser reaproveitada.</p>
         <Button type="button" size="sm" onClick={e=>analisarVozes((e.currentTarget as HTMLElement).closest('form') as HTMLFormElement)}>Analisar vozes do roteiro</Button>
-        {vozesAviso&&<p className="help">{vozesAviso}</p>}
+        {vozesAviso&&<p className="help">{vozesAviso}</p>}<p className="help">Só aparecem aqui as vozes que estão na biblioteca da conta do ElevenLabs, em My Voices. Para usar uma voz nova, adicione ela lá primeiro, na conta do ElevenLabs; depois ela aparece nesta lista do painel.</p>{vozesLista.length<=1&&<p className="help"><b>Lista vazia ou curta?</b> Confira se as vozes foram adicionadas em My Voices na conta do ElevenLabs e se a chave inteira está salva em Configurações.</p>}
         {elencoVoz.map((x,i)=><div key={i} className="form-grid" style={{marginTop:10}}>
           <Field label={`Papel${x.falas?` · ${x.falas} fala(s) · ${x.caracteres||0} caracteres`:''}`}><input className="input" value={x.papel} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,papel:e.target.value}:y))}/></Field>
           <Field label="Provedor"><select className="select" value={x.voz_provedor} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,voz_provedor:e.target.value}:y))}><option value="piper">Piper local gratuito</option><option value="elevenlabs">ElevenLabs</option></select></Field>
@@ -397,7 +397,7 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
   {secao==='configuracoes'&&<>
     {cabecalho('Configurações','Ajustes do sistema, só admin.')}
     <Card className="section form-card"><h2>ElevenLabs (narração)</h2>
-    <p className="hint">A chave fica só no servidor, como variável de ambiente do sistema que gera os vídeos. Cole aqui direto, nunca no chat. Depois de salvar ela nunca aparece de volta, só o status. A chave inteira tem 51 caracteres.</p>
+    <p className="hint">A chave fica só no servidor, como variável de ambiente do sistema que gera os vídeos. Cole aqui direto, nunca no chat. Depois de salvar ela nunca aparece de volta, só o status. A chave inteira tem 51 caracteres. Só aparecem no painel as vozes que estão na biblioteca da conta do ElevenLabs, em My Voices: para usar uma voz nova, adicione ela lá primeiro, na conta do ElevenLabs, depois ela aparece na lista de seleção de voz do pedido.</p>
     <p>Status: <b>{elStatus?(elStatus.configurado?`configurada ${elStatus.mascara||''} · fonte: ${elStatus.fonte||'servidor'}`:'não configurada'):'carregando…'}</b></p>
     <form onSubmit={e=>elAcao('salvar',e)}><Field label="Chave da ElevenLabs (campo de senha, write-only)"><input className="input" name="chave" type="password" required autoComplete="off" placeholder="Cole a chave inteira, 51 caracteres"/></Field>
     <Button variant="primary" type="submit">Salvar chave no servidor</Button></form>
