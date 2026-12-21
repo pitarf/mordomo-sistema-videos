@@ -3,7 +3,9 @@ import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Clock3,
 import { Button, Card, Field } from '../components/ui'
 import { BotaoInfoEstilo, LinhaEstilosInfo, type EstiloInfo } from '../components/InfoEstilo'
 
-export type SecaoPedidos = 'visao'|'videos'|'novo'|'perfis'|'usuarios'|'recados'
+export type SecaoPedidos = 'visao'|'videos'|'novo'|'perfis'|'usuarios'|'configuracoes'|'recados'
+type Voz={id:string;nome:string;preview_url?:string;idioma?:string;genero?:string}
+type PapelVoz={papel:string;tipo?:string;falas?:number;caracteres?:number;voz_provedor:string;voz_id:string;voz_nome:string}
 type CampoEstilo = { nome:string; rotulo:string; tipo:string; padrao?:string|number; minimo?:number; maximo?:number; opcoes?:string[] }
 type Estilo = EstiloInfo & { descricao:string; padrao:boolean; aprovacao?:boolean; campos?:CampoEstilo[] }
 type Pedido = { id:string; criado_em:string; atualizado_em:string; estilo:string; estilo_nome:string; ideia:string; roteiro:string; status:string; status_rotulo:string; status_exibicao?:string; etapa_indice?:number; etapa_nome?:string; etapas_concluidas?:number[]; proximo_passo?:string; aguardando_agente?:boolean; mensagem:string; custo_ia:number|null; custo_gpu:number|null; custo_bolso:number|null; arquivo_url:string|null; folha_url:string|null; previa_url?:string|null; capa_url?:string|null; extras?:Record<string,string|number>; perfil_id?:string; perfil_nome?:string; autorizacao_pergunta?:string; espera_texto?:string; resposta_etapa?:string; resposta_texto?:string; resposta_por?:string; usuario_id?:string; agente_nome?:string; tempo_parado_min?:number|null; precisa_atencao?:boolean; atencao_motivo?:string; prioridade?:number; prioridade_alta?:boolean; prioridade_rotulo?:string; posicao_fila?:number|null; posicao_rotulo?:string; posicao_agente?:number|null; posicao_agente_rotulo?:string; agente_chave?:string; gerando_agora?:boolean; solicitacoes?:Solicitacao[]; solicitacao_atual?:Solicitacao|null }
@@ -59,6 +61,7 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
  const [selecionadoId,setSelecionadoId]=useState(()=>sessionStorage.getItem('mordomo-video')||'')
  const [detalheAberto,setDetalheAberto]=useState(false);const [ajuste,setAjuste]=useState('')
  const [donoFiltro,setDonoFiltro]=useState('');const [logAdmin,setLogAdmin]=useState<LogAdmin[]>([])
+ const [vozesLista,setVozesLista]=useState<Voz[]>([]);const [vozesAviso,setVozesAviso]=useState('');const [elencoVoz,setElencoVoz]=useState<PapelVoz[]>([{papel:'Narrador',tipo:'narrador',falas:0,caracteres:0,voz_provedor:'piper',voz_id:'',voz_nome:''}]);const [vozFallback,setVozFallback]=useState(false);const [elStatus,setElStatus]=useState<any>(null);const [elMsg,setElMsg]=useState('')
  const [atualizadoAs,setAtualizadoAs]=useState<Date|null>(null);const [agoraTick,setAgoraTick]=useState(Date.now());const [enviandoResposta,setEnviandoResposta]=useState('');const [busca,setBusca]=useState(()=>sessionStorage.getItem('mordomo-busca')||'')
  const [filtroStatus,setFiltroStatus]=useState(sessionStorage.getItem('mordomo-status')||'todos')
  const [pastaEstilo,setPastaEstilo]=useState(sessionStorage.getItem('mordomo-pasta-estilo')||'')
@@ -73,13 +76,19 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
  useEffect(()=>{carregarRef.current()},[])
  useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
  useEffect(()=>{const t=setInterval(()=>setAgoraTick(Date.now()),1000);return()=>clearInterval(t)},[])
- const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(e.currentTarget)});e.currentTarget.reset();setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true)}ir('videos')}catch(x:any){setMsg(x.message)}}
+ const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true)}ir('videos')}catch(x:any){setMsg(x.message)}}
  const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
  const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
  const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
- const criarPerfil=async(e:any)=>{e.preventDefault();try{const d=await api('/api/perfis',{method:'POST',body:new FormData(e.currentTarget)});e.currentTarget.reset();setMsg('Perfil e agente criados: '+d.perfil.nome+' · '+d.perfil.agente_nome);await carregar();escolherPerfil(d.perfil.id)}catch(x:any){setMsg(x.message)}}
- const criarUsuario=async(e:any)=>{e.preventDefault();try{const d=await api('/api/usuarios',{method:'POST',body:new FormData(e.currentTarget)});e.currentTarget.reset();setMsg('Usuário criado: '+d.usuario.nome+' ('+d.usuario.login+')');carregar()}catch(x:any){setMsg(x.message)}}
- const gerenciarUsuario=async(login:string,acao:string,e?:any,campos?:Record<string,string>)=>{e?.preventDefault();const fd=e?new FormData(e.currentTarget):new FormData();Object.entries(campos||{}).forEach(([k,v])=>fd.append(k,v));try{const d=await api(`/api/usuarios/${login}/${acao}`,{method:'POST',body:fd});setUsuarios(d.usuarios||usuarios);setMsg('Pronto: usuário '+login+' atualizado.');e?.currentTarget.reset();carregar()}catch(x:any){setMsg(x.message)}}
+ const criarPerfil=async(e:any)=>{e.preventDefault();const form=e.currentTarget;try{const d=await api('/api/perfis',{method:'POST',body:new FormData(form)});form.reset();setMsg('Perfil e agente criados: '+d.perfil.nome+' · '+d.perfil.agente_nome);await carregar();escolherPerfil(d.perfil.id)}catch(x:any){setMsg(x.message)}}
+ const criarUsuario=async(e:any)=>{e.preventDefault();const form=e.currentTarget;try{const d=await api('/api/usuarios',{method:'POST',body:new FormData(form)});form.reset();setMsg('Usuário criado: '+d.usuario.nome+' ('+d.usuario.login+')');carregar()}catch(x:any){setMsg(x.message)}}
+ const gerenciarUsuario=async(login:string,acao:string,e?:any,campos?:Record<string,string>)=>{e?.preventDefault();const form=e?.currentTarget;const fd=form?new FormData(form):new FormData();Object.entries(campos||{}).forEach(([k,v])=>fd.append(k,v));try{const d=await api(`/api/usuarios/${login}/${acao}`,{method:'POST',body:fd});setUsuarios(d.usuarios||usuarios);setMsg('Pronto: usuário '+login+' atualizado.');if(acao==='senha'||acao==='remover')form?.reset();carregar()}catch(x:any){setMsg(x.message)}}
+ const carregarVozes=async()=>{try{const d=await api('/api/vozes');setVozesLista(d.vozes||[]);setVozesAviso(d.aviso||'')}catch(x:any){setVozesAviso(x.message)}}
+ const carregarEl=async()=>{try{setElStatus(await api('/api/admin/elevenlabs'))}catch(x:any){setElMsg(x.message)}}
+ useEffect(()=>{if(secao==='novo')carregarVozes();if(secao==='configuracoes')carregarEl()},[secao])
+ const analisarVozes=async(form:HTMLFormElement)=>{const fd=new FormData(form);const a=new FormData();a.append('roteiro',String(fd.get('roteiro')||''));a.append('ideia',String(fd.get('ideia')||''));try{const d=await api('/api/vozes/analisar',{method:'POST',body:a});const papeis=(d.papeis||[]).map((x:any)=>({papel:x.papel,tipo:x.tipo,falas:x.falas||0,caracteres:x.caracteres||0,voz_provedor:'piper',voz_id:'',voz_nome:''}));if(papeis.length)setElencoVoz(papeis);setMsg(papeis.length?`Vozes: ${papeis.length} papel(is) detectado(s). Escolha a voz de cada um.`:'Nenhum papel detectado.');carregarVozes()}catch(x:any){setMsg(x.message)}}
+ const custoVozes=elencoVoz.reduce((t,x)=>t+(x.voz_provedor==='elevenlabs'?(x.caracteres||0)*0.00008:0),0)
+ const elAcao=async(acao:string,e?:any)=>{e?.preventDefault();const form=e?.currentTarget;try{const d=await api('/api/admin/elevenlabs/'+acao,{method:'POST',body:form?new FormData(form):new FormData()});form?.reset();setElMsg(acao==='testar'?(d.ok?`Conexão ok: ${d.total_vozes} voz(es) na conta.`:(d.aviso||'Teste não passou. Confira a chave inteira, com 51 caracteres.')):acao==='remover'?'Chave removida do servidor.':'Chave salva no servidor. Agora teste a conexão.');await carregarEl();carregarVozes()}catch(x:any){setElMsg(x.message)}}
  const mudarPrioridade=async(id:string,direcao:string)=>{const fd=new FormData();fd.append('direcao',direcao);try{const d=await api(`/api/pedidos/${id}/prioridade`,{method:'POST',body:fd});setMsg(direcao==='subir'?'Prioridade subida. Ele anda na frente no próximo da fila.':'Prioridade descida.');await carregar()}catch(x:any){setMsg(x.message)}}
  const responder=async(id:string,decisao:string)=>{const texto=ajuste;const ehAutorizacao=pedidos.find(p=>p.id===id)?.status==='aguardando_autorizacao';setEnviandoResposta(decisao);setMsg(ehAutorizacao?(decisao==='aprovar'?'Enviando: eu autorizo…':'Enviando: não autorizo…'):decisao==='pedir_ajuste'?'Enviando seu ajuste…':'Registrando sua resposta…');
   setPedidos(ps=>ps.map(p=>p.id===id?{...p,...(decisao==='nao_aprovar'?{}:{status:'na_fila',resposta_etapa:(p.status==='aguardando_autorizacao'?'aprovar':p.status.replace('aguardando_','')+':'+decisao),etapa_indice:p.status==='aguardando_roteiro'?(decisao==='aprovar'?3:1):p.status==='aguardando_previa'?(decisao==='aprovar'?5:3):3,status_exibicao:decisao==='aprovar'?(p.status==='aguardando_roteiro'?'Roteiro aprovado · aguardando agente':p.status==='aguardando_previa'?'Prévia aprovada · aguardando agente':'Autorizado · aguardando agente'):'Ajuste pedido · aguardando agente',proximo_passo:'Aguardando o agente retomar, com prioridade.'}),solicitacao_atual:{id:'local',criado_em:new Date().toISOString(),atualizado_em:new Date().toISOString(),etapa:p.status.replace('aguardando_',''),etapa_rotulo:'',decisao,decisao_rotulo:ehAutorizacao?(decisao==='aprovar'?'Eu autorizo':'Não autorizo'):decisao==='pedir_ajuste'?'Ajuste pedido':decisao==='aprovar'?'Aprovação':'Não aprovação',texto,estado:'enviada',estado_exibicao:'enviada',estado_rotulo:'Enviada',tempo_decorrido_min:0,proxima_acao:'Esperar o agente receber. A tela atualiza sozinha.',linha_do_tempo:[{estado:'enviada',rotulo:'Você enviou',em:new Date().toISOString()},{estado:'recebida',rotulo:'Agente recebeu',em:''},{estado:'lida',rotulo:'Agente leu',em:''},{estado:'em_execucao',rotulo:'Em execução',em:''},{estado:'concluida',rotulo:'Concluída',em:''}]}}:p))
@@ -285,6 +294,21 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
             :<input className="input" name={c.nome} type={c.tipo==='numero'?'number':c.tipo==='cor'?'color':'text'} min={c.minimo} max={c.maximo} defaultValue={String(c.padrao??'')}/>}
           </Field>)}</div>
         </>:null}
+        <div className="notice" style={{display:'block'}}><b>Vozes do vídeo</b><p className="help">Analise o roteiro para separar narrador e cada personagem com fala. Piper é local e gratuito. ElevenLabs cobra por caractere, teto de US$ 1 por vídeo. A mesma voz pode ser reaproveitada.</p>
+        <Button type="button" size="sm" onClick={e=>analisarVozes((e.currentTarget as HTMLElement).closest('form') as HTMLFormElement)}>Analisar vozes do roteiro</Button>
+        {vozesAviso&&<p className="help">{vozesAviso}</p>}
+        {elencoVoz.map((x,i)=><div key={i} className="form-grid" style={{marginTop:10}}>
+          <Field label={`Papel${x.falas?` · ${x.falas} fala(s) · ${x.caracteres||0} caracteres`:''}`}><input className="input" value={x.papel} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,papel:e.target.value}:y))}/></Field>
+          <Field label="Provedor"><select className="select" value={x.voz_provedor} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,voz_provedor:e.target.value}:y))}><option value="piper">Piper local gratuito</option><option value="elevenlabs">ElevenLabs</option></select></Field>
+          {x.voz_provedor==='elevenlabs'&&<Field label="Voz ElevenLabs"><select className="select" value={x.voz_id} onChange={e=>{const v=vozesLista.find(v=>v.id===e.target.value);setElencoVoz(el=>el.map((y,j)=>j===i?{...y,voz_id:e.target.value,voz_nome:v?.nome||''}:y))}}><option value="">Escolha uma voz</option>{vozesLista.map(v=><option key={v.id} value={v.id}>{v.nome}{v.idioma?` · ${v.idioma}`:''}</option>)}</select></Field>}
+          {x.voz_provedor==='elevenlabs'&&vozesLista.find(v=>v.id===x.voz_id)?.preview_url&&<audio controls preload="none" src={vozesLista.find(v=>v.id===x.voz_id)?.preview_url} style={{width:'100%'}}/>}
+        </div>)}
+        <div className="kpi-bar" style={{marginTop:10}}><Button type="button" size="sm" onClick={()=>setElencoVoz(el=>[...el,{papel:'Personagem '+(el.length),tipo:'personagem',falas:0,caracteres:0,voz_provedor:'piper',voz_id:'',voz_nome:''}])}>Adicionar papel</Button>
+        <span className="badge">Custo estimado ElevenLabs: US$ {custoVozes.toFixed(4).replace('.',',')}</span>{custoVozes>1&&<span className="badge err">Acima do teto de US$ 1 por vídeo</span>}</div>
+        <label className="help" style={{display:'block',marginTop:8}}><input type="checkbox" checked={vozFallback} onChange={e=>setVozFallback(e.target.checked)}/> Se a ElevenLabs falhar, pode usar Piper declarando no status</label>
+        <input type="hidden" name="voz_elenco" value={JSON.stringify(elencoVoz.map(x=>({...x,voz_fallback_piper:vozFallback?'sim':''})))}/>
+        <input type="hidden" name="voz_provedor" value={elencoVoz[0]?.voz_provedor||'piper'}/><input type="hidden" name="voz_id" value={elencoVoz[0]?.voz_id||''}/><input type="hidden" name="voz_nome" value={elencoVoz[0]?.voz_nome||''}/><input type="hidden" name="voz_fallback_piper" value={vozFallback?'1':''}/>
+        </div>
         <Button variant="primary" type="submit" className="main-action"><Sparkles size={17}/> Pedir vídeo</Button>
       </form>
     </Card>
@@ -368,6 +392,19 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
         </details>}
       </Card>)}</div>
     </div>}
+  </>}
+
+  {secao==='configuracoes'&&<>
+    {cabecalho('Configurações','Ajustes do sistema, só admin.')}
+    <Card className="section form-card"><h2>ElevenLabs (narração)</h2>
+    <p className="hint">A chave fica só no servidor, como variável de ambiente do sistema que gera os vídeos. Cole aqui direto, nunca no chat. Depois de salvar ela nunca aparece de volta, só o status. A chave inteira tem 51 caracteres.</p>
+    <p>Status: <b>{elStatus?(elStatus.configurado?`configurada ${elStatus.mascara||''} · fonte: ${elStatus.fonte||'servidor'}`:'não configurada'):'carregando…'}</b></p>
+    <form onSubmit={e=>elAcao('salvar',e)}><Field label="Chave da ElevenLabs (campo de senha, write-only)"><input className="input" name="chave" type="password" required autoComplete="off" placeholder="Cole a chave inteira, 51 caracteres"/></Field>
+    <Button variant="primary" type="submit">Salvar chave no servidor</Button></form>
+    <div className="kpi-bar" style={{marginTop:12}}><Button type="button" onClick={()=>elAcao('testar')}>Testar conexão (lista vozes, sem gerar áudio)</Button>
+    <Button type="button" variant="ghost" onClick={()=>{if(confirm('Remover a chave do servidor?'))elAcao('remover')}}>Remover chave</Button></div>
+    {elMsg&&<p className="help" role="status">{elMsg}</p>}
+    </Card>
   </>}
 
   {secao==='recados'&&<>

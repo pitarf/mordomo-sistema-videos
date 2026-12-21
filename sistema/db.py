@@ -88,7 +88,8 @@ class Banco:
             """)
             colunas_lote = [r[1] for r in c.execute(
                 "PRAGMA table_info(lote_itens)")]
-            for coluna in ("transcricao", "variantes_json"):
+            for coluna in ("transcricao", "variantes_json",
+                           "transcricao_segmentos_json"):
                 if coluna not in colunas_lote:
                     c.execute(f"ALTER TABLE lote_itens ADD COLUMN "
                               f"{coluna} TEXT DEFAULT ''")

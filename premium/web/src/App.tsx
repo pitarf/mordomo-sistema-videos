@@ -273,7 +273,8 @@ function EditorLote({dados,recarregar}:any){
  <Button size="sm" variant="ghost" type="button" onClick={async()=>{await post(`/api/presets/${p.id}/apagar`,new FormData());recarregar()}}><Trash2 size={14}/></Button></p>)}
  <Button size="sm" type="button" onClick={salvarPreset}>Salvar pré-definição</Button></div>
  <div style={{marginTop:18,display:aba==='Legendas'?'block':'none'}}><Field label="Transcrições (blocos separados por ---)"><textarea className="textarea" name="transcricoes" rows={5}/></Field>
- <p className="small muted">Descrição do post gerada por vídeo, pronta para copiar.</p></div>
+ <Field label="Legenda sincronizada da transcrição"><select className="select" name="legenda_sincronizada" defaultValue="1"><option value="1">Ligada, queimada no vídeo</option><option value="0">Desligada</option></select></Field>
+ <p className="small muted">Ao processar, o sistema transcreve o áudio real localmente, gera a descrição pelo conteúdo e queima a legenda sincronizada.</p></div>
  <div style={{marginTop:18,display:aba==='Extras'?'block':'none'}}><Field label="Canais de destino · Nome | @ | #cor | rodapé | nome"><textarea className="textarea" name="canais_destino" rows={3}/></Field>
  <Field label="Velocidade"><select className="select" name="velocidade"><option value="1.0">Normal</option><option value="1.02">1.02x</option><option value="1.05">1.05x</option></select></Field>
  <input type="hidden" name="limpar_metadados" value="1"/></div>
@@ -314,6 +315,7 @@ function EditorLote({dados,recarregar}:any){
  <Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(v.descricao||'')}><Copy size={14}/> Descrição {v.canal}</Button></span>)}
  {!i.variantes?.length&&i.descricao_post&&<Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(i.descricao_post)}><Copy size={14}/> Copiar descrição</Button>}</div>
  {i.descricao_post&&<textarea className="textarea" readOnly rows={5} value={i.descricao_post} style={{marginTop:10}}/>}</div>)}
+ <Field label="Legenda sincronizada da transcrição"><select className="select" name="legenda_sincronizada" defaultValue={detalhe.lote.config?.legenda_sincronizada===false||detalhe.lote.config?.legenda_sincronizada==='0'?'0':'1'}><option value="1">Ligada, queimada no vídeo</option><option value="0">Desligada</option></select></Field>
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
  <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
  </Card></div></div>

@@ -14,10 +14,17 @@ ffmpeg (custo zero, sem API):
 3. anti-duplicidade opcional: velocidade (1.02x padrão), espelhar e
    limpar metadados. São transformações no arquivo, sem promessa de
    furar detecção de nenhuma plataforma;
-4. processa todos em sequência, gera prévia antes/depois por item,
-   descrição do post por vídeo e ZIP final (montado na camada web).
+4. transcreve o áudio real de cada vídeo localmente (faster-whisper,
+   sistema/transcricao.py), grava a transcrição no item, gera a
+   descrição do post pelo conteúdo falado e, se ligado na config,
+   queima legenda sincronizada com a fala no vídeo editado;
+5. processa todos em sequência, gera prévia antes/depois por item e
+   ZIP final (montado na camada web).
 
-Tudo determinístico e local. Nenhuma rede, nenhuma IA, nenhum gasto.
+Tudo local. Nenhuma rede, nenhum gasto: a transcrição é o modelo
+rodando na própria máquina, e sem fala/modelo o item declara isso em
+vez de inventar texto (a caption importada do Garimpo não vira
+transcrição nem descrição).
 """
 import json
 import os
@@ -25,8 +32,10 @@ import re
 import statistics
 import subprocess
 import textwrap
+import unicodedata
 
-from .parte2 import gerar_descricao, normalizar_arroba
+from .parte2 import normalizar_arroba, palavras_chave
+from .transcricao import segmentos_para_srt, transcrever_video
 
 MAX_VIDEOS_LOTE = 50
 MAX_FOTO_BYTES = 20 * 1024 * 1024
@@ -170,6 +179,12 @@ def config_padrao() -> dict:
         "legendas": False,
         "legenda_tamanho": 30,
         "legenda_pos_y": 78,       # %
+        # Transcrição do áudio real + legenda sincronizada com a fala.
+        # legenda_tamanho/legenda_pos_y valem para as duas legendas.
+        "transcrever_audio": True,
+        "legenda_sincronizada": True,
+        "modelo_transcricao": "base",   # base | small (local, custo zero)
+        "idioma_transcricao": "pt",     # pt | auto
         # Aba Extras: anti-duplicidade
         "anti_duplicidade": True,
         "velocidade": 1.02,
@@ -220,8 +235,14 @@ def normalizar_config(bruto: dict | None) -> dict:
     for chave in ("remover_bordas", "headline", "perfil", "selo",
                   "marca_dagua", "espelhar", "limpar_metadados",
                   "titulo_contorno", "titulo_fundo", "inferior_contorno",
-                  "inferior_fundo", "legendas", "anti_duplicidade"):
+                  "inferior_fundo", "legendas", "anti_duplicidade",
+                  "transcrever_audio", "legenda_sincronizada"):
         cfg[chave] = bool(cfg[chave])
+    if cfg["modelo_transcricao"] not in ("base", "small"):
+        cfg["modelo_transcricao"] = "base"
+    idioma = str(cfg["idioma_transcricao"] or "pt").strip().lower()
+    cfg["idioma_transcricao"] = idioma if re.fullmatch(
+        r"[a-z]{2,3}|auto", idioma) else "pt"
     if not cfg["anti_duplicidade"]:
         cfg["velocidade"] = 1.0
         cfg["espelhar"] = False
@@ -498,7 +519,7 @@ def posicao_marca(cfg, largura=None, altura=None):
 
 
 def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
-                  caixa=None, logo=""):
+                  caixa=None, logo="", legenda_sincronizada_ativa=False):
     """PNG transparente do canvas: perfil no topo, headline abaixo,
     rodapé sobre a parte baixa do vídeo (layout dos prints)."""
     W, H = cfg["largura"], cfg["altura"]
@@ -565,7 +586,10 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
             contorno=cfg["titulo_contorno"],
             fundo_texto=cfg["titulo_fundo"]))
     # -- legenda queimada (headline como legenda, sem transcrição) ------
-    if cfg["legendas"] and headline.strip():
+    # Com a legenda sincronizada ativa, a estática sai: as duas ocupam a
+    # mesma faixa e a fala sincronizada é a que vale.
+    if cfg["legendas"] and headline.strip() \
+            and not legenda_sincronizada_ativa:
         tamanho = int(cfg["legenda_tamanho"] * W / 620)
         texto = _quebrar(headline, int(W * 0.86), tamanho)
         arq = os.path.join(pasta_tmp, "legenda.txt")
@@ -630,6 +654,127 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
     return destino_png
 
 
+# -- legenda sincronizada (ASS queimado sobre o overlay) --------------------
+
+def cues_legenda(segmentos, velocidade=1.0, max_caracteres=42):
+    """Segmentos -> cues curtos sincronizados [(inicio, fim, texto)].
+
+    Segmento longo quebra em cues de até ``max_caracteres``, com o
+    tempo de cada cue vindo dos timestamps por palavra quando existem
+    (senão, proporcional ao tamanho do pedaço). A velocidade do lote
+    (1.02x) encurta os tempos para acompanhar o vídeo editado.
+    """
+    velocidade = float(velocidade or 1.0) or 1.0
+    cues = []
+    for seg in segmentos or []:
+        texto = str(seg.get("texto") or "").strip()
+        if not texto:
+            continue
+        inicio, fim = float(seg["inicio"]), float(seg["fim"])
+        palavras = seg.get("palavras") or []
+        pedacos = []  # (texto, inicio, fim)
+        if palavras:
+            atual, p_inicio, p_fim = "", None, None
+            for palavra in palavras:
+                candidato = f"{atual} {palavra['palavra']}".strip()
+                if atual and len(candidato) > max_caracteres:
+                    pedacos.append((atual, p_inicio, p_fim))
+                    atual, p_inicio = palavra["palavra"], palavra["inicio"]
+                else:
+                    atual = candidato
+                    if p_inicio is None:
+                        p_inicio = palavra["inicio"]
+                p_fim = palavra["fim"]
+            if atual:
+                pedacos.append((atual, p_inicio, p_fim))
+        else:
+            linhas = textwrap.wrap(texto, max_caracteres) or [texto]
+            total = sum(len(linha) for linha in linhas) or 1
+            cursor = inicio
+            for linha in linhas:
+                duracao = (fim - inicio) * len(linha) / total
+                pedacos.append((linha, cursor, cursor + duracao))
+                cursor += duracao
+        for texto_cue, ini, fim_cue in pedacos:
+            ini = max(inicio, float(ini))
+            fim_cue = min(fim, max(float(fim_cue), ini + 0.4))
+            cues.append((ini / velocidade, fim_cue / velocidade, texto_cue))
+    return cues
+
+
+def _tempo_ass(segundos):
+    segundos = max(0.0, float(segundos))
+    return (f"{int(segundos // 3600)}:{int(segundos % 3600 // 60):02d}:"
+            f"{segundos % 60:05.2f}")
+
+
+def gerar_ass_legenda(segmentos, cfg, velocidade=1.0, caixa=None):
+    """ASS básico e legível, dentro da tela, na faixa da legenda.
+
+    Fonte grande branca com contorno e caixa escura semitransparente,
+    centrada, com margem lateral de 6% e posição vertical vinda de
+    ``legenda_pos_y`` (a mesma faixa da legenda estática, abaixo da
+    headline/perfil e acima do rodapé). Devolve '' sem segmentos.
+    """
+    W, H = cfg["largura"], cfg["altura"]
+    tamanho = max(18, int(cfg["legenda_tamanho"] * W / 620))
+    margem_x = int(W * 0.06)
+    # cue cabe em até 2 linhas na largura útil: nada de texto cortado
+    por_linha = max(12, int((W - 2 * margem_x) / (tamanho * 0.58)))
+    cues = cues_legenda(segmentos, velocidade,
+                        max_caracteres=por_linha * 2)
+    if not cues:
+        return ""
+    # legenda_pos_y é o topo da faixa; no ASS (alinhamento inferior) a
+    # margem de baixo é o que sobra da tela abaixo da faixa, limitada
+    # para nunca sair da tela nem subir para cima da headline.
+    margem_v = int(H * (100 - cfg["legenda_pos_y"]) / 100) - tamanho
+    if cfg["rodape"]:
+        # nunca cobrir o rodapé do overlay: a legenda sobe para cima dele
+        tamanho_rodape = int(cfg["inferior_tamanho"] * W / 620)
+        if cfg["inferior_pos_y"] > 0:
+            y_rodape = int(H * cfg["inferior_pos_y"] / 100)
+        elif caixa:
+            y_rodape = caixa["y"] + caixa["h"] - tamanho_rodape \
+                - int(H * 0.022)
+        else:
+            y_rodape = H
+        margem_v = max(margem_v, H - y_rodape + 12)
+    margem_v = min(max(24, margem_v), int(H * 0.5))
+    linhas = [
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {W}",
+        f"PlayResY: {H}",
+        "WrapStyle: 0",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
+        "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Legenda,DejaVu Sans,{tamanho},&H00FFFFFF,&H00FFFFFF,"
+        f"&H00000000,&H96000000,-1,0,0,0,100,100,0,0,3,3,1,2,"
+        f"{margem_x},{margem_x},{margem_v},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
+        "MarginV, Effect, Text",
+    ]
+    for inicio, fim, texto in cues:
+        texto = texto.replace("{", "(").replace("}", ")")
+        quebrado = "\\N".join(textwrap.wrap(texto, por_linha))
+        linhas.append(
+            f"Dialogue: 0,{_tempo_ass(inicio)},{_tempo_ass(fim)},"
+            f"Legenda,,0,0,0,,{quebrado}")
+    return "\n".join(linhas) + "\n"
+
+
+def _escapar_caminho_filtro(caminho):
+    return (caminho.replace("\\", "/").replace(":", "\\:")
+            .replace("'", "\\'"))
+
+
 # -- processamento de um item ----------------------------------------------
 
 def _filtro_base(cfg, crop, info):
@@ -675,8 +820,14 @@ def _filtro_base(cfg, crop, info):
 
 
 def processar_item(origem, destino, cfg, headline="", crop=None,
-                   foto_perfil="", pasta_tmp=None, logo=""):
-    """Edita um vídeo do lote. Devolve dict com o que foi aplicado."""
+                   foto_perfil="", pasta_tmp=None, logo="",
+                   segmentos=None):
+    """Edita um vídeo do lote. Devolve dict com o que foi aplicado.
+
+    ``segmentos`` é a transcrição do áudio real (sistema/transcricao.py);
+    com ``legenda_sincronizada`` ligada na config, a fala vira legenda
+    ASS queimada sobre o overlay (headline/perfil/rodapé continuam).
+    """
     cfg = normalizar_config(cfg)
     info = sondar(origem)
     if crop is None and cfg["remover_bordas"]:
@@ -684,10 +835,16 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
     pasta_tmp = pasta_tmp or os.path.dirname(destino)
     os.makedirs(pasta_tmp, exist_ok=True)
     grafo_base, caixa, usa_imagem = _filtro_base(cfg, crop, info)
+    velocidade = cfg["velocidade"]
+    eh_video = info.get("tipo_midia") != "foto"
+    ass_legenda = ""
+    if eh_video and cfg["legenda_sincronizada"] and segmentos:
+        ass_legenda = gerar_ass_legenda(segmentos, cfg, velocidade,
+                                        caixa=caixa)
     overlay = os.path.join(pasta_tmp, "overlay-lote.png")
     gerar_overlay(overlay, cfg, headline, pasta_tmp, foto_perfil,
-                  caixa=caixa, logo=logo or cfg.get("logo") or "")
-    velocidade = cfg["velocidade"]
+                  caixa=caixa, logo=logo or cfg.get("logo") or "",
+                  legenda_sincronizada_ativa=bool(ass_legenda))
     if info.get("tipo_midia") == "foto":
         grafo = grafo_base + ";[base][1:v]overlay=0:0[out]"
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", origem, "-i", overlay]
@@ -701,27 +858,51 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
         return {"crop": crop, "info": info, "caixa": caixa,
                 "tipo_midia": "foto", "velocidade": 1.0,
                 "espelhar": cfg["espelhar"],
+                "legenda_sincronizada": False,
                 "metadados_limpos": cfg["limpar_metadados"]}
     pos = f"setpts=PTS/{velocidade}" if abs(velocidade - 1.0) > 0.001 else "null"
-    grafo = grafo_base + f";[base]{pos}[vel];[vel][1:v]overlay=0:0:shortest=1[out]"
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", origem, "-loop", "1",
-           "-i", overlay]
-    if usa_imagem:
-        cmd += ["-loop", "1", "-i", cfg["imagem_fundo"]]
-    cmd += ["-filter_complex", grafo, "-map", "[out]"]
-    if info["audio"]:
-        if abs(velocidade - 1.0) > 0.001:
-            cmd += ["-filter:a", f"atempo={velocidade}"]
-        cmd += ["-map", "0:a", "-c:a", "aac", "-b:a", "160k"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-            "-pix_fmt", "yuv420p", "-r", "30"]
-    if cfg["limpar_metadados"]:
-        cmd += ["-map_metadata", "-1", "-map_chapters", "-1"]
-    cmd += ["-movflags", "+faststart", destino]
-    _rodar(cmd)
+    grafo_sem_legenda = (grafo_base + f";[base]{pos}[vel];"
+                         "[vel][1:v]overlay=0:0:shortest=1[out]")
+
+    def _comando(grafo):
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", origem, "-loop", "1",
+               "-i", overlay]
+        if usa_imagem:
+            cmd += ["-loop", "1", "-i", cfg["imagem_fundo"]]
+        cmd += ["-filter_complex", grafo, "-map", "[out]"]
+        if info["audio"]:
+            if abs(velocidade - 1.0) > 0.001:
+                cmd += ["-filter:a", f"atempo={velocidade}"]
+            cmd += ["-map", "0:a", "-c:a", "aac", "-b:a", "160k"]
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                "-pix_fmt", "yuv420p", "-r", "30"]
+        if cfg["limpar_metadados"]:
+            cmd += ["-map_metadata", "-1", "-map_chapters", "-1"]
+        cmd += ["-movflags", "+faststart", destino]
+        return cmd
+
+    legenda_aplicada = False
+    if ass_legenda:
+        caminho_ass = os.path.join(pasta_tmp, "legenda-sincronizada.ass")
+        with open(caminho_ass, "w", encoding="utf-8") as f:
+            f.write(ass_legenda)
+        grafo = (grafo_base + f";[base]{pos}[vel];"
+                 "[vel][1:v]overlay=0:0:shortest=1[com_overlay];"
+                 f"[com_overlay]ass=filename="
+                 f"'{_escapar_caminho_filtro(caminho_ass)}'[out]")
+        try:
+            _rodar(_comando(grafo))
+            legenda_aplicada = True
+        except RuntimeError:
+            # ffmpeg sem libass ou ASS rejeitado: o vídeo sai sem a
+            # legenda sincronizada em vez de o item falhar inteiro.
+            _rodar(_comando(grafo_sem_legenda))
+    else:
+        _rodar(_comando(grafo_sem_legenda))
     return {"crop": crop, "info": info, "caixa": caixa, "tipo_midia": "video",
             "velocidade": velocidade,
             "espelhar": cfg["espelhar"],
+            "legenda_sincronizada": legenda_aplicada,
             "metadados_limpos": cfg["limpar_metadados"]}
 
 
@@ -739,21 +920,116 @@ def extrair_frame(video, destino_jpg, instante=None, crop=None):
     return destino_jpg
 
 
-def descricao_item(headline, cfg, nome_original="", transcricao="",
-                   canal=None):
-    """Descrição por vídeo/canal, do título + transcrição que ele deu.
+def parece_caption_spam(texto):
+    """Caption de rede social (Garimpo) disfarçada de transcrição?
 
-    Determinística, custo zero, sem IA: gancho, transcrição como texto
-    pesquisável, chamada, segue o @ do canal de destino, palavras-chave
-    e hashtags. Pronta para copiar.
+    O campo ``transcricao`` do item nasce, no Garimpo, com a caption
+    do post de origem: hashtags, @ de terceiros, link, chamada para
+    seguir/compartilhar. Isso não é fala do vídeo e não pode virar
+    descrição. Texto limpo digitado pelo usuário não casa aqui.
+    """
+    texto = (texto or "").strip()
+    if not texto:
+        return False
+    hashtags = len(re.findall(r"#\w+", texto))
+    pontos = 0
+    if hashtags >= 2:
+        pontos += 2
+    elif hashtags == 1:
+        pontos += 1
+    if re.search(r"https?://|www\.|\.com\.br\b", texto, re.I):
+        pontos += 2
+    if re.search(r"@[\w.]{2,}", texto):
+        pontos += 1
+    if re.search(r"link na bio|segue (o|a|lá|ai|aí)|compartilha|"
+                 r"salva (esse|este)|marca (um|uma|o|a) amigo|"
+                 r"comenta (aqui|aí|ai)", texto, re.I):
+        pontos += 1
+    if len(re.findall(r"[\U0001F300-\U0001FAFF☀-➿]", texto)) >= 3:
+        pontos += 1
+    return pontos >= 2
+
+
+def _sem_acento(texto):
+    return "".join(c for c in unicodedata.normalize("NFKD", texto)
+                   if not unicodedata.combining(c))
+
+
+def _frases(texto):
+    texto = re.sub(r"\s+", " ", (texto or "")).strip()
+    if not texto:
+        return []
+    return [f.strip() for f in re.findall(r"[^.!?…]+[.!?…]*", texto)
+            if f.strip()]
+
+
+def _resumo_fiel(transcricao, gancho="", limite=560):
+    """Resumo extrativo: frases reais da fala, na ordem, sem inventar.
+
+    Pula a frase que já é o gancho e corta no limite de caracteres
+    com reticências, para a descrição não virar a transcrição inteira.
+    """
+    escolhidas, total = [], 0
+    for frase in _frases(transcricao):
+        if gancho and frase.lower().strip(".!?") == \
+                gancho.lower().strip(".!?"):
+            continue
+        if escolhidas and total + len(frase) + 1 > limite:
+            escolhidas.append("…")
+            break
+        escolhidas.append(frase)
+        total += len(frase) + 1
+    return " ".join(escolhidas).strip()
+
+
+# Declaração honesta quando não há fala para descrever: a descrição
+# diz o que aconteceu em vez de inventar conteúdo do vídeo.
+_DECLARACAO_SEM_FALA = {
+    "sem_fala": "Vídeo sem fala detectada na transcrição automática.",
+    "indisponivel": "Transcrição automática indisponível neste servidor; "
+                    "descrição gerada só pelo título, sem inventar o "
+                    "conteúdo do vídeo.",
+    "erro": "Não consegui transcrever o áudio deste vídeo; descrição "
+            "gerada só pelo título, sem inventar o conteúdo.",
+}
+
+
+def descricao_item(headline, cfg, nome_original="", transcricao="",
+                   canal=None, status_transcricao=""):
+    """Descrição do post pelo conteúdo falado, por vídeo/canal.
+
+    Determinística, custo zero, sem IA: gancho (headline ou primeira
+    frase da fala), resumo fiel extrativo da transcrição, chamada para
+    comentar e seguir o @ do canal, palavras-chave e hashtags do tema
+    falado. ``status_transcricao``: ``ok``/``manual`` com texto;
+    ``sem_fala``/``indisponivel``/``erro`` declaram a ausência de fala
+    sem inventar; vazio mantém o comportamento antigo (texto dado).
     """
     cfg = config_canal(cfg, canal)
     titulo = (headline or "").strip() or re.sub(
         r"[-_]+", " ", os.path.splitext(nome_original)[0]).strip()
-    video = {"ideia": titulo, "titulo": titulo,
-             "roteiro": (transcricao or "").strip()[:4000],
-             "arroba": cfg.get("arroba", "")}
-    return gerar_descricao(video, None, None)
+    texto = re.sub(r"\s+", " ", (transcricao or "")).strip()[:4000]
+    frases = _frases(texto)
+    gancho = titulo or (frases[0] if frases else "")
+    linhas = []
+    if gancho:
+        linhas += [gancho if gancho.endswith(("?", "!", ".", "…"))
+                   else gancho + "!", ""]
+    if texto:
+        resumo = _resumo_fiel(texto, gancho=gancho)
+        if resumo:
+            linhas += [resumo, ""]
+    elif status_transcricao in _DECLARACAO_SEM_FALA:
+        linhas += [_DECLARACAO_SEM_FALA[status_transcricao], ""]
+    linhas.append("O que você achou? Comenta aqui embaixo 👇")
+    if cfg.get("arroba"):
+        linhas.append(f"Segue {cfg['arroba']} para mais vídeos assim.")
+    chaves = palavras_chave(f"{titulo} {texto}")
+    if chaves:
+        linhas += ["", "Palavras-chave: " + ", ".join(chaves)]
+        hashtags = ["#" + _sem_acento(c) for c in chaves[:6]]
+        linhas += ["", " ".join(hashtags)]
+    return "\n".join(linhas).strip() + "\n"
 
 
 def nome_seguro(nome, padrao="video"):
@@ -786,6 +1062,65 @@ def preparar_item(banco, item, cfg):
         return None
 
 
+def _conteudo_do_item(banco, item, cfg, info, pasta):
+    """Transcreve o áudio real e decide o texto que vale para o item.
+
+    Devolve (texto, status, segmentos). Regras:
+    - fala detectada: a transcrição real substitui o campo
+      ``transcricao`` (a caption do Garimpo sai) e manda na descrição
+      e na legenda sincronizada;
+    - sem fala / modelo indisponível: caption spam é descartada e o
+      campo é limpo, com declaração na descrição; texto limpo que o
+      usuário digitou é mantido como manual;
+    - foto ou transcrição desligada: mantém texto limpo, descarta spam.
+    O resultado é gravado no banco na hora, mesmo se o render falhar.
+    """
+    existente = (item.get("transcricao") or "").strip()
+    segmentos = []
+    if info.get("tipo_midia") == "foto":
+        texto = "" if parece_caption_spam(existente) else existente
+        status = "manual" if texto else "foto"
+        resultado = {"status": status, "segmentos": []}
+    elif not cfg["transcrever_audio"]:
+        texto = "" if parece_caption_spam(existente) else existente
+        status = "manual" if texto else ""
+        resultado = {"status": status or "desligada", "segmentos": []}
+    else:
+        banco.atualizar_lote_item(
+            item["id"], status="processando",
+            detalhe_status="transcrevendo o áudio real (local, custo zero)…")
+        resultado = transcrever_video(
+            item["arquivo_original"], modelo=cfg["modelo_transcricao"],
+            idioma=cfg["idioma_transcricao"], pasta_tmp=pasta)
+        if resultado.get("status") == "ok" and resultado.get("texto"):
+            texto, status = resultado["texto"], "ok"
+            segmentos = resultado.get("segmentos") or []
+        elif existente and not parece_caption_spam(existente):
+            texto, status = existente, "manual"
+        else:
+            texto, status = "", resultado.get("status") or "erro"
+    banco.atualizar_lote_item(
+        item["id"], transcricao=texto,
+        transcricao_segmentos_json=json.dumps(
+            {"status": status, "segmentos": segmentos,
+             "idioma": resultado.get("idioma", ""),
+             "modelo": resultado.get("modelo", ""),
+             "detalhe": resultado.get("detalhe", "")},
+            ensure_ascii=False))
+    return texto, status, segmentos
+
+
+_DETALHE_TRANSCRICAO = {
+    "ok": "fala transcrita do áudio real (local)",
+    "manual": "texto manual mantido",
+    "sem_fala": "sem fala detectada",
+    "indisponivel": "transcrição indisponível neste servidor",
+    "erro": "falha ao transcrever o áudio",
+    "foto": "foto, sem transcrição",
+    "": "sem transcrição",
+}
+
+
 def processar_lote(banco, lote_id):
     """Processa todos os itens em sequência; um falhar não derruba o lote."""
     lote = banco.obter_lote(lote_id)
@@ -806,6 +1141,10 @@ def processar_lote(banco, lote_id):
             if crop is None and item.get("crop_json"):
                 crop = json.loads(item["crop_json"])
             pasta = os.path.dirname(item["arquivo_original"])
+            texto_conteudo, status_transcricao, segmentos = \
+                _conteudo_do_item(banco, item, cfg, info, pasta)
+            srt = segmentos_para_srt(segmentos, cfg["velocidade"]) \
+                if segmentos else ""
             canais = cfg.get("canais") or [None]
             variantes = []
             for canal in canais:
@@ -823,10 +1162,11 @@ def processar_lote(banco, lote_id):
                     pasta_canal,
                     nome_seguro(item["nome_original"]) +
                     ("-editado.jpg" if eh_foto else "-editado.mp4"))
-                processar_item(item["arquivo_original"], destino, cfg_canal,
-                               headline=headline, crop=crop,
-                               foto_perfil=lote.get("foto_perfil") or "",
-                               pasta_tmp=pasta_canal)
+                aplicado = processar_item(
+                    item["arquivo_original"], destino, cfg_canal,
+                    headline=headline, crop=crop,
+                    foto_perfil=lote.get("foto_perfil") or "",
+                    pasta_tmp=pasta_canal, segmentos=segmentos)
                 depois_canal = os.path.join(pasta_canal, "depois.jpg")
                 if eh_foto:
                     depois_canal = destino
@@ -834,15 +1174,30 @@ def processar_lote(banco, lote_id):
                     extrair_frame(destino, depois_canal)
                 descricao = descricao_item(
                     headline, cfg, item["nome_original"],
-                    transcricao=item.get("transcricao") or "", canal=canal)
+                    transcricao=texto_conteudo, canal=canal,
+                    status_transcricao=status_transcricao)
                 with open(os.path.join(pasta_canal, "descricao.txt"), "w",
                           encoding="utf-8") as f:
                     f.write(descricao)
-                variantes.append({"canal": nome_canal,
-                                  "arroba": cfg_canal.get("arroba", ""),
-                                  "arquivo": destino,
-                                  "depois": depois_canal,
-                                  "descricao": descricao})
+                with open(os.path.join(pasta_canal, "transcricao.txt"),
+                          "w", encoding="utf-8") as f:
+                    f.write((texto_conteudo or _DECLARACAO_SEM_FALA.get(
+                        status_transcricao, "Sem transcrição.")) + "\n")
+                if srt:
+                    with open(os.path.join(pasta_canal, "transcricao.srt"),
+                              "w", encoding="utf-8") as f:
+                        f.write(srt)
+                variantes.append({
+                    "canal": nome_canal,
+                    "arroba": cfg_canal.get("arroba", ""),
+                    "arquivo": destino,
+                    "depois": depois_canal,
+                    "descricao": descricao,
+                    "transcricao": texto_conteudo,
+                    "transcricao_status": status_transcricao,
+                    "transcricao_srt": srt,
+                    "legenda_sincronizada": bool(
+                        aplicado.get("legenda_sincronizada"))})
             primeira = variantes[0]
             banco.atualizar_lote_item(
                 item["id"], status="pronto",
@@ -850,8 +1205,12 @@ def processar_lote(banco, lote_id):
                 depois=primeira["depois"],
                 descricao_post=primeira["descricao"],
                 variantes_json=json.dumps(variantes, ensure_ascii=False),
-                detalhe_status=(f"{len(variantes)} canal(is) de destino, "
-                                "custo US$ 0"))
+                detalhe_status=(
+                    f"{len(variantes)} canal(is) de destino, custo US$ 0; "
+                    + _DETALHE_TRANSCRICAO.get(status_transcricao,
+                                               status_transcricao)
+                    + ("; legenda sincronizada queimada"
+                       if primeira["legenda_sincronizada"] else "")))
             prontos += 1
         except Exception as exc:
             banco.atualizar_lote_item(item["id"], status="falhou",

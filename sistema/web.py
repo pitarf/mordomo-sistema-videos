@@ -191,6 +191,28 @@ def analisar_multipart(corpo: bytes, tipo_conteudo: str):
     return campos, arquivos
 
 
+def _config_transcricao_do_form(banco, lote, form):
+    """Toggle de legenda/transcrição enviado ao (re)processar o lote.
+
+    A tela de detalhe manda ``legenda_sincronizada`` (1/0) junto do
+    Processar; sem o campo, a config gravada na criação continua valendo.
+    """
+    mudancas = {}
+    for campo in ("legenda_sincronizada", "transcrever_audio"):
+        if campo in form:
+            mudancas[campo] = form.get(campo) == "1"
+    if form.get("modelo_transcricao") in ("base", "small"):
+        mudancas["modelo_transcricao"] = form["modelo_transcricao"]
+    if not mudancas or not lote:
+        return
+    try:
+        cfg = json.loads(lote.get("config_json") or "{}")
+    except ValueError:
+        cfg = {}
+    cfg.update(mudancas)
+    banco.atualizar_lote(lote["id"], config_json=json.dumps(cfg))
+
+
 def _slider_lote(nome, rotulo, minimo, maximo, valor):
     return (f'<label>{rotulo} <span class="valor-slider" '
             f'data-para="{nome}">{valor}</span></label>'
@@ -452,6 +474,9 @@ class Painel:
                         "final_url": f"/lote-arquivo/{i['id']}/final" if i["arquivo_final"] else None,
                         "variantes":[{"canal":v.get("canal"),"arroba":v.get("arroba"),
                                       "descricao":v.get("descricao"),
+                                      "transcricao":v.get("transcricao"),
+                                      "transcricao_status":v.get("transcricao_status"),
+                                      "legenda_sincronizada":bool(v.get("legenda_sincronizada")),
                                       "url":f"/lote-arquivo/{i['id']}/variante-{n}"}
                                      for n,v in enumerate(variantes)]})
                 return self._json({"lote":{**{k:lote.get(k) for k in (
@@ -967,6 +992,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         if not lote:
                             return self._json({"erro":"lote não encontrado"},404)
                         if lote["status"] != "processando":
+                            _config_transcricao_do_form(painel.banco, lote, form)
                             for item in painel.banco.listar_lote_itens(m.group(1)):
                                 painel.banco.atualizar_lote_item(item["id"],
                                     headline=form.get(f"headline_{item['id']}", item["headline"]),
@@ -2501,6 +2527,16 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                     "legendas": campos.get("legendas") == "1",
                     "legenda_tamanho": num("legenda_tamanho", 30),
                     "legenda_pos_y": num("legenda_pos_y", 78),
+                    # transcrição do áudio real + legenda sincronizada:
+                    # ligadas por padrão; a tela manda 0 para desligar
+                    "transcrever_audio":
+                        campos.get("transcrever_audio", "1") == "1",
+                    "legenda_sincronizada":
+                        campos.get("legenda_sincronizada", "1") == "1",
+                    "modelo_transcricao":
+                        campos.get("modelo_transcricao") or "base",
+                    "idioma_transcricao":
+                        campos.get("idioma_transcricao") or "pt",
                     "anti_duplicidade": campos.get("anti_duplicidade", "1") == "1",
                     "velocidade": num("velocidade", 1.02),
                     "espelhar": campos.get("espelhar") == "1",
@@ -3270,6 +3306,7 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                     return self._enviar("lote não encontrado", codigo=404)
                 if lote["status"] == "processando":
                     return self._redir(f"/editor-lote/{lote_id}")
+                _config_transcricao_do_form(painel.banco, lote, form)
                 for item in painel.banco.listar_lote_itens(lote_id):
                     painel.banco.atualizar_lote_item(
                         item["id"],
@@ -3353,6 +3390,10 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                             entradas.append((None,
                                              f"{pasta_zip}/{base}-descricao.txt",
                                              var["descricao"]))
+                        if var.get("transcricao_srt"):
+                            entradas.append((None,
+                                             f"{pasta_zip}/{base}-transcricao.srt",
+                                             var["transcricao_srt"]))
                     if entrou:
                         continue
                     # Sem variante aproveitável, cai para o arquivo final
