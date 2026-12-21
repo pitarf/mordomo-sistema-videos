@@ -38,16 +38,16 @@ export default function App(){
  ]
  const nav=abas.filter(a=>!a.admin||dados.admin)
  return <div className="shell"><aside className="side"><div className="brand"><div className="mark"><Crown size={20}/></div><div><b>Mordomo</b><span>Sistema de vídeos</span></div></div>
-  <nav className="main-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={`navitem ${tela===id||(id==='novo'&&tela==='gerador')?'active':''}`} onClick={()=>setTela(id)} aria-current={tela===id?'page':undefined}><Icon size={19}/><span>{rotulo}</span></button>)}</nav>
+  <nav className="main-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={`navitem ${tela===id||(id==='novo'&&tela==='gerador')?'active':''}`} onClick={()=>{if(id==='novo')setNovoInicial(undefined);setTela(id)}} aria-current={tela===id?'page':undefined}><Icon size={19}/><span>{rotulo}</span></button>)}</nav>
   <div className="spacer"/><div className="foot"><div className="rowflex" style={{justifyContent:'space-between'}}><span>{dados.nome||dados.usuario} ({dados.usuario}){dados.admin?' · admin':''}<br/>mordomo.digital</span>
   <Button variant="ghost" size="sm" aria-label="Sair" onClick={async()=>{await post('/api/logout',new FormData());setDados(null)}}><LogOut size={16}/></Button></div>
   <p style={{margin:'10px 0 0'}}><a href="/classico">Painel clássico</a></p></div></aside>
   <main className="main">
   {['visao','videos','perfis','usuarios','configuracoes','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={setTela}/>}
-  {tela==='galeria'&&<GaleriaSkills aoGerar={(inicial)=>{setNovoInicial(inicial);setNovoChave(c=>c+1);setTela('novo')}}/>}
-  {tela==='novo'&&<><Pedidos key={novoChave} secao="novo" ir={setTela} inicial={novoInicial}/>{dados.admin&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
+  {tela==='galeria'&&<GaleriaSkills aoGerar={(inicial)=>{setNovoInicial(inicial);setNovoChave(c=>c+1);setTela('novo');window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})}}/>}
+  {tela==='novo'&&<><Pedidos key={novoChave} secao="novo" ir={setTela} inicial={novoInicial}/>{dados.admin&&!novoInicial&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
   {dados.admin&&tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
-  <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>setTela(id)} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
+  <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>{if(id==='novo')setNovoInicial(undefined);setTela(id)}} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
  </div>
 }
 function Login({onEntrar}:{onEntrar:()=>void}){
@@ -94,7 +94,7 @@ function Gerador({dados,video,setSel,recarregar}:any){
  <form onSubmit={criar}><Field label="Em qual estilo é para montar?"><select className="select" name="estilo" value={estilo} onChange={e=>setEstilo(e.target.value)}>{estilos.map(e=><option key={e.id} value={e.id}>{e.nome}{e.padrao?' (padrão)':''}</option>)}</select></Field>
  <LinhaEstilosInfo estilos={dados.estilos_info||estilos} selecionado={estilo} aoEscolher={setEstilo}/>
  {estiloSel.descricao&&<p className="small muted" style={{marginTop:6}}>{estiloSel.descricao}</p>}
- <Field label="Ideia do vídeo"><textarea className="textarea" name="ideia" rows={3} required placeholder="E se a gravidade sumisse por um minuto?"/></Field>
+ <Field label="Ideia do vídeo"><textarea className="textarea" name="ideia" rows={3} required placeholder="Conte a ideia do vídeo em uma frase"/></Field>
  <Field label="Roteiro (opcional)"><textarea className="textarea" name="roteiro" rows={5}/></Field>
  <div className="grid cols2"><Field label="Duração"><select className="select" name="duracao_s" defaultValue="60"><option>30</option><option>45</option><option>60</option><option>90</option></select></Field>
  <Field label="Tom"><input className="input" name="tom" placeholder="curioso e exagerado"/></Field></div>

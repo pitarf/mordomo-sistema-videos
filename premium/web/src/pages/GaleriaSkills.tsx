@@ -7,6 +7,7 @@ export type SkillGaleria = EstiloInfo & {
   tem_previa?: boolean
   previa_url?: string | null
   previa_origem?: string
+  previa_oficial?: boolean
 }
 
 export type PerfilGaleria = {
@@ -49,6 +50,7 @@ export default function GaleriaSkills({ aoGerar }: {
   const [origem, setOrigem] = useState(
     'Vídeo gerado na instalação da skill')
   const [enviando, setEnviando] = useState(false)
+  const [nomeArquivo, setNomeArquivo] = useState('')
   const arquivoRef = useRef<HTMLInputElement>(null)
   const detalheRef = useRef<HTMLDivElement>(null)
 
@@ -121,10 +123,12 @@ export default function GaleriaSkills({ aoGerar }: {
       <div className="page-head">
         <div>
           <h1>Galeria de skills</h1>
-          <p>Cada skill com o vídeo gerado na instalação como prévia, o
-            que ela é, como fazer o vídeo, instruções e prompt de
-            referência. Gerar nessa skill já abre o pedido com o estilo
-            e o perfil escolhidos.</p>
+          <p>Cada skill com sua prévia em vídeo, o que ela é, como
+            fazer o vídeo, instruções e prompt de referência. A prévia
+            oficial é o vídeo gerado na instalação da skill; enquanto
+            ela não é confirmada, a galeria mostra a prova/teste
+            registrada, dizendo isso. Gerar nessa skill já abre o
+            pedido com o estilo e o perfil escolhidos.</p>
         </div>
       </div>
       {erro && <Card className="galeria-erro">{erro}</Card>}
@@ -139,15 +143,19 @@ export default function GaleriaSkills({ aoGerar }: {
               <div className="galeria-sem-previa">
                 <Clapperboard size={34} aria-hidden="true" />
                 <strong>Aguardando vídeo de instalação</strong>
-                <span>A prévia oficial desta skill ainda não foi
-                  registrada.</span>
+                <span>Nenhuma prévia desta skill foi registrada
+                  ainda.</span>
               </div>
             )}
             <h2>{s.nome}</h2>
             <p>{s.descricao}</p>
             {s.tem_previa && s.previa_origem && (
               <small className="galeria-origem">
-                Prévia: {s.previa_origem}</small>
+                {s.previa_oficial
+                  ? 'Prévia oficial de instalação'
+                  : 'Prova/teste aguardando confirmação do vídeo '
+                    + 'oficial de instalação'}
+                {s.previa_origem ? `: ${s.previa_origem}` : ''}</small>
             )}
             {s.ativo === false && (
               <span className="badge warn"><span className="dot" />
@@ -159,7 +167,9 @@ export default function GaleriaSkills({ aoGerar }: {
               <Button disabled={s.ativo === false}
                 onClick={() => gerar(s)}>
                 <Sparkles size={16} aria-hidden="true" />
-                Gerar nessa skill</Button>
+                {s.ativo === false
+                  ? 'Gerar nessa skill (pausado)'
+                  : 'Gerar nessa skill'}</Button>
             </div>
           </Card>
         ))}
@@ -178,7 +188,9 @@ export default function GaleriaSkills({ aoGerar }: {
             <Button disabled={detalhe.ativo === false}
               onClick={() => gerar(detalhe)}>
               <Play size={16} aria-hidden="true" />
-              Gerar nessa skill</Button>
+              {detalhe.ativo === false
+                ? 'Gerar nessa skill (pausado)'
+                : 'Gerar nessa skill'}</Button>
           </div>
           {detalhe.ativo === false && (
             <p className="galeria-pausado"><strong>Estilo pausado.</strong>
@@ -192,25 +204,40 @@ export default function GaleriaSkills({ aoGerar }: {
                     preload="metadata" playsInline
                     src={detalhe.previa_url} />
                   <p className="galeria-origem">
-                    Prévia oficial da skill: {detalhe.previa_origem}</p>
+                    {detalhe.previa_oficial
+                      ? 'Prévia oficial de instalação da skill'
+                      : 'Prova/teste da skill, aguardando confirmação '
+                        + 'do vídeo oficial de instalação'}
+                    {detalhe.previa_origem
+                      ? `: ${detalhe.previa_origem}` : ''}</p>
                 </>
               ) : (
                 <div className="galeria-sem-previa grande">
                   <Clapperboard size={40} aria-hidden="true" />
                   <strong>Aguardando vídeo de instalação</strong>
-                  <span>Quando o vídeo gerado na instalação desta skill
-                    for registrado, ele aparece aqui como prévia
-                    oficial.</span>
+                  <span>Quando uma prévia desta skill for registrada,
+                    ela aparece aqui. Oficial, só o vídeo gerado na
+                    instalação confirmado.</span>
                 </div>
               )}
               {admin && (
                 <div className="galeria-upload">
                   <h3>Registrar prévia da skill (admin)</h3>
-                  <label>Vídeo de instalação (MP4)
+                  <span className="galeria-upload-rotulo">
+                    Vídeo de instalação (MP4)</span>
+                  <label className="galeria-arquivo">
+                    <span className="btn ghost sm">
+                      <Upload size={15} aria-hidden="true" />
+                      Escolher vídeo MP4</span>
+                    <span className="galeria-arquivo-nome">
+                      {nomeArquivo || 'Nenhum arquivo escolhido'}</span>
                     <input ref={arquivoRef} type="file"
-                      accept="video/mp4,.mp4" /></label>
+                      accept="video/mp4,.mp4"
+                      aria-label="Escolher vídeo MP4"
+                      onChange={(e) => setNomeArquivo(
+                        e.target.files?.[0]?.name || '')} /></label>
                   <label>Origem do vídeo
-                    <input value={origem}
+                    <input className="input" value={origem}
                       onChange={(e) => setOrigem(e.target.value)}
                       maxLength={300} /></label>
                   <Button variant="ghost" disabled={enviando}

@@ -53,6 +53,17 @@ class TestGaleriaSkills(unittest.TestCase):
             self.assertTrue(galeria["roblox-e-se"]["tem_previa"])
             self.assertFalse(galeria["conto-da-regra"]["tem_previa"])
             self.assertEqual(info_previa(dados, "roblox-e-se"), previa)
+            self.assertTrue(previa["previa_oficial"])
+
+    def test_prova_teste_nao_e_oficial(self):
+        with tempfile.TemporaryDirectory() as dados:
+            previa = salvar_previa(
+                dados, "conto-da-regra", MP4_MINIMO,
+                origem="Vídeo de prova/teste da skill, aguardando "
+                       "confirmação do vídeo oficial de instalação",
+                enviado_por="muse-matheus")
+            self.assertTrue(previa["tem_previa"])
+            self.assertFalse(previa["previa_oficial"])
 
     def test_previa_rejeita_estilo_e_video_invalidos(self):
         with tempfile.TemporaryDirectory() as dados:
@@ -76,6 +87,15 @@ class TestGaleriaSkills(unittest.TestCase):
                        "/api/galeria-skills",
                        "/api/admin/galeria-skills/"):
             self.assertIn(trecho, galeria)
+        # Gerar nessa skill pousa no formulário certo, sem o segundo
+        # formulário ambíguo, e o texto da prévia é honesto.
+        self.assertIn("!novoInicial", app)
+        self.assertIn("window.scrollTo", app)
+        self.assertIn("previa_oficial", galeria)
+        self.assertIn("Prova/teste aguardando confirmação", galeria)
+        self.assertIn("Escolher vídeo MP4", galeria)
+        self.assertIn("Gerar nessa skill (pausado)", galeria)
+        self.assertIn("Conte a ideia do vídeo neste estilo", pedidos)
         self.assertIn("inicial?.estilo", pedidos)
         self.assertIn("inicial?.perfilId", pedidos)
         self.assertIn("usarExemplo", pedidos)

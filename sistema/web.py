@@ -1650,8 +1650,9 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             f'style="width:100%;aspect-ratio:9/16;'
                             f'object-fit:contain;background:#000;'
                             f'border-radius:12px"></video>'
-                            f'<p class="suave">Prévia da skill: '
-                            f'{esc(s["previa_origem"])}</p>')
+                            f'<p class="suave">'
+                            f'{"Prévia oficial de instalação" if s.get("previa_oficial") else "Prova/teste aguardando confirmação do vídeo oficial de instalação"}'
+                            f': {esc(s["previa_origem"])}</p>')
                     else:
                         midia = ('<p class="suave"><b>Aguardando vídeo de '
                                  'instalação</b> desta skill.</p>')
@@ -1684,9 +1685,11 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
 </article>""")
                 conteudo = f"""
 <h1>Galeria de skills</h1>
-<p class="suave">Cada skill com o vídeo gerado na instalação como
-prévia, o que ela é, como fazer o vídeo, instruções e prompt de
-referência. Gerar nessa skill já abre o pedido com o estilo escolhido.</p>
+<p class="suave">Cada skill com sua prévia em vídeo, o que ela é, como
+fazer o vídeo, instruções e prompt de referência. A prévia oficial é o
+vídeo gerado na instalação; enquanto não é confirmada, aparece a
+prova/teste registrada, dizendo isso. Gerar nessa skill já abre o pedido
+com o estilo escolhido.</p>
 {''.join(cartoes)}
 {modal_info_estilo()}"""
                 return self._enviar(self._pagina("Galeria de skills",

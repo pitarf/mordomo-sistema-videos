@@ -1,6 +1,6 @@
-"""Galeria de skills: prévia oficial de cada estilo.
+"""Galeria de skills: prévia de cada estilo.
 
-A prévia é o vídeo gerado na instalação/teste da skill, guardado nos
+A prévia oficial é o vídeo gerado na instalação da skill, guardado nos
 dados do sistema (fora do git): ``previews-skill/<estilo>.mp4`` com um
 JSON ao lado registrando origem, tamanho, hash e quem enviou. Sem
 vídeo registrado, a galeria mostra "aguardando vídeo de instalação" —
@@ -37,13 +37,28 @@ def _caminho_meta(pasta_dados: str, estilo_id: str) -> str:
                         _estilo_exato(estilo_id) + ".json")
 
 
+def _previa_oficial(origem: str) -> bool:
+    """Oficial só com origem de instalação confirmada.
+
+    Prova/teste aguardando confirmação não vira "oficial" no texto:
+    a galeria mostra o que a origem registrada realmente diz.
+    """
+    texto = str(origem or "").lower()
+    if any(marca in texto for marca in (
+            "aguardando", "confirma", "prova", "teste", "não oficial",
+            "nao oficial")):
+        return False
+    return "instala" in texto
+
+
 def info_previa(pasta_dados: str, estilo_id: str) -> dict:
     """Estado da prévia de uma skill, sem expor caminho do servidor."""
     estilo_id = _estilo_exato(estilo_id)
     caminho = caminho_previa(pasta_dados, estilo_id)
     if not os.path.isfile(caminho) or os.path.getsize(caminho) == 0:
         return {"tem_previa": False, "previa_url": None,
-                "previa_origem": "", "previa_tamanho": None,
+                "previa_origem": "", "previa_oficial": False,
+                "previa_tamanho": None,
                 "previa_atualizado_em": "", "previa_sha256": ""}
     meta = {}
     try:
@@ -58,6 +73,7 @@ def info_previa(pasta_dados: str, estilo_id: str) -> dict:
         "tem_previa": True,
         "previa_url": f"/galeria-skill/{estilo_id}/video?v={versao}",
         "previa_origem": str(meta.get("origem") or ""),
+        "previa_oficial": _previa_oficial(meta.get("origem") or ""),
         "previa_tamanho": os.path.getsize(caminho),
         "previa_atualizado_em": str(meta.get("atualizado_em") or ""),
         "previa_sha256": sha,
