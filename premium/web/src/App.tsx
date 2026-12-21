@@ -150,13 +150,21 @@ function EditorLote({dados,recarregar}:any){
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
  const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
+ const [legendaLigada,setLegendaLigada]=useState(true);const [previewIdx,setPreviewIdx]=useState(0)
  const [tutorial,setTutorial]=useState(false)
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
  const limitesMarca=()=>{const previa=previaRef.current;const marca=marcaRef.current;if(!previa||!marca)return{x:92,y:94};const r=previa.getBoundingClientRect();return{x:Math.max(2,98-marca.offsetWidth/r.width*100),y:Math.max(2,98-marca.offsetHeight/r.height*100)}}
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
  const posicaoRapidaMarca=(vertical:string,horizontal:string)=>{setMarcaLigada(true);requestAnimationFrame(()=>{const lim=limitesMarca();prenderMarca(horizontal==='esquerda'?4:horizontal==='direita'?lim.x:lim.x/2,vertical==='topo'?4:vertical==='rodape'?Math.min(lim.y,88):lim.y/2)})}
  const posicoesMarca:[string,string,string][]=[['Topo esquerda','topo','esquerda'],['Topo centro','topo','centro'],['Topo direita','topo','direita'],['Meio esquerda','meio','esquerda'],['Meio centro','meio','centro'],['Meio direita','meio','direita'],['Rodapé esquerda','rodape','esquerda'],['Rodapé centro','rodape','centro'],['Rodapé direita','rodape','direita']]
- const abrir=async(id:string)=>{setLoteId(id);if(id)setDetalhe(await api(`/api/lotes/${id}`))}
+ const abrir=async(id:string)=>{setLoteId(id);if(!id)return;const d=await api(`/api/lotes/${id}`);setDetalhe(d);const c=d.lote?.config||{}
+  // Preview do canvas nasce igual ao lote: config gravada vira estado da tela.
+  if(c.nome_perfil!==undefined)setNome(c.nome_perfil);if(c.arroba)setArroba(c.arroba);if(c.cor_fundo)setCor(c.cor_fundo);if(c.rodape!==undefined)setRodape(c.rodape)
+  if(c.marca_dagua!==undefined)setMarcaLigada(!!c.marca_dagua&&c.marca_dagua!=='0');if(c.marca_pos_x!==undefined)setMarcaX(+c.marca_pos_x);if(c.marca_pos_y!==undefined)setMarcaY(+c.marca_pos_y)
+  if(c.marca_tamanho!==undefined)setMarcaTamanho(+c.marca_tamanho);if(c.marca_cor)setMarcaCor(c.marca_cor)
+  if(c.zoom!==undefined)setZoom(+c.zoom);if(c.pos_x!==undefined)setPosX(+c.pos_x);if(c.pos_y!==undefined)setPosY(+c.pos_y)
+  setLegendaLigada(!(c.legenda_sincronizada===false||c.legenda_sincronizada==='0'))
+  setCrops(prev=>{const novo={...prev};for(const i of d.itens||[]){const m=String(i.crop_manual||'').match(/^pct:(\d+),(\d+),(\d+),(\d+)$/);if(m&&!novo[i.id])novo[i.id]={x:+m[1],y:+m[2],w:+m[3],h:+m[4]}}return novo})}
  useEffect(()=>{if(loteId)abrir(loteId)},[])
  useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
@@ -287,19 +295,18 @@ function EditorLote({dados,recarregar}:any){
   <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
    {modoLote==='individual'&&detalhe.itens?.[itemIdx]&&<Button size="sm" type="button" onClick={()=>{const id=detalhe.itens[itemIdx].id;setCrops(c=>({...c,[id]:c[id]?{...c[id],aberto:!c[id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}}>{crops[detalhe.itens[itemIdx].id]?.aberto?'Fechar corte':'Ajustar corte'}</Button>}
    <div className="tabs"><button type="button" className="tab" aria-selected={modoLote==='todos'} onClick={()=>setModoLote('todos')}>Ver todos</button>
-   <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0)}}>Ver individual</button></div>
+   <button type="button" className="tab" aria-selected={modoLote==='individual'} onClick={()=>{setModoLote('individual');setItemIdx(0);setPreviewIdx(0)}}>Ver individual</button></div>
   </div>
  </div>
  <p>{badge(detalhe.lote.status)} <span className="muted">{detalhe.lote.detalhe_status}</span></p>
  {modoLote==='individual'&&detalhe.itens?.length>0&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,padding:'6px 10px',border:'1px solid var(--line)',borderRadius:8}}>
-  <Button size="sm" type="button" disabled={itemIdx<=0} onClick={()=>setItemIdx(x=>Math.max(0,x-1))}>← Anterior</Button>
+  <Button size="sm" type="button" disabled={itemIdx<=0} onClick={()=>{const n=Math.max(0,itemIdx-1);setItemIdx(n);setPreviewIdx(n)}}>← Anterior</Button>
   <span className="small"><b>Vídeo {itemIdx+1} de {detalhe.itens.length}</b></span>
-  <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>setItemIdx(x=>Math.min(detalhe.itens.length-1,x+1))}>Próximo →</Button>
+  <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>{const n=Math.min(detalhe.itens.length-1,itemIdx+1);setItemIdx(n);setPreviewIdx(n)}}>Próximo →</Button>
  </div>}
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
  {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
- <div className="grid cols2" style={{marginTop:10}}>{i.antes_url&&<div style={{position:'relative'}}><img src={i.antes_url} style={{width:'100%',borderRadius:10,display:'block'}}/>{crops[i.id]?.aberto&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}{i.depois_url&&<img src={i.depois_url} style={{width:'100%',borderRadius:10}}/>}</div>
- {i.tipo_midia!=='foto'&&i.final_url&&<video controls src={i.final_url} style={{width:'100%',maxHeight:360,borderRadius:10,marginTop:10}}/>}
+ {i.antes_url&&<div style={{position:'relative',marginTop:10,cursor:'pointer'}} title="Ver este item no Preview do canvas" onClick={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))}><img src={i.antes_url} style={{width:'100%',borderRadius:10,display:'block'}}/>{crops[i.id]&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}
  <div style={{marginTop:8}}><Button size="sm" type="button" onClick={()=>setCrops(c=>({...c,[i.id]:c[i.id]?{...c[i.id],aberto:!c[i.id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}>{crops[i.id]?.aberto?'Fechar ajuste de corte':'Ajustar corte individual'}</Button></div>
  {crops[i.id]?.aberto&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
   <Field label={`X: ${crops[i.id].x}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].x} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],x:+e.target.value}}))}/></Field>
@@ -307,24 +314,33 @@ function EditorLote({dados,recarregar}:any){
   <Field label={`Largura: ${crops[i.id].w}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].w} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],w:+e.target.value}}))}/></Field>
   <Field label={`Altura: ${crops[i.id].h}%`}><input className="input" type="range" min="20" max="100" value={crops[i.id].h} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],h:+e.target.value}}))}/></Field>
  </div>}
- <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} value={rascunhos[i.id]?.headline??i.headline??''} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],headline:e.target.value}}))}/></Field>
- <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} value={rascunhos[i.id]?.transcricao??i.transcricao??''} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],transcricao:e.target.value}}))}/></Field>
- <input type="hidden" name={`crop_${i.id}`} value={crops[i.id]?`${crops[i.id].x},${crops[i.id].y},${crops[i.id].w},${crops[i.id].h}`:(i.crop_manual||'')}/>
+ <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} value={rascunhos[i.id]?.headline??i.headline??''} onFocus={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],headline:e.target.value}}))}/></Field>
+ <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} value={rascunhos[i.id]?.transcricao??i.transcricao??''} onFocus={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],transcricao:e.target.value}}))}/></Field>
+ <input type="hidden" name={`crop_${i.id}`} value={crops[i.id]?`pct:${crops[i.id].x},${crops[i.id].y},${crops[i.id].w},${crops[i.id].h}`:(i.crop_manual||'')}/>
  <div className="kpi-bar">{i.final_url&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}
  {i.variantes?.map((v:any,n:number)=><span key={n} className="kpi-bar"><a className="btn sm" href={v.url}><Download size={14}/> {v.canal}</a>
  <Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(v.descricao||'')}><Copy size={14}/> Descrição {v.canal}</Button></span>)}
  {!i.variantes?.length&&i.descricao_post&&<Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(i.descricao_post)}><Copy size={14}/> Copiar descrição</Button>}</div>
  {i.descricao_post&&<textarea className="textarea" readOnly rows={5} value={i.descricao_post} style={{marginTop:10}}/>}</div>)}
- <Field label="Legenda sincronizada da transcrição"><select className="select" name="legenda_sincronizada" defaultValue={detalhe.lote.config?.legenda_sincronizada===false||detalhe.lote.config?.legenda_sincronizada==='0'?'0':'1'}><option value="1">Ligada, queimada no vídeo</option><option value="0">Desligada</option></select></Field>
+ <Field label="Legenda sincronizada da transcrição"><select className="select" name="legenda_sincronizada" value={legendaLigada?'1':'0'} onChange={e=>setLegendaLigada(e.target.value==='1')}><option value="1">Ligada, queimada no vídeo</option><option value="0">Desligada</option></select></Field>
+ <input type="hidden" name="nome_perfil" value={nome}/><input type="hidden" name="arroba" value={arroba}/><input type="hidden" name="cor_fundo" value={cor}/><input type="hidden" name="rodape" value={rodape}/>
+ <input type="hidden" name="marca_dagua" value={marcaLigada?'1':'0'}/><input type="hidden" name="marca_pos_x" value={marcaX}/><input type="hidden" name="marca_pos_y" value={marcaY}/><input type="hidden" name="marca_tamanho" value={marcaTamanho}/><input type="hidden" name="marca_cor" value={marcaCor}/>
+ <input type="hidden" name="zoom" value={zoom}/><input type="hidden" name="pos_x" value={posX}/><input type="hidden" name="pos_y" value={posY}/>
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
  <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
  </Card></div></div>
- <Card className="section"><h2>Preview do canvas</h2><p className="hint">9:16, com os dados do formulário.</p>
- <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
- <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headline.split('\n')[0]}</p><div className="video" style={{overflow:'hidden',background:cor,display:'flex',alignItems:'center',justifyContent:'center'}}>{(()=>{const it=modoLote==='individual'?detalhe?.itens?.[itemIdx]:detalhe?.itens?.[0];const src=arquivoPreview||it?.antes_url;const cr=it?crops[it.id]:null;if(!src)return <Play size={42}/>;const clip=cr?`inset(${cr.y}% ${Math.max(0,100-cr.x-cr.w)}% ${Math.max(0,100-cr.y-cr.h)}% ${cr.x}%)`:undefined;return <img src={src} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`,transformOrigin:'center center',clipPath:clip}}/>})()}<span style={{position:'absolute',bottom:12,fontWeight:800,zIndex:2}}>{rodape}</span></div>
+ <Card className="section"><h2>Preview do canvas</h2><p className="hint">É assim que o vídeo sai. Toda alteração do item selecionado aparece aqui na hora.</p>
+ {(()=>{const itens=detalhe?.itens||[];const idx=Math.min(previewIdx,Math.max(0,itens.length-1));const it=modoLote==='individual'?itens[itemIdx]:itens[idx];const src=arquivoPreview||it?.antes_url;const cr=it?crops[it.id]:null
+ const headlinePreview=(it?(rascunhos[it.id]?.headline??it.headline??''):headline.split('\n')[0])||headline.split('\n')[0]
+ const legendaPreview=legendaLigada&&it?String(rascunhos[it.id]?.transcricao??it.transcricao??'').trim().split(/\s+/).slice(0,9).join(' '):''
+ return <div className="canvas-preview" ref={previaRef} style={{background:cor,position:'relative'}}><div className="head"><div className="avatar">{(nome||'M')[0]}</div><div><b>{nome}</b> <BadgeCheck size={15} color="#1d9bf0" style={{verticalAlign:-2}}/><div className="small" style={{color:'#666'}}>{arroba}</div></div></div>
+ <p style={{margin:'4px 16px 10px',fontWeight:700}}>{headlinePreview}</p><div className="video" style={{overflow:'hidden',background:cor,position:'relative'}}>{src?(cr?<img src={src} alt="" style={{position:'absolute',width:`${10000/Math.max(1,cr.w)}%`,maxWidth:'none',left:`${-cr.x/Math.max(1,cr.w)*100}%`,top:`${-cr.y/Math.max(1,cr.w)*100}%`}}/>:<img src={src} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`,transformOrigin:'center center'}}/>):<Play size={42}/>}
+ {legendaPreview&&<span style={{position:'absolute',left:'6%',right:'6%',bottom:44,textAlign:'center',fontWeight:800,color:'#fff',background:'rgba(0,0,0,.55)',borderRadius:6,padding:'2px 6px',zIndex:2}}>{legendaPreview}</span>}
+ <span style={{position:'absolute',bottom:12,left:0,right:0,textAlign:'center',fontWeight:800,zIndex:2}}>{rodape}</span></div>
  {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
  onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
  onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}
  onPointerUp={()=>{arrastoMarca.current=null}}>{arroba||'@acabeideachar'}</span>}
- <div className="foot small" style={{color:'#888'}}>canvas novo montado pelo sistema</div></div></Card></div></>
+ <div className="foot small" style={{color:'#888'}}>canvas novo montado pelo sistema{it?` · item ${it.ordem} de ${itens.length}`:''}</div></div>})()}
+ </Card></div></>
 }

@@ -75,6 +75,10 @@ class TestBordasEProcessamento(unittest.TestCase):
         self.assertEqual(interpretar_crop_manual("0,120,480,480", info)["y"], 120)
         self.assertIsNone(interpretar_crop_manual("lixo", info))
         self.assertIsNone(interpretar_crop_manual("0,0,10,10", info))
+        # tela premium manda porcentagem: mesmo retângulo do preview
+        pct = interpretar_crop_manual("pct:10,20,80,60", info)
+        self.assertEqual((pct["x"], pct["y"]), (48, 144))
+        self.assertEqual((pct["w"], pct["h"]), (384, 432))
 
     def test_processa_com_tudo(self):
         cfg = normalizar_config({

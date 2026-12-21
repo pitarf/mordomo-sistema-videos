@@ -436,11 +436,30 @@ def detectar_bordas(arquivo: str, info: dict | None = None) -> dict:
 
 
 def interpretar_crop_manual(texto: str, info: dict) -> dict | None:
-    """'x,y,largura,altura' em pixels -> crop válido ou None."""
-    partes = re.findall(r"\d+", texto or "")
-    if len(partes) != 4:
-        return None
-    x, y, w, h = (int(p) for p in partes)
+    """Crop manual -> crop válido ou None.
+
+    Formato da tela premium: ``pct:x,y,largura,altura`` em porcentagem
+    do original, o mesmo retângulo desenhado sobre a foto e mostrado
+    no Preview do canvas. Formato clássico sem prefixo continua em
+    pixels (ex.: ``0,160,640,640``).
+    """
+    texto = (texto or "").strip()
+    if texto.lower().startswith("pct:"):
+        partes = re.findall(r"\d+(?:\.\d+)?", texto[4:])
+        if len(partes) != 4:
+            return None
+        px, py, pw, ph = (float(p) for p in partes)
+        if pw <= 0 or ph <= 0:
+            return None
+        x = int(info["largura"] * min(max(px, 0), 100) / 100)
+        y = int(info["altura"] * min(max(py, 0), 100) / 100)
+        w = int(info["largura"] * min(pw, 100) / 100)
+        h = int(info["altura"] * min(ph, 100) / 100)
+    else:
+        partes = re.findall(r"\d+", texto)
+        if len(partes) != 4:
+            return None
+        x, y, w, h = (int(p) for p in partes)
     x = min(max(0, x), info["largura"] - 64)
     y = min(max(0, y), info["altura"] - 64)
     w = min(w, info["largura"] - x)

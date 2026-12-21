@@ -192,15 +192,29 @@ def analisar_multipart(corpo: bytes, tipo_conteudo: str):
 
 
 def _config_transcricao_do_form(banco, lote, form):
-    """Toggle de legenda/transcrição enviado ao (re)processar o lote.
+    """Ajustes do Preview do canvas enviados ao (re)processar o lote.
 
-    A tela de detalhe manda ``legenda_sincronizada`` (1/0) junto do
-    Processar; sem o campo, a config gravada na criação continua valendo.
+    O que o usuário vê no Preview do canvas é o que sai no arquivo:
+    nome, @, cor, rodapé, marca, zoom/posição e legenda liga/desliga
+    editados na tela do lote gravam na config antes de processar.
+    Sem o campo no form, a config gravada continua valendo.
     """
     mudancas = {}
-    for campo in ("legenda_sincronizada", "transcrever_audio"):
+    for campo in ("legenda_sincronizada", "transcrever_audio",
+                  "marca_dagua", "perfil", "headline", "selo"):
         if campo in form:
             mudancas[campo] = form.get(campo) == "1"
+    for campo in ("nome_perfil", "arroba", "cor_fundo", "cor_texto",
+                  "rodape", "marca_cor", "fundo"):
+        if campo in form:
+            mudancas[campo] = form.get(campo) or ""
+    for campo in ("zoom", "pos_x", "pos_y", "marca_pos_x", "marca_pos_y",
+                  "marca_tamanho"):
+        if campo in form:
+            try:
+                mudancas[campo] = int(float(form.get(campo)))
+            except (TypeError, ValueError):
+                pass
     if form.get("modelo_transcricao") in ("base", "small"):
         mudancas["modelo_transcricao"] = form["modelo_transcricao"]
     if not mudancas or not lote:
