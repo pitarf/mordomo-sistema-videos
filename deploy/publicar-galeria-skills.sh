@@ -10,7 +10,7 @@ git pull origin main
 python3 -m unittest tests.test_galeria_skills tests.test_info_estilos
 (cd premium/web && npm run build)
 
-ssh -i ~/.ssh/id_ed25519 root@mordomo.digital '
+ssh -i $HOME/.ssh/id_ed25519 root@mordomo.digital '
 set -e
 carimbo=$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p /root/backups
@@ -20,20 +20,20 @@ echo "backup codigo: /root/backups/mordomo-codigo-antes-galeria-$carimbo.tar.gz"
 curl -s http://127.0.0.1:8765/api/fila-agente/resumo || true
 echo'
 
-rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
+rsync -az -e "ssh -i $HOME/.ssh/id_ed25519" \
   sistema/galeria_skills.py sistema/web.py sistema/estilos.py \
   sistema/kit_backend.py \
   root@mordomo.digital:/opt/novo-sistema-videos-atual/sistema/
-rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
+rsync -az -e "ssh -i $HOME/.ssh/id_ed25519" \
   agente-worker/worker.py agente-worker/README-AGENTE.md \
   root@mordomo.digital:/opt/novo-sistema-videos-atual/agente-worker/
-rsync -az -e "ssh -i ~/.ssh/id_ed25519" \
+rsync -az -e "ssh -i $HOME/.ssh/id_ed25519" \
   FILA-AGENTE.md root@mordomo.digital:/opt/novo-sistema-videos-atual/
-rsync -az --delete -e "ssh -i ~/.ssh/id_ed25519" \
+rsync -az --delete -e "ssh -i $HOME/.ssh/id_ed25519" \
   premium/web/dist/ \
   root@mordomo.digital:/opt/novo-sistema-videos-atual/premium/web/dist/
 
-ssh -i ~/.ssh/id_ed25519 root@mordomo.digital '
+ssh -i $HOME/.ssh/id_ed25519 root@mordomo.digital '
 set -e
 systemctl restart novo-sistema-videos
 sleep 3
