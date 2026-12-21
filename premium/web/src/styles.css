@@ -318,6 +318,12 @@ h1{font-size:32px}.sub{font-size:15px;max-width:760px;line-height:1.55}
 .info-estilo-secao li+li{margin-top:6px}
 .info-estilo-secao p{margin:0}
 .info-estilo-secao.exemplo-bom,.info-estilo-secao.exemplo-ruim{border:1px solid var(--border,#3a3a3a);border-radius:12px;padding:12px 14px}
+.info-estilo-secao.exemplo-prompt{border:1px solid var(--border,#3a3a3a);border-radius:12px;padding:12px 14px}
+.info-estilo-ajuda{opacity:.85;margin-bottom:10px!important}
+.info-estilo-acoes{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.info-estilo-acao{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--border,#3a3a3a);background:transparent;color:inherit;cursor:pointer;font:inherit;font-weight:700}
+.info-estilo-acao:hover,.info-estilo-acao:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.info-estilo-prompt{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:.92rem;line-height:1.55;margin:0;max-height:46vh;overflow:auto;padding:12px;border-radius:10px;background:rgba(127,127,127,.12)}
 .profile-style-row{display:flex;align-items:center;gap:8px}
 @media (max-width:640px){.info-estilo-fundo{padding:8px;align-items:flex-end}.info-estilo-modal{max-height:92vh;border-radius:16px}.info-estilo-topo{padding:16px}.info-estilo-corpo{padding:14px 16px 18px}.estilo-info-chip{max-width:100%}}
 
@@ -352,3 +358,8 @@ h1{font-size:32px}.sub{font-size:15px;max-width:760px;line-height:1.55}
 .path-link{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--gold2);font-weight:700;cursor:pointer;padding:4px 2px;min-height:36px}
 .result-count strong{color:var(--text)}
 @media(max-width:640px){.folder-grid{grid-template-columns:1fr}.folders{padding:13px}.breadcrumb button,.breadcrumb .atual{padding:0 9px}}
+.repetir-box{border:1px solid var(--line2);border-radius:14px;padding:14px;margin:8px 0 18px}
+.repetir-box legend{font-weight:700;padding:0 6px}
+.repetir-itens{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}
+.repetir-itens .check{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.repetir-itens input{width:18px;height:18px;accent-color:var(--gold2)}

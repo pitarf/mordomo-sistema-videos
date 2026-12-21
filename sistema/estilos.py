@@ -7,6 +7,8 @@ estilo novo, acrescente uma entrada em ESTILOS (ver ESTILOS.md) — painel,
 banco, plano e prompts passam a enxergar a opção sem outra mudança.
 """
 
+from .exemplos_prompt import EXEMPLOS_PROMPT
+
 ESTILO_PADRAO = "rick-bean-head"
 # Pausado por decisão do Rafael em 2026-12-17: Rick desativado por
 # enquanto. Para reativar, volte "ativo" para True na entrada do Rick.
@@ -81,23 +83,22 @@ ESTILOS = {
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
              "tipo": "numero", "padrao": 40, "minimo": 30, "maximo": 55},
             {"nome": "cor_primaria", "rotulo": "Cor primária",
-             "tipo": "cor", "padrao": "#7c3aed"},
+             "tipo": "cor", "padrao": ""},
             {"nome": "cor_secundaria", "rotulo": "Cor secundária",
-             "tipo": "cor", "padrao": "#22e58a"},
+             "tipo": "cor", "padrao": ""},
             {"nome": "nome_canal", "rotulo": "Nome do canal (opcional)",
              "tipo": "texto", "padrao": ""},
             {"nome": "elenco", "rotulo": "Elenco ou alterações",
              "tipo": "textarea",
-             "padrao": "Herói de moicano verde e óculos quadrados roxos, "
-                       "Mamis_Lag, Pai_Ping só de bigode, Vo_Wifi, "
+             "padrao": ""
                        "Amigo_FPS, Pequeno_Ping e Prof_Rede"},
             {"nome": "palavra_comentario",
              "rotulo": "Palavra do comentário (vazia, o agente escolhe)",
              "tipo": "texto", "padrao": ""},
             {"nome": "voz", "rotulo": "Voz", "tipo": "texto",
-             "padrao": "gratuita aprovada"},
+             "padrao": ""},
             {"nome": "ritmo", "rotulo": "Ritmo", "tipo": "selecao",
-             "padrao": "rapido", "opcoes": ["normal", "rapido"]},
+             "padrao": "", "opcoes": ["normal", "rapido"]},
             {"nome": "observacoes", "rotulo": "Observações",
              "tipo": "textarea", "padrao": ""},
         ],
@@ -560,7 +561,11 @@ INSTRUCOES_ESTILO = {
 
 def instrucoes_estilo(valor) -> dict:
     """Instruções de uso do estilo para o ícone de info do painel."""
-    return INSTRUCOES_ESTILO.get(normalizar_estilo(valor), {})
+    estilo_id = normalizar_estilo(valor)
+    ins = dict(INSTRUCOES_ESTILO.get(estilo_id, {}))
+    if EXEMPLOS_PROMPT.get(estilo_id):
+        ins["exemplo_prompt"] = EXEMPLOS_PROMPT[estilo_id]
+    return ins
 
 
 def listar_estilos_info() -> list[dict]:
@@ -568,7 +573,7 @@ def listar_estilos_info() -> list[dict]:
     return [{"id": e["id"], "nome": e["nome"],
              "descricao": e["descricao"],
              "ativo": bool(e.get("ativo", True)),
-             "instrucoes": INSTRUCOES_ESTILO.get(e["id"], {})}
+             "instrucoes": instrucoes_estilo(e["id"])}
             for e in ESTILOS.values()]
 
 
@@ -610,14 +615,27 @@ def listar_estilos() -> list[dict]:
              "descricao": e["descricao"], "skill": e["skill"],
              "aprovacao": bool(e.get("aprovacao")),
              "campos": e.get("campos", []),
-             "instrucoes": INSTRUCOES_ESTILO.get(e["id"], {}),
+             "instrucoes": instrucoes_estilo(e["id"]),
              "ativo": True,
              "padrao": e["id"] == padrao}
             for e in ativos]
 
 
 def regra_estilo(valor, etapa: str = "direcao") -> str:
-    """Texto da regra do estilo para direção/código ou para o QA."""
+    """QA continua conferindo; direção é da skill com o prompt.
+
+    Decisão do Rafael (2026-12-21): regra de direção nossa por cima
+    da skill engessa e mata a originalidade. Repetir elemento de
+    vídeo anterior só por escolha marcada do usuário no pedido.
+    """
     estilo = obter_estilo(valor)
-    chave = "regra_qa" if etapa == "qa" else "regra_direcao"
-    return estilo[chave]
+    if etapa == "qa":
+        return estilo["regra_qa"]
+    return (f"ESTILO DO VÍDEO: {estilo['nome']}. Quem manda é a skill "
+            f"{estilo['skill']} com o prompt deste pedido. Nada repete "
+            "de vídeo anterior nem de modelo de perfil, salvo os itens "
+            "que o usuário marcou para repetir neste pedido. Não "
+            "misture com outro estilo. Aprovação do dono quando o "
+            "estilo pedir: pare em aguardando_roteiro e em "
+            "aguardando_previa, final só depois do pode, e nunca "
+            "publique pelo usuário.")

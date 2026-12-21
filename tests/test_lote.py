@@ -459,3 +459,50 @@ class TestFotoOuVideo(unittest.TestCase):
             info = sondar(item["arquivo_final"])
             self.assertEqual(info["tipo_midia"], "foto")
             self.assertEqual((info["largura"], info["altura"]), (360, 640))
+
+
+class TestZipLoteNaoVazio(unittest.TestCase):
+    """Regressão 21/12/2026: ZIP de lote não processado vinha vazio."""
+
+    def test_zip_sem_item_pronto_avisa_em_vez_de_baixar_vazio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            painel = Painel(os.path.join(tmp, "dados"))
+            servidor = painel.servir("127.0.0.1", 0)
+            porta = servidor.server_address[1]
+            threading.Thread(target=servidor.serve_forever, daemon=True).start()
+            try:
+                def req(metodo, rota, corpo=None, cab=None):
+                    conn = http.client.HTTPConnection("127.0.0.1", porta, timeout=60)
+                    conn.request(metodo, rota, corpo, cab or {})
+                    resp = conn.getresponse(); dados = resp.read(); conn.close()
+                    return resp.status, dict(resp.getheaders()), dados
+                _, cab, _ = req("POST", "/login",
+                                "usuario=rafael&senha=senha-de-teste",
+                                {"Content-Type": "application/x-www-form-urlencoded"})
+                cookie = cab["Set-Cookie"].split(";")[0]
+                cfg = normalizar_config({"nome_perfil": "Teste",
+                                         "arroba": "@teste"})
+                lote = painel.banco.criar_lote(cfg)
+                origem = os.path.join(tmp, "video.mp4")
+                _video(origem, "null")
+                item = painel.banco.criar_lote_item(
+                    lote["id"], 1, "video.mp4", origem, headline="Teste")
+                # aguardando, sem arquivo_final: nada de ZIP vazio
+                status, _, corpo = req("GET", f"/editor-lote/{lote['id']}/zip",
+                                       None, {"Cookie": cookie})
+                self.assertEqual(status, 409)
+                self.assertIn("Processar todos", corpo.decode())
+                # processado: ZIP vem com vídeo editado + descrição
+                self.assertEqual(processar_lote(painel.banco, lote["id"]), 1)
+                status, _, dados_zip = req(
+                    "GET", f"/editor-lote/{lote['id']}/zip", None,
+                    {"Cookie": cookie})
+                self.assertEqual(status, 200)
+                infos = zipfile.ZipFile(io.BytesIO(dados_zip)).infolist()
+                nomes = [i.filename for i in infos]
+                self.assertEqual(len([n for n in nomes if n.endswith(".mp4")]), 1)
+                self.assertEqual(len([n for n in nomes if n.endswith(".txt")]), 1)
+                self.assertTrue(all(i.file_size > 0 for i in infos))
+            finally:
+                painel.fila.parar()
+                servidor.shutdown()

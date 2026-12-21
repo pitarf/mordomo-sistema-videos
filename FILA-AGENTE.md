@@ -160,6 +160,14 @@ Vo_Wifi, Amigo_FPS, Pequeno_Ping, Prof_Rede), `palavra_comentario` vazia
 `normal`) e `observacoes` livres. O claim devolve `estilo`, `extras`,
 `previa_url` e `capa_url` junto do pedido.
 
+Render com ou sem GPU (2026-12-20): ao pedir o vídeo, o dono escolhe
+`extras.usar_gpu` = `com` (padrão na tela) ou `sem`. O claim também
+expõe `usar_gpu`, `usar_gpu_rotulo` e `instrucao_render`. Com GPU:
+render pesado/final em GPU de verdade, teste curto medido antes, custo
+separado por vídeo, sem CPU disfarçada de GPU. Sem GPU: não acionar GPU
+nem serviço pago nesse pedido. Pedido antigo sem o campo fica sem GPU
+paga. A escolha do dono não muda por conta do agente.
+
 Fluxo com aprovação do dono, sem tela de aprovação nova: a devolução é
 pela caixa de recados, com `referencia` igual ao id do pedido.
 
@@ -403,3 +411,30 @@ admin mostra versão publicada e última reportada pelo back end, com aviso
 de atraso. Publicar versão nova é editar os arquivos do kit, subir
 `KIT_VERSAO` em `sistema/kit_backend.py` e `VERSAO_KIT` no worker e
 publicar na VPS; o back end pega na próxima vez que rodar `atualizar`.
+
+## Vozes: Piper ou ElevenLabs por papel (2026-12-21)
+
+- No pedido, etapa "Vozes do vídeo": o servidor analisa o roteiro
+  (`POST /api/vozes/analisar`) e separa narrador e cada personagem
+  com fala. O usuário escolhe a voz de cada papel, com prévia sem
+  custo, podendo reaproveitar a mesma voz em vários personagens.
+  A atribuição fica congelada em `extras.voz_elenco` e vai no claim
+  em `voz` + `instrucao_voz`, com custo estimado somando as falas.
+- Perfil tem voz padrão que entra em cada papel se o pedido não
+  trocar. Repetir voz de vídeo pronto também carrega o elenco.
+- Chave ElevenLabs: admin cola no painel em Configurações > ElevenLabs
+  (write-only, campo de senha, nunca volta para a tela). Grava em
+  `segredos/elevenlabs.env` (600) na pasta de dados e entra no
+  processo como `ELEVENLABS_API_KEY`; ou defina a variável no env
+  do servidor. Nunca em código, git ou chat. Botão de testar lista
+  as vozes sem gerar áudio; remover/trocar na mesma área.
+- Back end gera cada fala com `worker.py voz <id> --papel Maria
+  --texto-arquivo fala.txt --saida maria.mp3`. O servidor chama a
+  ElevenLabs com a chave do env, devolve o MP3 e registra o custo
+  real em `voz_uso`; no resultado esse custo entra uma vez em
+  custo_ia/custo_bolso, então o agente não soma de novo.
+- Sem chave ou com falha: nada de trocar a voz em silêncio. Só usa
+  Piper se o usuário marcou o fallback no pedido, declarando no
+  status. Sem marca, para e avisa no painel.
+- Teto de segurança `ELEVENLABS_TETO_USD_POR_VIDEO` (padrão US$ 1):
+  acima dele a síntese recusa sem cobrar.

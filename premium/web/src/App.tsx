@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { LayoutDashboard, Sparkles, Layers, Film, Wallet, Clock, CheckCircle2, Loader2, Plus, Play, Download, Copy, Upload, BadgeCheck, Crown, LogOut, Scissors, Type, ArrowDownToLine, Frame, Captions, Wand2, RefreshCw, Trash2, Clapperboard, CirclePlus, Users, UserCog, MessagesSquare } from 'lucide-react'
+import { LayoutDashboard, Sparkles, Layers, Film, Wallet, Clock, CheckCircle2, Loader2, Plus, Play, Download, Copy, Upload, BadgeCheck, Crown, LogOut, Scissors, Type, ArrowDownToLine, Frame, Captions, Wand2, RefreshCw, Trash2, Clapperboard, CirclePlus, Users, UserCog, MessagesSquare, Settings } from 'lucide-react'
 import { Button, Card, Switch, Field } from './components/ui'
 import Pedidos from './pages/Pedidos'
 import { LinhaEstilosInfo, type EstiloInfo } from './components/InfoEstilo'
 
-type Tela='visao'|'videos'|'novo'|'perfis'|'usuarios'|'lote'|'recados'|'gerador'
+type Tela='visao'|'videos'|'novo'|'perfis'|'usuarios'|'configuracoes'|'lote'|'recados'|'gerador'
 type Estilo=EstiloInfo&{descricao:string;skill:string;padrao:boolean}
 type Video={id:string;leva_id:string;leva_nome:string;estilo:string;estilo_nome:string;ideia:string;titulo:string;status:string;detalhe_status:string;duracao_s:number;custo_estimado:number;custo_real:number|null;custo_ia:number|null;versao:number;arquivo_url:string|null;folha_url:string|null;criado_em:string}
 type Leva={id:string;nome:string;total_videos:number;criado_em:string}
@@ -30,6 +30,7 @@ export default function App(){
   {id:'novo',rotulo:'Novo vídeo',Icon:CirclePlus},
   {id:'perfis',rotulo:'Perfis e agentes',Icon:Users},
   {id:'usuarios',rotulo:'Usuários',Icon:UserCog,admin:true},
+  {id:'configuracoes',rotulo:'Configurações',Icon:Settings,admin:true},
   {id:'lote',rotulo:'Editor em lote',Icon:Layers,admin:true},
   {id:'recados',rotulo:'Recados',Icon:MessagesSquare},
  ]
@@ -40,7 +41,7 @@ export default function App(){
   <Button variant="ghost" size="sm" aria-label="Sair" onClick={async()=>{await post('/api/logout',new FormData());setDados(null)}}><LogOut size={16}/></Button></div>
   <p style={{margin:'10px 0 0'}}><a href="/classico">Painel clássico</a></p></div></aside>
   <main className="main">
-  {['visao','videos','perfis','usuarios','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={setTela}/>}
+  {['visao','videos','perfis','usuarios','configuracoes','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={setTela}/>}
   {tela==='novo'&&<><Pedidos secao="novo" ir={setTela}/>{dados.admin&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
   {dados.admin&&tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
   <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>setTela(id)} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
@@ -108,7 +109,6 @@ function Gerador({dados,video,setSel,recarregar}:any){
  {['pronto','falhou'].includes(video.status)&&<Button size="sm" onClick={async()=>{if(confirm('Reprocessar do zero? A versão atual fica preservada.')){await post(`/api/video/${video.id}/reprocessar`,new FormData());recarregar()}}}><RefreshCw size={15}/> Reprocessar</Button>}
  </div></>:<p className="muted">Crie o primeiro vídeo.</p>}</Card></div></>
 }
-
 function Garimpo({recarregar,abrir}:any){
  const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
  const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])

@@ -33,6 +33,7 @@ from .lote import (EXTENSOES_FOTO, EXTENSOES_MIDIA, EXTENSOES_VIDEO,
                    nome_seguro, normalizar_config, preparar_item,
                    processar_lote, tipo_midia, validar_midia)
 from .plano import beats_no_trecho, custo_estimado_credito
+from . import vozes as vozes_mod
 from .worker import ErroRender, Fila
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,11 +45,21 @@ def esc(x) -> str:
 
 CAMPOS_ROBLOX = ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
                  "nome_canal", "elenco", "palavra_comentario", "voz",
-                 "ritmo", "observacoes", "foco_simulacao", "regra_cidade", "personagem")
+                 "ritmo", "observacoes", "foco_simulacao", "regra_cidade",
+                 "personagem", "usar_gpu", "voz_provedor", "voz_id",
+                 "voz_nome", "voz_modelo", "voz_fallback_piper",
+                 "voz_elenco")
+
+
+CAMPOS_REPETIR = ("repetir_fonte", "repetir_fonte_id", "repetir_elenco",
+                  "repetir_cores", "repetir_voz", "repetir_ritmo",
+                  "repetir_legenda", "repetir_capa", "repetir_cenario",
+                  "repetir_estrutura")
 
 
 def extras_do_form(form) -> dict:
-    return {n: form.get(n, "") for n in CAMPOS_ROBLOX if form.get(n, "") != ""}
+    nomes = CAMPOS_ROBLOX + CAMPOS_REPETIR
+    return {n: form.get(n, "") for n in nomes if form.get(n, "") != ""}
 
 
 def _params_comando(form) -> dict:
@@ -236,6 +247,7 @@ class Painel:
         self.auth.versao_sessao_principal = \
             self.pedidos.versao_sessao_principal
         self.instagram = InstagramImport(pasta_dados)
+        vozes_mod.configurar_pasta(pasta_dados)
         self.garimpo = GarimpoOficial()
 
     # -- seed de demonstração com os V7 existentes -------------------------
@@ -566,6 +578,9 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "estilos_info": listar_estilos_info(),
                             "perfis": painel.pedidos.listar_perfis(
                                 usuario["login"], usuario["admin"]),
+                            "fontes_repetir": painel.pedidos
+                            .listar_fontes_repetir(
+                                usuario["login"], usuario["admin"]),
                             "usuarios": (self._usuarios_admin()
                                          if usuario["admin"] else []),
                             "log_admin": (painel.pedidos.listar_log_admin()
@@ -575,6 +590,19 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "monitoramento": painel.pedidos.monitoramento(
                                 admin=usuario["admin"],
                                 usuario_id=usuario["login"])})
+                    if rota == "/api/admin/elevenlabs":
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        return self._json(
+                            {**vozes_mod.status_chave(),
+                             **vozes_mod.estado()})
+                    if rota == "/api/vozes":
+                        try:
+                            return self._json(vozes_mod.listar_vozes())
+                        except ValueError as e:
+                            return self._json(
+                                {**vozes_mod.estado(), "vozes": [],
+                                 "aviso": str(e)})
                     if rota == "/api/usuarios":
                         if not self._admin():
                             return self._json({"erro": "só o admin"}, 403)
@@ -704,7 +732,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "Set-Cookie":"sessao=; Path=/; Max-Age=0; HttpOnly"})
                     if not self._admin() and rota not in (
                             "/api/pedidos", "/api/perfis", "/api/dashboard",
-                            "/api/me") and not re.fullmatch(
+                            "/api/me", "/api/vozes/analisar") and not re.fullmatch(
                             r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder)", rota):
                         return self._json({"erro": "só o admin"}, 403)
                     if rota == "/api/pedidos":
@@ -719,6 +747,48 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         except ValueError as e:
                             return self._json({"erro": str(e)}, 400)
                         return self._json({"pedido": pedido})
+                    m_el = re.fullmatch(
+                        r"/api/admin/elevenlabs/(salvar|testar|remover)",
+                        rota)
+                    if m_el:
+                        if not self._admin():
+                            return self._json({"erro": "só o admin"}, 403)
+                        acao = m_el.group(1)
+                        try:
+                            if acao == "salvar":
+                                status = vozes_mod.gravar_chave(
+                                    form.get("chave", ""))
+                                painel.pedidos.registrar_admin(
+                                    self._usuario()["login"],
+                                    "elevenlabs_chave_salvar", "elevenlabs",
+                                    "write-only pelo painel")
+                                return self._json(
+                                    {"ok": True, **status})
+                            if acao == "remover":
+                                status = vozes_mod.remover_chave()
+                                painel.pedidos.registrar_admin(
+                                    self._usuario()["login"],
+                                    "elevenlabs_chave_remover",
+                                    "elevenlabs", "")
+                                return self._json(
+                                    {"ok": True, **status})
+                            lista = vozes_mod.listar_vozes(forcar=True)
+                            return self._json({
+                                "ok": lista["elevenlabs_configurado"]
+                                and bool(lista["vozes"]),
+                                **vozes_mod.status_chave(),
+                                "total_vozes": len(lista["vozes"]),
+                                "vozes": [v["nome"]
+                                          for v in lista["vozes"]],
+                                "aviso": lista.get("aviso", "")})
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                    if rota == "/api/vozes/analisar":
+                        analise = vozes_mod.analisar_roteiro(
+                            form.get("roteiro", ""), form.get("ideia", ""),
+                            form.get("duracao_alvo_s", ""))
+                        return self._json(
+                            {**analise, **vozes_mod.estado()})
                     if rota == "/api/usuarios":
                         if not self._admin():
                             return self._json({"erro": "só o admin"}, 403)
@@ -1112,6 +1182,17 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                 tamanho = int(self.headers.get("Content-Length") or 0)
                 if tamanho > 230 * 1024 * 1024:
                     return self._json({"erro": "envio grande demais"}, 413)
+                if rota == "/api/worker/recuperacao-senha":
+                    form = self._form() if tamanho else {}
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-rafael")
+                    self._sinal("pediu link de recuperação de senha",
+                                identidade)
+                    resultado = painel.pedidos.gerar_recuperacao_principal(
+                        quem_pediu=identidade)
+                    return self._json({"recuperacao": resultado})
                 if rota == "/api/worker/kit/versao":
                     form = self._form() if tamanho else {}
                     identidade = (form.get("identidade")
@@ -1200,6 +1281,65 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._json({
                         "conector": painel.comandos.estado(),
                         "comandos": painel.comandos.listar()})
+                if rota == "/api/worker/vozes/listar":
+                    if tamanho:
+                        self.rfile.read(tamanho)
+                    try:
+                        return self._json(vozes_mod.listar_vozes())
+                    except ValueError as e:
+                        return self._json(
+                            {**vozes_mod.estado(), "vozes": [],
+                             "aviso": str(e)})
+                m_voz = re.fullmatch(
+                    r"/api/worker/pedidos/([\w-]+)/voz", rota)
+                if m_voz:
+                    # Síntese ElevenLabs no servidor: a chave fica no
+                    # env e nunca sai daqui. O worker manda papel e
+                    # texto; a voz é a congelada no pedido.
+                    form = self._form()
+                    pedido = painel.pedidos.obter(m_voz.group(1))
+                    if not pedido:
+                        return self._json(
+                            {"erro": "pedido não encontrado"}, 404)
+                    publico = painel.pedidos.publico(pedido)
+                    papel = (form.get("papel") or "Narrador").strip()
+                    item = next(
+                        (i for i in publico["voz"]["elenco"]
+                         if i["papel"].lower() == papel.lower()), None)
+                    if not item:
+                        return self._json({"erro":
+                            f"Papel {papel} não está no elenco de "
+                            "vozes deste pedido."}, 400)
+                    if item["voz_provedor"] != "elevenlabs":
+                        return self._json({"erro":
+                            f"{papel} é Piper local neste pedido; "
+                            "gere local, sem custo."}, 400)
+                    try:
+                        audio, meta = vozes_mod.sintetizar(
+                            form.get("texto", ""), item["voz_id"],
+                            item.get("voz_modelo", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    pasta = os.path.join(painel.pedidos.pasta,
+                                         pedido["id"])
+                    os.makedirs(pasta, exist_ok=True)
+                    nome_arq = ("narracao-" + re.sub(
+                        r"[^a-z0-9]+", "-", papel.lower()).strip("-")
+                        + ".mp3")
+                    with open(os.path.join(pasta, nome_arq), "wb") as f:
+                        f.write(audio)
+                    registro = painel.pedidos.registrar_uso_voz(
+                        pedido["id"], papel, meta,
+                        voz_nome=item.get("voz_nome", ""),
+                        arquivo=nome_arq)
+                    self._sinal(f"gerou narração ElevenLabs ({papel}) "
+                                f"do pedido {pedido['id']}")
+                    return self._enviar(audio, "audio/mpeg", extras={
+                        "X-Voz-Papel": papel,
+                        "X-Voz-Caracteres": str(meta["caracteres"]),
+                        "X-Voz-Creditos": str(meta["creditos"]),
+                        "X-Voz-Custo-USD": str(meta["custo_usd"]),
+                        "X-Voz-Registro": registro["id"]})
                 if rota == "/api/worker/claim":
                     form = self._form() if tamanho else {}
                     agente_id = (form.get("agente_id") or
@@ -1242,9 +1382,16 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     self._sinal("leu os recados",
                                 form.get("destinatario") or "muse-matheus")
                     try:
+                        destino = form.get("destinatario") or None
+                        quem = (self.headers.get(
+                            "X-Mordomo-Identidade", "") or "").strip()
                         recados = painel.pedidos.listar_recados(
-                            form.get("destinatario") or None,
-                            nao_lidos=form.get("nao_lidos") == "1")
+                            destino,
+                            nao_lidos=form.get("nao_lidos") == "1",
+                            # Leitura automática confirmada: só o
+                            # próprio destinatário marca como lido ao
+                            # listar a caixa; consulta alheia não marca.
+                            marcar_lidos=bool(destino and quem == destino))
                     except ValueError as e:
                         return self._json({"erro": str(e)}, 400)
                     return self._json({"recados": recados})
@@ -1400,6 +1547,12 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     f'{" · estilo pausado" if not pf.get("estilo_ativo", True) else ""} '
                     f'{botao_info_estilo(pf["estilo"])}</li>'
                     for pf in perfis)
+                fontes_repetir = painel.pedidos.listar_fontes_repetir(
+                    usuario["login"], usuario["admin"])
+                opcoes_fonte = "".join(
+                    f'<option value="{esc(f["id"])}">'
+                    f'{esc(f["estilo_nome"])} · {esc(f["ideia"][:80])}'
+                    f'</option>' for f in fontes_repetir)
                 opcoes_dono = ""
                 if usuario["admin"]:
                     donos = [{"login": painel.auth.usuario,
@@ -1661,6 +1814,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                                    "nome_canal": "Canal", "elenco": "Elenco",
                                    "palavra_comentario": "Palavra do comentário",
                                    "voz": "Voz", "ritmo": "Ritmo",
+                                   "usar_gpu": "Render (com ou sem GPU)",
                                    "observacoes": "Observações",
                                    "titulo_entrega": "Título",
                                    "descricao_entrega": "Descrição"}
@@ -1747,7 +1901,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         ideia_html = (f'<div class="cartao"><h4>Ideia do '
                                       f'vídeo</h4>{itens_ideia}</div>')
                     cartao_html = f"""<div class="cartao"><p class="caminho-pasta"><a href="{esc(_link(estilo=p["estilo"], perfil=""))}">{esc(p["estilo_nome"])}</a>{' › <a href="' + esc(_link(estilo=p["estilo"], perfil=p.get("perfil_id") or "__sem_perfil__")) + '">' + esc(p["perfil_nome"]) + '</a>' if p.get("perfil_nome") else ""}</p><h3>{esc(titulo_curto)}</h3>
-<p><b>{esc(p.get("status_exibicao") or p["status_rotulo"])}</b>{' <span class="selo-autorizacao">Autorização esperando</span>' if p["status"] == "aguardando_autorizacao" else ""}{fila_txt} · usuário {esc(p["usuario_id"])} · {esc(p["estilo_nome"])} + (f' · perfil {esc(p["perfil_nome"])}' if p.get("perfil_nome") else "")
+<p><b>{esc(p.get("status_exibicao") or p["status_rotulo"])}</b>{' <span class="selo-autorizacao">Autorização esperando</span>' if p["status"] == "aguardando_autorizacao" else ""}{fila_txt} · usuário {esc(p["usuario_id"])} · {esc(p["estilo_nome"])}{' · perfil ' + esc(p["perfil_nome"]) if p.get("perfil_nome") else ""}
                     + (f' · agente {esc(p["agente_nome"])}' if p.get("agente_nome") else "")
                     + f' · {esc(p["criado_em"])}</p>
 {etapas_html}<p class="suave">{esc(p["mensagem"])} <b>Etapa atual: {esc(p.get("etapa_nome") or "")}.</b> {esc(p.get("proximo_passo") or "")} Última atualização {esc(p["atualizado_em"])}.</p>{ideia_html}{autorizacao}{detalhes}{previa}{player}{capa}{folha}{custos}{baixar}{cancelar}</div>"""
@@ -1767,11 +1921,10 @@ e leva mais alguns para gerar e conferir. Um vídeo por vez, na ordem da fila.</
 <div class="cartao"><form method="post" action="/pedidos/novo">
 <label>Perfil da conta ou canal</label>
 <select name="perfil_id">{opcoes_perfil}</select>
-<p class="suave">Cada usuário tem o estilo próprio dele, e cada perfil tem
-um agente dedicado àquele estilo e àquela conta. Conta 1 tem o agente dela,
-conta 2 tem outro agente, com outro modelo. O pedido entra no perfil e vai
-para o agente daquele perfil, que gera sempre do jeito daquele usuário, sem
-misturar correção de outra conta.</p>
+<p class="suave">O perfil só diz qual skill roda e qual agente pega o
+pedido. Nada repete de vídeo anterior nem de modelo de perfil: quem manda
+é a skill com o prompt novo. Repetir algum elemento é escolha sua, no
+bloco "Repetir de um vídeo já feito" abaixo.</p>
 <ul>{lista_perfis}</ul>
 <label>Em qual estilo é para montar?</label>
 <select name="estilo" id="estilo-pedido" onchange="document.getElementById('campos-roblox').style.display=(this.value==='roblox-e-se'||this.value==='animacao-pixel-art'||this.value==='sociedade-simulada'||this.value==='cidade-absurda'||this.value==='palito-a4-acolhedor'||this.value==='palito-b6-meme'||this.value==='conto-da-regra')?'block':'none'">{opcoes}</select>
@@ -1781,6 +1934,46 @@ misturar correção de outra conta.</p>
  placeholder="E se a vida tivesse lag?"></textarea>
 <label>Prompt ou roteiro (no Roblox: regra absurda, onde piora e a virada)</label>
 <textarea name="roteiro" rows="6" maxlength="20000"></textarea>
+<label>Render do vídeo</label>
+<select name="usar_gpu">
+<option value="com" selected>Com GPU (mais rápido, custo controlado por vídeo)</option>
+<option value="sem">Sem GPU (local, custo zero)</option>
+</select>
+<p class="suave">Com GPU: só o render pesado/final usa GPU de verdade, com teste curto medido antes e custo separado deste vídeo. Sem GPU: nada de GPU paga neste pedido.</p>
+<fieldset><legend>Vozes do vídeo</legend>
+<p class="suave">O servidor analisa o roteiro e separa narrador e cada
+personagem com fala. No painel premium dá para escolher a voz de cada
+papel com prévia; aqui vale a voz geral abaixo para todos os papéis.
+Piper é local e gratuito. ElevenLabs cobra por caractere, com custo
+estimado no pedido e custo real registrado por fala.</p>
+<label>Provedor da voz</label><select name="voz_provedor">
+<option value="piper" selected>Piper local (gratuito)</option>
+<option value="elevenlabs">ElevenLabs (pago por caractere)</option></select>
+<label>Nome da voz ElevenLabs</label><input name="voz_nome" maxlength="120">
+<label>ID da voz ElevenLabs</label><input name="voz_id" maxlength="80">
+<label><input type="checkbox" name="voz_fallback_piper" value="1">
+Se a ElevenLabs falhar, pode usar Piper declarando no status</label>
+</fieldset>
+<fieldset><legend>Repetir de um vídeo já feito (opcional)</legend>
+<p class="suave">Padrão: nada repete, a skill decide tudo a partir do
+prompt. Se quiser repetir algum elemento de um vídeo já feito pela mesma
+skill, escolha a fonte e marque só o que deve repetir.</p>
+<label>Fonte</label><select name="repetir_fonte">
+<option value="nenhum" selected>Nenhum, nada repete</option>
+<option value="ultimo">Último vídeo desta skill</option>
+<option value="especifico">Um vídeo específico já feito</option>
+</select>
+<label>Vídeo específico (se escolheu acima)</label>
+<select name="repetir_fonte_id"><option value="">Escolher vídeo pronto</option>{opcoes_fonte}</select>
+<label><input type="checkbox" name="repetir_elenco" value="1"> Elenco/personagens</label>
+<label><input type="checkbox" name="repetir_cores" value="1"> Cores e figurino</label>
+<label><input type="checkbox" name="repetir_voz" value="1"> Voz</label>
+<label><input type="checkbox" name="repetir_ritmo" value="1"> Ritmo e cortes</label>
+<label><input type="checkbox" name="repetir_legenda" value="1"> Legenda</label>
+<label><input type="checkbox" name="repetir_capa" value="1"> Capa e título</label>
+<label><input type="checkbox" name="repetir_cenario" value="1"> Cenário e assets</label>
+<label><input type="checkbox" name="repetir_estrutura" value="1"> Estrutura do roteiro</label>
+</fieldset>
 <div id="campos-roblox" style="display:none">
 <p class="suave">Estilos com aprovação: só a ideia em
 uma frase é obrigatória, roteiro é opcional. Tem aprovação do roteiro e da
@@ -1789,16 +1982,17 @@ prévia no painel antes do render final. Pixel Art: duração padrão perto de
 custo esperado zero. Sociedade Simulada: saída 16:9, capas e legendas, duração padrão perto de 60s, custo esperado zero.</p>
 <label>Duração alvo (Roblox 30 a 55s, Pixel Art 15 a 60s, padrão 30s)</label>
 <input type="number" name="duracao_alvo_s" min="15" max="300" value="40">
-<label>Cor primária</label><input type="color" name="cor_primaria" value="#7c3aed">
-<label>Cor secundária</label><input type="color" name="cor_secundaria" value="#22e58a">
+<label>Cor primária (opcional, vazio a skill decide)</label><input name="cor_primaria" placeholder="#7c3aed">
+<label>Cor secundária (opcional)</label><input name="cor_secundaria" placeholder="#22e58a">
 <label>Nome do canal (opcional)</label><input name="nome_canal" maxlength="120">
 <label>Elenco ou alterações</label>
-<textarea name="elenco" rows="3" maxlength="1000">Herói de moicano verde e óculos quadrados roxos, Mamis_Lag, Pai_Ping só de bigode, Vo_Wifi, Amigo_FPS, Pequeno_Ping e Prof_Rede</textarea>
+<textarea name="elenco" rows="3" maxlength="1000" placeholder="Vazio: a skill cria o elenco a partir do prompt"></textarea>
 <label>Palavra do comentário (vazia, o agente escolhe)</label>
 <input name="palavra_comentario" maxlength="40">
-<label>Voz</label><input name="voz" value="gratuita aprovada" maxlength="120">
+<label>Voz (opcional)</label><input name="voz" maxlength="120" placeholder="Vazio: a skill decide">
 <label>Ritmo</label><select name="ritmo">
-<option value="rapido" selected>Rápido</option>
+<option value="" selected>A skill decide</option>
+<option value="rapido">Rápido</option>
 <option value="normal">Normal</option></select>
 <label>O que muda na simulação (opcional)</label><textarea name="foco_simulacao" rows="2" maxlength="1000"></textarea>
 <label>Regra absurda da cidade (opcional)</label><textarea name="regra_cidade" rows="2" maxlength="1000"></textarea>
@@ -1823,12 +2017,12 @@ próprias; os pedidos dela vão só para esse agente.</p>
 {linha_info_estilos()}
 <label>Duração alvo (30 a 55 segundos)</label>
 <input type="number" name="duracao_alvo_s" min="30" max="55" value="40">
-<label>Cor primária</label><input type="color" name="cor_primaria" value="#7c3aed">
-<label>Cor secundária</label><input type="color" name="cor_secundaria" value="#22e58a">
+<label>Cor primária (opcional, vazio a skill decide)</label><input name="cor_primaria" placeholder="#7c3aed">
+<label>Cor secundária (opcional)</label><input name="cor_secundaria" placeholder="#22e58a">
 <label>Nome do canal</label><input name="nome_canal" maxlength="120">
 <label>Elenco ou alterações</label><textarea name="elenco" rows="3" maxlength="1000"></textarea>
 <label>Palavra do comentário</label><input name="palavra_comentario" maxlength="40">
-<label>Voz</label><input name="voz" value="gratuita aprovada" maxlength="120">
+<label>Voz (opcional)</label><input name="voz" maxlength="120" placeholder="Vazio: a skill decide">
 <label>Ritmo</label><select name="ritmo">
 <option value="rapido" selected>Rápido</option><option value="normal">Normal</option></select>
 <label>Legenda</label><input name="legenda" value="palavra por palavra dentro da tela" maxlength="500">
@@ -2185,6 +2379,13 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <td>{esc(x['prompt_alteracao'])}</td>
 <td class="custo">{dinheiro(x['custo_estimado'])} → {dinheiro(x['custo_real'])}</td></tr>"""
                     for x in versoes)
+                form_reprocessar = ""
+                if v["status"] in ("falhou", "pronto"):
+                    form_reprocessar = (
+                        '<form method="post" action="/video/' + video_id + '/reprocessar" '
+                        'onsubmit="return confirm(\'Reprocessar este vídeo do zero? '
+                        'A versão atual fica preservada.\')">'
+                        '<button>↻ Reprocessar</button></form>')
 
                 self._enviar(self._pagina(v["titulo"] or v["ideia"], f"""
 <p><a href="/leva/{v['leva_id']}">← voltar para a leva</a></p>
@@ -2195,9 +2396,7 @@ Baixar vídeo (v{atual['numero']})</a></p>"""
 <p class="custo">Custo por vídeo: GPU estimado <b>{dinheiro(v['custo_estimado'])}</b>
 de crédito · GPU real <b>{dinheiro(v['custo_real'])}</b> ·
 IA diretora <b>{dinheiro(v.get('custo_ia'))}</b> · bolso US$ 0.00</p>
-{('<form method="post" action="/video/' + video_id + '/reprocessar" '
-  'onsubmit="return confirm(\'Reprocessar este vídeo do zero? A versão atual fica preservada.\')">'
-  '<button>↻ Reprocessar</button></form>') if v['status'] in ('falhou', 'pronto') else ''}
+{form_reprocessar}
 <div class="duas"><div class="cartao"><h2>Vídeo</h2>{player or '<p class="suave">Ainda na fila ou gerando. Atualize a página.</p>'}</div>
 <div class="cartao">{folha or '<h2>Folha de frames</h2><p class="suave">Aparece quando o vídeo ficar pronto.</p>'}</div></div>
 {comparacao}
@@ -3128,35 +3327,57 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                 lote = painel.banco.obter_lote(lote_id)
                 if not lote:
                     return self._enviar("lote não encontrado", codigo=404)
+                # Nunca entregar ZIP vazio em silêncio: sem mídia pronta
+                # (lote aguardando ou ainda processando), avisa em vez
+                # de baixar uma pasta vazia.
+                entradas = []  # (caminho_no_disco ou None, nome_no_zip, texto)
+                midias = 0
+                for item in painel.banco.listar_lote_itens(lote_id):
+                    base = f"{item['ordem']:02d}-{nome_seguro(item['nome_original'])}"
+                    try:
+                        variantes = json.loads(
+                            item.get("variantes_json") or "[]")
+                    except ValueError:
+                        variantes = []
+                    entrou = False
+                    for var in variantes:
+                        pasta_zip = nome_seguro(var.get("canal"), "principal")
+                        if var.get("arquivo") and os.path.exists(var["arquivo"]):
+                            ext = os.path.splitext(var["arquivo"])[1].lower() or ".mp4"
+                            entradas.append((var["arquivo"],
+                                             f"{pasta_zip}/{base}-editado{ext}",
+                                             None))
+                            midias += 1
+                            entrou = True
+                        if var.get("descricao"):
+                            entradas.append((None,
+                                             f"{pasta_zip}/{base}-descricao.txt",
+                                             var["descricao"]))
+                    if entrou:
+                        continue
+                    # Sem variante aproveitável, cai para o arquivo final
+                    # do item em vez de pular o vídeo.
+                    if item["arquivo_final"] and os.path.exists(item["arquivo_final"]):
+                        ext = os.path.splitext(item["arquivo_final"])[1].lower() or ".mp4"
+                        entradas.append((item["arquivo_final"],
+                                         base + "-editado" + ext, None))
+                        midias += 1
+                        if item["descricao_post"]:
+                            entradas.append((None, base + "-descricao.txt",
+                                             item["descricao_post"]))
+                if not midias:
+                    return self._enviar(
+                        "Nenhum vídeo ou foto deste lote está pronto ainda. "
+                        "Clique em Processar todos, espere o status virar "
+                        "pronto e baixe o ZIP de novo.",
+                        "text/plain; charset=utf-8", codigo=409)
                 buffer = io.BytesIO()
                 with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-                    for item in painel.banco.listar_lote_itens(lote_id):
-                        base = f"{item['ordem']:02d}-{nome_seguro(item['nome_original'])}"
-                        try:
-                            variantes = json.loads(
-                                item.get("variantes_json") or "[]")
-                        except ValueError:
-                            variantes = []
-                        if variantes:
-                            for var in variantes:
-                                pasta_zip = nome_seguro(
-                                    var.get("canal"), "principal")
-                                if var.get("arquivo") and os.path.exists(
-                                        var["arquivo"]):
-                                    ext = os.path.splitext(var["arquivo"])[1].lower() or ".mp4"
-                                    z.write(var["arquivo"],
-                                            f"{pasta_zip}/{base}-editado{ext}")
-                                if var.get("descricao"):
-                                    z.writestr(
-                                        f"{pasta_zip}/{base}-descricao.txt",
-                                        var["descricao"])
-                            continue
-                        if item["arquivo_final"] and os.path.exists(item["arquivo_final"]):
-                            ext = os.path.splitext(item["arquivo_final"])[1].lower() or ".mp4"
-                            z.write(item["arquivo_final"], base + "-editado" + ext)
-                        if item["descricao_post"]:
-                            z.writestr(base + "-descricao.txt",
-                                       item["descricao_post"])
+                    for caminho, nome_zip, texto in entradas:
+                        if caminho:
+                            z.write(caminho, nome_zip)
+                        else:
+                            z.writestr(nome_zip, texto or "")
                 self._enviar(buffer.getvalue(), "application/zip", extras={
                     "Content-Disposition":
                         'attachment; filename="lote-editado.zip"'})

@@ -16,7 +16,7 @@ import os
 import re
 import zipfile
 
-KIT_VERSAO = "2026-12-19.1"
+KIT_VERSAO = "2026-12-21.1"
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,6 +31,8 @@ ARQUIVOS_KIT = {
     "CHECKLIST-INSTALACAO-E-TESTE.md": "kit/CHECKLIST-INSTALACAO-E-TESTE.md",
     "TROCA-E-ROLLBACK.md": "kit/TROCA-E-ROLLBACK.md",
     "agente-rick/AGENTE.md": "kit/agente-rick/AGENTE.md",
+    "conector-cliente/mcp_mordomo.py": "conector-cliente/mcp_mordomo.py",
+    "CONECTOR-MCP.md": "kit/CONECTOR-MCP.md",
 }
 
 # Trava de segurança: se algum arquivo da lista ganhar um segredo de

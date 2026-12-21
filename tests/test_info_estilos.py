@@ -31,7 +31,7 @@ class TestInstrucoesEstilos(unittest.TestCase):
             ins = estilo["instrucoes"]
             for chave in ("resumo", "mandar", "exemplo_bom",
                           "exemplo_ruim", "agente", "aprovacao",
-                          "custo", "dicas"):
+                          "custo", "dicas", "exemplo_prompt"):
                 self.assertTrue(ins.get(chave), (estilo["id"], chave))
         self.assertFalse(info["rick-bean-head"]["ativo"])
         self.assertIn("pausado", info["rick-bean-head"]["instrucoes"]["resumo"])
@@ -40,6 +40,21 @@ class TestInstrucoesEstilos(unittest.TestCase):
         for ativo in listar_estilos():
             self.assertTrue(ativo["instrucoes"]["mandar"])
         self.assertEqual(set(INSTRUCOES_ESTILO), set(info))
+        exemplos = [e["instrucoes"]["exemplo_prompt"]
+                    for e in info.values()]
+        self.assertEqual(len(set(exemplos)), len(exemplos))
+        for estilo in info.values():
+            exemplo = estilo["instrucoes"]["exemplo_prompt"]
+            self.assertGreater(len(exemplo), 1800, estilo["id"])
+            for trecho in ("ROTEIRO BEAT A BEAT", "CÂMERA",
+                           "LEGENDA", "CAPA/TÍTULO/DESCRIÇÃO",
+                           "EVITAR", "ANTES DE RENDERIZAR",
+                           "Nada repetir"):
+                self.assertIn(trecho, exemplo, (estilo["id"], trecho))
+        b6 = info["palito-b6-meme"]["instrucoes"]["exemplo_prompt"]
+        self.assertIn("UM SÓ", b6)
+        self.assertIn("gigante", b6)
+        self.assertIn("biblioteca", b6)
 
     def test_classico_botao_linha_e_modal(self):
         botao = botao_info_estilo("roblox-e-se")
@@ -58,6 +73,10 @@ class TestInstrucoesEstilos(unittest.TestCase):
         js = ler("static", "app.js")
         self.assertIn("data-info-estilo", js)
         self.assertIn("Escape", js)
+        self.assertIn("exemplo_prompt", js)
+        self.assertIn("Copiar exemplo", js)
+        self.assertIn("Usar como base no formulário", js)
+        self.assertIn("window.confirm", js)
         css = ler("static", "style.css")
         self.assertIn(".info-estilo-modal", css)
 
@@ -71,6 +90,11 @@ class TestInstrucoesEstilos(unittest.TestCase):
         self.assertIn("BotaoInfoEstilo", pedidos)
         self.assertIn("LinhaEstilosInfo", pedidos)
         self.assertIn("estilos_info", pedidos)
+        self.assertIn("usarExemplo", pedidos)
+        self.assertIn("window.confirm", pedidos)
+        self.assertIn("Copiar exemplo", comp)
+        self.assertIn("Usar como base no formulário", comp)
+        self.assertIn("exemplo_prompt", comp)
         app = ler("premium", "web", "src", "App.tsx")
         self.assertIn("LinhaEstilosInfo", app)
         web = ler("sistema", "web.py")

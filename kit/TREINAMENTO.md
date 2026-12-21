@@ -184,6 +184,10 @@ defeito básico repetido derruba para a etapa 2 e o dono é avisado.
   palavra por palavra dentro da tela. Música e efeitos abaixo da voz.
 - QA frame a frame em resolução cheia, stills antes do render, contra
   referência e narração. Defeito básico se corrige e reexecuta.
+- Render com ou sem GPU é escolha do dono ao pedir: `extras.usar_gpu`
+  `com` usa GPU de verdade no render pesado/final, com teste curto
+  medido antes e custo separado; `sem` não aciona GPU nem serviço pago.
+  Pedido antigo sem o campo fica sem GPU paga.
 - Custo sempre por vídeo, separado em IA/API, GPU crédito e bolso, com
   teto antes de gastar. Trabalho longo avisa andamento, tempo e gasto
   sem precisarem cobrar.
@@ -508,3 +512,15 @@ recebida, lida e início pelo `worker.py solicitacao`, atualizar o
 pedido a cada mudança e nunca deixar solicitação sem início por mais
 de 5 min sem explicação no painel. Falha mostra motivo simples e
 próxima ação. Tudo pelo painel, sem status pelo chat do dono.
+
+## Vozes ElevenLabs por personagem
+
+Leia `voz.elenco` e `instrucao_voz` do claim: cada papel (narrador e
+personagens) tem provedor e voz congelados. Papel ElevenLabs gera a
+fala com `worker.py voz <id> --papel <nome> --texto-arquivo fala.txt
+--saida fala.mp3`; o servidor usa a chave do env dele e registra o
+custo real, que já entra no custo do vídeo, não some de novo.
+Papel Piper gera local, custo zero. Se a ElevenLabs não estiver
+configurada ou falhar, não troque a voz em silêncio: só Piper com
+fallback marcado no pedido e declarado no status; sem marca, pare
+e avise no painel. Liste vozes com `worker.py vozes` (sem custo).

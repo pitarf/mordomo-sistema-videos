@@ -22,6 +22,7 @@ from .auth import conferir_hash, gerar_hash, validar_senha_forte
 from .db import agora
 from .estilos import (ESTILOS, exigir_estilo_ativo, estilo_ativo,
                       normalizar_estilo, obter_estilo)
+from . import vozes as vozes_mod
 
 STATUS = ("na_fila", "aguardando_roteiro", "aguardando_autorizacao",
           "gerando", "conferindo", "aguardando_previa",
@@ -51,6 +52,8 @@ TIPOS_RECADO = ("recado", "treino", "revisao", "duvida", "status")
 MAX_ASSUNTO = 200
 MAX_TEXTO_RECADO = 20000
 MAX_REFERENCIA = 200
+# Recado não lido além disto vira alerta no resumo/painel/aguardar.
+RECADO_ALERTA_MIN = 5
 
 # Monitoramento: pedido ativo sem atualização vira "precisa de atenção" no
 # painel e gera uma cobrança automática por período, sem loop de recado.
@@ -196,23 +199,24 @@ def _extras_roblox(extras) -> dict:
     if not 30 <= duracao <= 55:
         raise ValueError("Duração alvo do Roblox E se: de 30 a 55 segundos.")
     saida = {"duracao_alvo_s": duracao}
-    for nome, padrao in (("cor_primaria", "#7c3aed"),
-                         ("cor_secundaria", "#22e58a")):
-        cor = str(extras.get(nome) or padrao).strip().lower()
-        if not re.fullmatch(r"#[0-9a-f]{6}", cor):
-            raise ValueError(f"{nome} precisa ser cor hex, ex.: {padrao}.")
+    # Repetir por escolha (2026-12-21): sem marcação do usuário, nada
+    # de cor/elenco/voz/ritmo padrão nosso entra no pedido. A skill
+    # decide a partir do prompt; valor só vem se o usuário preencher
+    # ou marcar para repetir de um vídeo já feito.
+    for nome in ("cor_primaria", "cor_secundaria"):
+        cor = str(extras.get(nome) or "").strip().lower()
+        if cor and not re.fullmatch(r"#[0-9a-f]{6}", cor):
+            raise ValueError(f"{nome} precisa ser cor hex, ex.: #7c3aed.")
         saida[nome] = cor
-    ritmo = str(extras.get("ritmo") or "rapido").strip().lower()
-    if ritmo not in ("normal", "rapido"):
+    ritmo = str(extras.get("ritmo") or "").strip().lower()
+    if ritmo and ritmo not in ("normal", "rapido"):
         raise ValueError("Ritmo do Roblox E se: normal ou rapido.")
     saida["ritmo"] = ritmo
     for nome, padrao, limite in (
             ("nome_canal", "", 120),
-            ("elenco", "Herói de moicano verde e óculos quadrados roxos, "
-                       "Mamis_Lag, Pai_Ping só de bigode, Vo_Wifi, "
-                       "Amigo_FPS, Pequeno_Ping e Prof_Rede", 1000),
+            ("elenco", "", 1000),
             ("palavra_comentario", "", 40),
-            ("voz", "gratuita aprovada", 120),
+            ("voz", "", 120),
             ("observacoes", "", 2000)):
         valor = str(extras.get(nome) or padrao).strip()
         if len(valor) > limite:
@@ -312,26 +316,79 @@ def _extras_simples(estilo_id, extras) -> dict:
     return saida
 
 
+def _usar_gpu(extras) -> bool:
+    """Escolha feita ao pedir o vídeo: com GPU ou sem GPU.
+
+    Sem escolha explícita, fica sem GPU paga. A tela já manda a escolha;
+    este padrão protege pedido antigo/API de gastar sem o dono pedir.
+    """
+    if isinstance(extras, str):
+        try:
+            extras = json.loads(extras) if extras.strip() else {}
+        except ValueError:
+            raise ValueError("Campos extras precisam ser JSON válido.")
+    valor = (extras or {}).get("usar_gpu", "sem")
+    if isinstance(valor, bool):
+        return valor
+    texto = str(valor).strip().lower()
+    if texto in ("com", "sim", "1", "true", "gpu"):
+        return True
+    if texto in ("sem", "nao", "não", "0", "false", "cpu", ""):
+        return False
+    raise ValueError("Render: escolha com GPU ou sem GPU.")
+
+
 def _extras_estilo(estilo_id, extras) -> dict:
     if estilo_id == "roblox-e-se":
-        return _extras_roblox(extras)
-    if estilo_id == "animacao-pixel-art":
-        return _extras_pixel_art(extras)
-    if estilo_id == "sociedade-simulada":
-        return _extras_sociedade_simulada(extras)
-    if estilo_id in _EXTRAS_SIMPLES:
-        return _extras_simples(estilo_id, extras)
-    return {}
+        saida = _extras_roblox(extras)
+    elif estilo_id == "animacao-pixel-art":
+        saida = _extras_pixel_art(extras)
+    elif estilo_id == "sociedade-simulada":
+        saida = _extras_sociedade_simulada(extras)
+    elif estilo_id in _EXTRAS_SIMPLES:
+        saida = _extras_simples(estilo_id, extras)
+    else:
+        saida = {}
+    saida["usar_gpu"] = "com" if _usar_gpu(extras) else "sem"
+    # Voz escolhida por vídeo (2026-12-21): Piper local gratuito ou
+    # ElevenLabs com voz da lista. Vale para todo estilo.
+    bruto = extras if isinstance(extras, dict) else {}
+    saida.update(vozes_mod.normalizar_escolha(bruto))
+    # Elenco de vozes: narrador + cada personagem com fala, cada um
+    # com a sua voz (a mesma pode repetir em vários papéis).
+    saida["voz_elenco"] = vozes_mod.normalizar_elenco(
+        bruto.get("voz_elenco"), padrao=saida)
+    return saida
 
 
-def _instrucoes_agente(nome_perfil, estilo_nome, modelo):
-    regras = str((modelo or {}).get("regras") or "").strip()
+# Repetir por escolha do usuário (decisão do Rafael, 2026-12-21):
+# padrão nada repete. Só entra no pedido o item marcado na tela,
+# vindo de um vídeo já feito pela mesma skill. Perfil é identidade e
+# roteamento para a skill, sem modelo de direção por cima dela.
+ITENS_REPETIR = {
+    "elenco": ("Elenco/personagens",
+               ("elenco", "personagem", "personagens")),
+    "cores": ("Cores e figurino", ("cor_primaria", "cor_secundaria")),
+    "voz": ("Voz", ("voz", "voz_provedor", "voz_id", "voz_nome",
+                    "voz_modelo", "voz_fallback_piper", "voz_elenco")),
+    "ritmo": ("Ritmo e cortes", ("ritmo", "duracao_alvo_s")),
+    "legenda": ("Legenda", ("legenda",)),
+    "capa": ("Capa e título", ("capa", "descricao", "nome_canal",
+                               "palavra_comentario", "titulo_entrega",
+                               "descricao_entrega")),
+    "cenario": ("Cenário e assets", ("cenario", "foco_simulacao",
+                                     "regra_cidade", "observacoes")),
+    "estrutura": ("Estrutura do roteiro", ()),
+}
+
+
+def _instrucoes_agente(nome_perfil, estilo_nome, modelo=None):
     return (f"Você é o agente dedicado do perfil {nome_perfil}, estilo "
-            f"{estilo_nome}. Gere sempre do jeito deste usuário: elenco, "
-            "cores, voz, ritmo, legenda, capa, descrição e regras deste "
-            "perfil. Correções e aprendizado ficam neste agente, nunca "
-            "misture modelo de outro usuário ou de outra conta."
-            + (f" Regras deste perfil: {regras}" if regras else ""))
+            f"{estilo_nome}. Quem manda é a skill do estilo com o prompt "
+            "deste pedido. Nada repete de vídeo anterior ou de modelo de "
+            "perfil, salvo os itens que o usuário marcou em "
+            "extras.repetir neste pedido. Nunca misture modelo de outro "
+            "usuário ou de outra conta.")
 
 
 def agente_chave(pedido) -> str:
@@ -418,6 +475,14 @@ class FilaAgente:
                 falhou_em TEXT DEFAULT '', motivo TEXT DEFAULT '',
                 cobrado_em TEXT DEFAULT '')""")
             c.execute("""
+            CREATE TABLE IF NOT EXISTS voz_uso (
+                id TEXT PRIMARY KEY, pedido_id TEXT NOT NULL,
+                criado_em TEXT NOT NULL, provedor TEXT NOT NULL,
+                voz_id TEXT DEFAULT '', voz_nome TEXT DEFAULT '',
+                modelo TEXT DEFAULT '', caracteres INTEGER DEFAULT 0,
+                creditos REAL DEFAULT 0, custo_usd REAL DEFAULT 0,
+                fonte_custo TEXT DEFAULT '', arquivo TEXT DEFAULT '')""")
+            c.execute("""
             CREATE TABLE IF NOT EXISTS perfis_agente (
                 id TEXT PRIMARY KEY, nome TEXT NOT NULL,
                 estilo TEXT NOT NULL, modelo TEXT DEFAULT '{}',
@@ -487,6 +552,11 @@ class FilaAgente:
                 if nome not in colunas_sinal:
                     c.execute(f"ALTER TABLE sinal_backend ADD COLUMN "
                               f"{nome} {definicao}")
+            colunas_voz = {l[1] for l in c.execute(
+                "PRAGMA table_info(voz_uso)")}
+            if "papel" not in colunas_voz:
+                c.execute("ALTER TABLE voz_uso ADD COLUMN "
+                          "papel TEXT DEFAULT ''")
             colunas_perfil = {l[1] for l in c.execute(
                 "PRAGMA table_info(perfis_agente)")}
             for nome, definicao in (
@@ -1067,9 +1137,10 @@ class FilaAgente:
             linha["usuario_id"] = linha.get("usuario_id") or "admin"
             linha["agente_nome"] = linha.get("agente_nome") or \
                 f"Agente {linha['nome']}"
-            linha["agente_instrucoes"] = linha.get("agente_instrucoes") or \
-                _instrucoes_agente(linha["nome"], linha["estilo_nome"],
-                                   linha["modelo"])
+            # Instrução antiga gravada mandava repetir o modelo do
+            # perfil; vale sempre a neutra (skill + prompt mandam).
+            linha["agente_instrucoes"] = _instrucoes_agente(
+                linha["nome"], linha["estilo_nome"])
             perfis.append(linha)
         return perfis
 
@@ -1093,7 +1164,7 @@ class FilaAgente:
             except ValueError:
                 raise ValueError("Modelo do perfil precisa ser JSON válido.")
         modelo = dict(modelo or {})
-        if estilo_id in ("roblox-e-se", "animacao-pixel-art", "sociedade-simulada", "cidade-absurda", "palito-a4-acolhedor", "palito-b6-meme"):
+        if estilo_id in ("roblox-e-se", "animacao-pixel-art", "sociedade-simulada", "cidade-absurda", "palito-a4-acolhedor", "palito-b6-meme", "conto-da-regra", "sen-yapardin-25d"):
             base = _extras_estilo(estilo_id, modelo)
             for chave in ("legenda", "capa", "descricao", "regras"):
                 base[chave] = str(modelo.get(chave) or "")[:2000]
@@ -1101,13 +1172,14 @@ class FilaAgente:
         else:
             modelo = {str(k)[:60]: str(v)[:2000]
                       for k, v in modelo.items() if v not in ("", None)}
+            modelo.update(vozes_mod.normalizar_escolha(modelo))
         perfil_id = re.sub(r"[^a-z0-9]+", "-", nome.lower()).strip("-")[:60] \
             or uuid.uuid4().hex[:12]
         if self.obter_perfil(perfil_id):
             perfil_id = f"{perfil_id}-{uuid.uuid4().hex[:6]}"
         agente_nome = (agente_nome or "").strip()[:120] or f"Agente {nome}"
-        agente_instrucoes = (agente_instrucoes or "").strip()[:5000] or \
-            _instrucoes_agente(nome, obter_estilo(estilo_id)["nome"], modelo)
+        agente_instrucoes = _instrucoes_agente(
+            nome, obter_estilo(estilo_id)["nome"])
         agora_txt = agora()
         with _lock, self._conn() as c:
             c.execute(
@@ -1120,6 +1192,96 @@ class FilaAgente:
                  agente_instrucoes))
             c.commit()
         return self.obter_perfil(perfil_id)
+
+    def listar_fontes_repetir(self, usuario_id=None, admin=False,
+                              estilo=None) -> list:
+        """Biblioteca cumulativa: vídeos prontos que podem ser fonte.
+
+        Usuário comum só vê os próprios; admin vê todos. Só vídeo
+        finalizado (pronto) entra, agrupável pela skill/estilo.
+        """
+        fontes = []
+        for linha in self._todos(
+                "SELECT id,criado_em,estilo,ideia,usuario_id,perfil_id "
+                "FROM pedidos_agente WHERE status='pronto' "
+                "ORDER BY criado_em DESC"):
+            if estilo and linha.get("estilo") != estilo:
+                continue
+            if usuario_id and not admin and \
+                    (linha.get("usuario_id") or "admin") != usuario_id:
+                continue
+            linha["estilo_nome"] = obter_estilo(
+                linha.get("estilo"))["nome"]
+            fontes.append(linha)
+        return fontes
+
+    def _resolver_repetir(self, extras, estilo_id, usuario_id, admin):
+        """Valida a escolha de repetir e extrai só os itens marcados."""
+        extras = dict(extras or {})
+        fonte_tipo = str(extras.pop("repetir_fonte", "") or
+                         "nenhum").strip().lower()
+        fonte_id = str(extras.pop("repetir_fonte_id", "") or "").strip()
+        bruto = extras.pop("repetir_itens", "")
+        if isinstance(bruto, (list, tuple)):
+            itens = [str(i).strip() for i in bruto if str(i).strip()]
+        else:
+            itens = [i.strip() for i in str(bruto or "").split(",")
+                     if i.strip()]
+        for item in list(ITENS_REPETIR):
+            if str(extras.pop(f"repetir_{item}", "") or "").strip() \
+                    in ("1", "sim", "on", "true") and item not in itens:
+                itens.append(item)
+        itens = [i for i in itens if i in ITENS_REPETIR]
+        if fonte_tipo in ("", "nenhum", "nenhuma") or not itens:
+            return extras, {"fonte_tipo": "nenhum", "fonte_id": "",
+                            "fonte_ideia": "", "itens": [],
+                            "elementos": {}}
+        if fonte_tipo not in ("ultimo", "especifico"):
+            raise ValueError("Repetir: fonte precisa ser nenhum, "
+                             "último vídeo desta skill ou um vídeo "
+                             "específico já feito.")
+        fontes = self.listar_fontes_repetir(usuario_id, admin, estilo_id)
+        if fonte_tipo == "ultimo":
+            fonte = fontes[0] if fontes else None
+        else:
+            fonte = next((f for f in fontes if f["id"] == fonte_id),
+                         None)
+        if not fonte:
+            raise ValueError("Repetir: nenhum vídeo pronto desta skill "
+                             "disponível como fonte para você.")
+        pedido_fonte = self.obter(fonte["id"]) or {}
+        try:
+            extras_fonte = json.loads(
+                pedido_fonte.get("extras") or "{}")
+        except (TypeError, ValueError):
+            extras_fonte = {}
+        try:
+            modelo_fonte = (json.loads(
+                pedido_fonte.get("perfil_modelo") or "{}")
+                .get("modelo") or {})
+        except (TypeError, ValueError):
+            modelo_fonte = {}
+        elementos = {}
+        for item in itens:
+            valores = {}
+            for campo in ITENS_REPETIR[item][1]:
+                valor = extras_fonte.get(campo)
+                if valor in ("", None):
+                    valor = modelo_fonte.get(campo)
+                if valor not in ("", None):
+                    valores[campo] = valor
+                    extras.setdefault(campo, valor)
+            if item == "estrutura" and pedido_fonte.get("roteiro"):
+                valores["roteiro_fonte"] = \
+                    pedido_fonte["roteiro"][:5000]
+            if item == "capa" and "titulo_entrega" not in valores \
+                    and pedido_fonte.get("ideia"):
+                valores["titulo_fonte"] = pedido_fonte["ideia"][:200]
+            elementos[item] = valores
+        return extras, {"fonte_tipo": fonte_tipo,
+                        "fonte_id": fonte["id"],
+                        "fonte_ideia": fonte.get("ideia", ""),
+                        "itens": itens, "elementos": elementos}
 
     def criar(self, ideia: str, roteiro: str = "", estilo: str = "",
               extras=None, perfil_id: str = "",
@@ -1140,11 +1302,40 @@ class FilaAgente:
             raise ValueError("Perfil não encontrado.")
         estilo_id = exigir_estilo_ativo(
             estilo or (perfil or {}).get("estilo", ""))
-        extras_brutos = dict((perfil or {}).get("modelo") or {})
+        # Padrão nada repete: modelo do perfil NÃO entra. Só vale o
+        # que o usuário preencheu neste pedido e o que ele marcou
+        # para repetir de um vídeo já feito pela skill.
+        extras_explicitos = {}
         if isinstance(extras, dict):
-            extras_brutos.update({k: v for k, v in extras.items()
-                                  if v not in ("", None)})
-        extras_dict = _extras_estilo(estilo_id, extras_brutos)
+            extras_explicitos = {k: v for k, v in extras.items()
+                                 if v not in ("", None)}
+        elif isinstance(extras, str) and extras.strip():
+            try:
+                extras_explicitos = json.loads(extras)
+            except ValueError:
+                raise ValueError("Campos extras precisam ser JSON válido.")
+        # Voz do perfil é a padrão da conta; o pedido pode trocar.
+        # É a única herança do perfil: direção continua sem modelo.
+        if perfil and not extras_explicitos.get("voz_provedor"):
+            modelo_perfil = perfil.get("modelo") or {}
+            if isinstance(modelo_perfil, str):
+                try:
+                    modelo_perfil = json.loads(modelo_perfil)
+                except ValueError:
+                    modelo_perfil = {}
+            for campo in ("voz_provedor", "voz_id", "voz_nome",
+                          "voz_modelo", "voz_fallback_piper"):
+                if modelo_perfil.get(campo):
+                    extras_explicitos[campo] = modelo_perfil[campo]
+        extras_explicitos, repetir = self._resolver_repetir(
+            extras_explicitos, estilo_id, usuario_id, admin)
+        extras_dict = _extras_estilo(estilo_id, extras_explicitos)
+        if not extras_dict.get("voz_elenco"):
+            analise = vozes_mod.analisar_roteiro(
+                roteiro, ideia, extras_dict.get("duracao_alvo_s"))
+            extras_dict["voz_elenco"] = vozes_mod.normalizar_elenco(
+                analise["papeis"], padrao=extras_dict)
+        extras_dict["repetir"] = repetir
         agora_txt = agora()
         pedido = {
             "id": uuid.uuid4().hex[:12], "criado_em": agora_txt,
@@ -1164,14 +1355,17 @@ class FilaAgente:
                  "usuario_id": (perfil or {}).get("usuario_id",
                                                   usuario_id or "admin"),
                  "agente_nome": (perfil or {}).get("agente_nome", ""),
-                 "agente_instrucoes": (perfil or {}).get(
-                     "agente_instrucoes", ""),
-                 "modelo": (perfil or {}).get("modelo") or {}},
+                 "agente_instrucoes": _instrucoes_agente(
+                     (perfil or {}).get("nome", ""),
+                     obter_estilo(estilo_id)["nome"]),
+                 "modelo": {}},
                 ensure_ascii=False),
             "usuario_id": (perfil or {}).get("usuario_id",
                                              usuario_id or "admin"),
             "agente_nome": (perfil or {}).get("agente_nome", ""),
-            "agente_instrucoes": (perfil or {}).get("agente_instrucoes", ""),
+            "agente_instrucoes": _instrucoes_agente(
+                (perfil or {}).get("nome", ""),
+                obter_estilo(estilo_id)["nome"]),
             "prioridade": PRIORIDADE_NORMAL, "fila_desde": agora_txt,
             "prioridade_motivo": "",
         }
@@ -1224,6 +1418,71 @@ class FilaAgente:
             saida["extras"] = json.loads(pedido.get("extras") or "{}")
         except (TypeError, ValueError):
             saida["extras"] = {}
+        # Escolha do dono ao pedir, legível no painel e no claim do agente.
+        # Pedido antigo sem o campo continua sem GPU paga.
+        try:
+            saida["usar_gpu"] = _usar_gpu(saida["extras"])
+        except ValueError:
+            saida["usar_gpu"] = False
+        saida["usar_gpu_rotulo"] = ("Com GPU" if saida["usar_gpu"]
+                                    else "Sem GPU")
+        saida["instrucao_render"] = (
+            "Render pesado/final com GPU de verdade, com teste curto "
+            "medido antes e custo separado por vídeo. Não usar CPU "
+            "disfarçada de GPU; se a GPU não estiver disponível, avisar "
+            "no status em vez de fingir."
+            if saida["usar_gpu"] else
+            "Render sem GPU paga, no caminho local/custo zero. Não "
+            "acionar GPU nem serviço pago para este pedido.")
+        # Voz congelada neste pedido: provedor, voz por papel e custo
+        # estimado somando todas as falas, antes de gerar.
+        elenco = (saida["extras"] or {}).get("voz_elenco") or []
+        if not elenco:
+            elenco = vozes_mod.normalizar_elenco(
+                [{"papel": "Narrador",
+                  "caracteres": vozes_mod.caracteres_estimados(
+                      pedido.get("roteiro") or "",
+                      (saida["extras"] or {}).get("duracao_alvo_s"))}],
+                padrao=saida["extras"] or {})
+        estimativa_voz = vozes_mod.estimativa_elenco(elenco)
+        usa_eleven = any(i.get("voz_provedor") == "elevenlabs"
+                         for i in elenco)
+        saida["voz"] = {
+            "elenco": elenco,
+            "estimativa": estimativa_voz,
+            "elevenlabs_configurado": vozes_mod.chave_configurada(),
+            "uso_real": self.uso_voz(pedido["id"]),
+        }
+        linhas = []
+        for item in elenco:
+            if item.get("voz_provedor") == "elevenlabs":
+                linhas.append(
+                    f"{item['papel']}: ElevenLabs voz "
+                    f"{item.get('voz_nome') or item.get('voz_id')} "
+                    f"({item.get('voz_id')}), modelo "
+                    f"{item.get('voz_modelo')}")
+            else:
+                linhas.append(f"{item['papel']}: Piper local gratuito")
+        saida["instrucao_voz"] = (
+            "Vozes deste pedido, congeladas: " + "; ".join(linhas) + ". "
+            + (f"Custo estimado da narração: US$ "
+               f"{estimativa_voz['custo_usd']:.4f} "
+               f"({estimativa_voz['caracteres']} caracteres somando "
+               "todas as falas). Gere cada fala pelo endpoint do "
+               "worker POST /api/worker/pedidos/<id>/voz com papel e "
+               "texto; o servidor chama a ElevenLabs com a chave do "
+               "env e registra o custo real. Não inclua esse custo de "
+               "novo em custo_ia: o servidor soma. "
+               if usa_eleven else
+               "Narração Piper local, custo zero. ")
+            + "Se a ElevenLabs não estiver configurada ou falhar, "
+              "não troque a voz em silêncio: "
+            + ("o usuário autorizou fallback para Piper neste pedido; "
+               "se usar, declare no status e no custo."
+               if any(i.get("voz_fallback_piper") == "sim"
+                      for i in elenco)
+               else "pare, avise no painel pelo status e espere a "
+                    "decisão do dono."))
         saida["previa_url"] = (f"/pedido-arquivo/{pedido['id']}/previa"
                                if pedido.get("previa") else None)
         saida["capa_url"] = (f"/pedido-arquivo/{pedido['id']}/capa"
@@ -1233,14 +1492,34 @@ class FilaAgente:
             perfil = json.loads(pedido.get("perfil_modelo") or "{}")
         except (TypeError, ValueError):
             perfil = {}
+        # Claim nunca carrega modelo de perfil: só identidade. O que
+        # repete está nomeado em extras.repetir, item a item.
+        perfil["modelo"] = {}
+        perfil["agente_instrucoes"] = _instrucoes_agente(
+            perfil.get("nome", ""), saida["estilo_nome"])
         saida["perfil"] = perfil
         saida["perfil_nome"] = perfil.get("nome", "")
+        repetir = (saida["extras"] or {}).get("repetir") or {}
+        itens = repetir.get("itens") or []
+        saida["instrucao_geracao"] = (
+            "Quem manda é a skill do estilo com o prompt deste pedido. "
+            + (f"Repetir só estes itens marcados pelo usuário, vindos "
+               f"do vídeo {repetir.get('fonte_id','')} "
+               f"({repetir.get('fonte_ideia','')}): "
+               + ", ".join(ITENS_REPETIR[i][0] for i in itens
+                           if i in ITENS_REPETIR)
+               + ". Todo o resto a skill decide de novo a partir do "
+                 "prompt."
+               if itens else
+               "Nada repete de vídeo anterior nem de modelo de "
+               "perfil: elenco, cores, voz, ritmo, legenda, capa, "
+               "cenário e estrutura a skill decide a partir do "
+               "prompt."))
         saida["usuario_id"] = pedido.get("usuario_id") or \
             perfil.get("usuario_id") or "admin"
         saida["agente_nome"] = pedido.get("agente_nome") or \
             perfil.get("agente_nome", "")
-        saida["agente_instrucoes"] = pedido.get("agente_instrucoes") or \
-            perfil.get("agente_instrucoes", "")
+        saida["agente_instrucoes"] = perfil["agente_instrucoes"]
         parado = _minutos_desde(pedido.get("atualizado_em") or "")
         saida["tempo_parado_min"] = parado
         saida["precisa_atencao"] = bool(
@@ -1565,7 +1844,8 @@ class FilaAgente:
                 "agentes_gerando": agentes_ativos,
                 "aguardando": sum(contagem[s] for s in STATUS_AGUARDANDO),
                 "precisa_atencao": atencao,
-                "recados_nao_lidos": nao_lidos}
+                "recados_nao_lidos": nao_lidos,
+                "recados_atrasados": self.recados_atrasados()}
 
     def _condicao_fila(self):
         """Estilo ativo e dono ativo: desativado não vai para a fila."""
@@ -1898,7 +2178,11 @@ class FilaAgente:
         return recado
 
     def listar_recados(self, destinatario=None, nao_lidos=False,
-                       limite=100) -> list:
+                       limite=100, marcar_lidos=False) -> list:
+        # marcar_lidos só quando quem pede é o próprio destinatário
+        # (conferido na rota): listar a própria caixa confirma leitura
+        # na hora, sem depender de um segundo comando "ler". Quem
+        # consulta a caixa alheia (ex.: conferir duplicado) não marca.
         sql = "SELECT * FROM recados_agente WHERE 1=1"
         params = []
         if destinatario:
@@ -1911,11 +2195,40 @@ class FilaAgente:
         sql += " ORDER BY criado_em DESC LIMIT ?"
         params.append(max(1, min(int(limite), 500)))
         recados = self._todos(sql, tuple(params))
+        if marcar_lidos and destinatario:
+            for r in recados:
+                if not r.get("lido_em"):
+                    marcado = self.marcar_recado_lido(r["id"])
+                    if marcado:
+                        r["lido_em"] = marcado["lido_em"]
+                r["confirmado_lido"] = bool(r.get("lido_em"))
         if destinatario == "muse-matheus":
             for r in recados:
                 if r.get("referencia") and r.get("remetente") == "rafael":
                     self.atualizar_solicitacao(r["referencia"], "recebida")
         return recados
+
+    def recados_atrasados(self, minutos=RECADO_ALERTA_MIN) -> list:
+        """Não lidos além do limite: alerta, sem conteúdo do texto."""
+        limite = (datetime.now(timezone.utc)
+                  - timedelta(minutes=minutos)).isoformat(
+                      timespec="seconds")
+        linhas = self._todos(
+            "SELECT id,remetente,destinatario,assunto,criado_em "
+            "FROM recados_agente WHERE lido_em='' AND criado_em<=? "
+            "ORDER BY criado_em", (limite,))
+        agora_dt = datetime.now(timezone.utc)
+        for r in linhas:
+            try:
+                criado = datetime.fromisoformat(
+                    r["criado_em"].replace("Z", "+00:00"))
+                if criado.tzinfo is None:
+                    criado = criado.replace(tzinfo=timezone.utc)
+                r["esperando_min"] = int(
+                    (agora_dt - criado).total_seconds() // 60)
+            except (ValueError, TypeError):
+                r["esperando_min"] = minutos
+        return linhas
 
     def obter_recado(self, recado_id: str):
         return self._um("SELECT * FROM recados_agente WHERE id=?",
@@ -1975,7 +2288,46 @@ class FilaAgente:
                             "status='aguardando_autorizacao' "
                             "ORDER BY atualizado_em")]
         return {"resumo": self.resumo(), "recados_nao_lidos": recados,
+                "recados_atrasados": self.recados_atrasados(),
                 "autorizacoes_pendentes": autorizacoes}
+
+    def uso_voz(self, pedido_id: str) -> dict:
+        linhas = self._todos(
+            "SELECT * FROM voz_uso WHERE pedido_id=? ORDER BY criado_em",
+            (pedido_id,))
+        return {
+            "geracoes": linhas,
+            "caracteres": sum(l.get("caracteres") or 0 for l in linhas),
+            "creditos": round(sum(l.get("creditos") or 0
+                                  for l in linhas), 1),
+            "custo_usd": round(sum(l.get("custo_usd") or 0
+                                   for l in linhas), 4),
+        }
+
+    def registrar_uso_voz(self, pedido_id: str, papel: str,
+                          meta: dict, voz_nome: str = "",
+                          arquivo: str = "") -> dict:
+        registro = {
+            "id": uuid.uuid4().hex[:12], "pedido_id": pedido_id,
+            "criado_em": agora(), "provedor": meta.get("provedor", ""),
+            "voz_id": meta.get("voz_id", ""), "voz_nome": voz_nome,
+            "modelo": meta.get("modelo", ""),
+            "caracteres": meta.get("caracteres", 0),
+            "creditos": meta.get("creditos", 0),
+            "custo_usd": meta.get("custo_usd", 0),
+            "fonte_custo": meta.get("fonte_custo", ""),
+            "arquivo": arquivo, "papel": papel,
+        }
+        with _lock, self._conn() as c:
+            c.execute(
+                "INSERT INTO voz_uso (id,pedido_id,criado_em,provedor,"
+                "voz_id,voz_nome,modelo,caracteres,creditos,custo_usd,"
+                "fonte_custo,arquivo,papel) VALUES (:id,:pedido_id,"
+                ":criado_em,:provedor,:voz_id,:voz_nome,:modelo,"
+                ":caracteres,:creditos,:custo_usd,:fonte_custo,"
+                ":arquivo,:papel)", registro)
+            c.commit()
+        return registro
 
     def cancelar(self, pedido_id: str, usuario_id=None, admin=False):
         pedido = self.obter(pedido_id)
@@ -2038,12 +2390,22 @@ class FilaAgente:
             extras["titulo_entrega"] = titulo.strip()[:200]
         if descricao.strip():
             extras["descricao_entrega"] = descricao.strip()[:5000]
+        # Custo real da narração ElevenLabs registrado pelo servidor
+        # entra em IA/API e bolso uma vez só, sem depender do agente
+        # lembrar de somar (ele é instruído a não incluir de novo).
+        custo_voz = self.uso_voz(pedido_id)["custo_usd"]
+        custo_ia = custos.get("custo_ia")
+        custo_bolso = custos.get("custo_bolso")
+        if custo_voz:
+            custo_ia = round((custo_ia or 0) + custo_voz, 4)
+            custo_bolso = round((custo_bolso or 0) + custo_voz, 4)
+            extras["custo_voz_usd"] = custo_voz
         campos = {
             "folha": folha_nome, "capa": capa_nome,
             "extras": json.dumps(extras, ensure_ascii=False),
-            "custo_ia": custos.get("custo_ia"),
+            "custo_ia": custo_ia,
             "custo_gpu": custos.get("custo_gpu"),
-            "custo_bolso": custos.get("custo_bolso"),
+            "custo_bolso": custo_bolso,
         }
         if etapa == "previa":
             campos.update(

@@ -13,6 +13,10 @@ Uso (o Muse roda isto; o token nunca é impresso):
   worker.py resultado <id> video.mp4 folha.jpg --ia 0 --gpu 0.05 --bolso 0
   worker.py resultado <id> final.mp4 folha.jpg --capa capa.jpg --titulo "..." --descricao "..."
   worker.py erro <id> "o que falhou"
+  worker.py vozes                  # vozes ElevenLabs da conta (sem custo)
+  worker.py voz <id> --papel Maria --texto-arquivo fala.txt --saida maria.mp3
+      # narração ElevenLabs da voz congelada no pedido para esse papel;
+      # o servidor usa a chave do env e registra o custo real
   worker.py solicitacao <id> recebida|lida|iniciar|concluir|falhar ["motivo"]
       # retorno visível no painel da solicitação do usuário:
       # recebida ao ler a caixa, lida ao abrir, iniciar ao começar,
@@ -79,7 +83,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-19.1"
+VERSAO_KIT = "2026-12-21.1"
 
 
 def token() -> str:
@@ -577,6 +581,14 @@ def main():
     p.add_argument("id"); p.add_argument("pergunta")
     p = sub.add_parser("erro")
     p.add_argument("id"); p.add_argument("mensagem")
+    sub.add_parser("vozes", help="lista vozes ElevenLabs (prévia sem custo)")
+    p = sub.add_parser("voz", help="gera a fala de um papel com a voz "
+                                   "ElevenLabs congelada no pedido")
+    p.add_argument("id")
+    p.add_argument("--papel", default="Narrador")
+    p.add_argument("--texto", default="")
+    p.add_argument("--texto-arquivo", default="")
+    p.add_argument("--saida", required=True)
     p = sub.add_parser("solicitacao",
                        help="registra recebimento e execução da "
                             "solicitação do usuário no painel")
@@ -609,6 +621,13 @@ def main():
     q.add_argument("--nao-lidos", action="store_true")
     p = sub.add_parser("aguardar", help="long polling fila/recados/"
                        "autorizações")
+    p.add_argument("--espera", type=float, default=25)
+    p = sub.add_parser("escutar", help="loop permanente: lê recados "
+                       "sozinho, confirma leitura e imprime cada um "
+                       "uma vez; reconecta com espera crescente e "
+                       "troca para o relay se o direto cair")
+    p.add_argument("--ciclos", type=int, default=0,
+                   help="0 = para sempre; N = para após N ciclos (teste)")
     p.add_argument("--espera", type=float, default=25)
     p = sub.add_parser("caixa", help="caixa de saída persistente")
     cx = p.add_subparsers(dest="acao", required=True)
@@ -670,6 +689,39 @@ def main():
         saida = chamar(f"/api/worker/pedidos/{args.id}/solicitacao",
                        dados={"estado": args.estado,
                               "motivo": args.motivo})
+    elif args.cmd == "vozes":
+        saida = chamar("/api/worker/vozes/listar", dados={})
+    elif args.cmd == "voz":
+        texto = args.texto
+        if args.texto_arquivo:
+            with open(args.texto_arquivo, encoding="utf-8") as f:
+                texto = f.read()
+        if not texto.strip():
+            sys.exit("Texto da fala vazio: use --texto ou --texto-arquivo.")
+        # Uma tentativa só: repetir poderia cobrar a narração 2x.
+        corpo = urllib.parse.urlencode(
+            {"papel": args.papel, "texto": texto}).encode()
+        req = urllib.request.Request(
+            BASE + f"/api/worker/pedidos/{args.id}/voz", data=corpo,
+            headers={"X-Worker-Token": token(),
+                     "X-Mordomo-Kit-Versao": VERSAO_KIT,
+                     "Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=240) as resp:
+                audio = resp.read()
+                meta = {k.lower(): v for k, v in resp.headers.items()
+                        if k.lower().startswith("x-voz-")}
+        except urllib.error.HTTPError as e:
+            sys.exit(f"HTTP {e.code} ao gerar voz: "
+                     + e.read().decode(errors="replace")[:300])
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            sys.exit("Rede falhou ao gerar voz e NÃO repeti para não "
+                     f"cobrar 2x ({_motivo_erro(e)}). Confira o uso "
+                     "registrado no pedido antes de tentar de novo.")
+        with open(args.saida, "wb") as f:
+            f.write(audio)
+        saida = {"arquivo": args.saida, "bytes": len(audio),
+                 "papel": args.papel, **meta}
     elif args.cmd == "erro":
         saida = chamar(f"/api/worker/pedidos/{args.id}/erro",
                        dados={"mensagem": args.mensagem})
@@ -709,6 +761,44 @@ def main():
             "explicacao": "Poste como issue no repo da caixa; a VPS "
                           "busca de saída, confere a assinatura e "
                           "entrega na mesma fila, sem duplicar."}
+    elif args.cmd == "escutar":
+        # Leitura automática garantida: processo permanente do agente.
+        # Cada ciclo lista a própria caixa (o servidor confirma lido na
+        # hora), imprime só recado novo, e espera novidade por long
+        # polling. Queda de rede não mata o loop: espera crescente com
+        # jitter e o chamar() já troca direto -> relay sozinho.
+        vistos = set()
+        espera_rede = 2.0
+        ciclo = 0
+        while True:
+            ciclo += 1
+            try:
+                caixa = chamar("/api/worker/recados/listar", dados={
+                    "destinatario": identidade(), "nao_lidos": ""},
+                    tentativas=2, timeout=20)
+                for r in caixa.get("recados", []):
+                    if r["id"] in vistos:
+                        continue
+                    vistos.add(r["id"])
+                    print(json.dumps({"recado_lido_e_confirmado": r},
+                                     ensure_ascii=False), flush=True)
+                retrato = chamar("/api/worker/aguardar", dados={
+                    "identidade": identidade(),
+                    "espera_s": args.espera},
+                    tentativas=2, timeout=args.espera + 15)
+                for alerta in retrato.get("recados_atrasados", []):
+                    print(json.dumps({"alerta_recado_atrasado": alerta},
+                                     ensure_ascii=False), flush=True)
+                espera_rede = 2.0
+            except SystemExit as e:
+                print(json.dumps({"escutar_reconectando": str(e)[:200],
+                                  "espera_s": espera_rede},
+                                 ensure_ascii=False), flush=True)
+                time.sleep(espera_com_jitter(espera_rede))
+                espera_rede = min(60.0, espera_rede * 2)
+            if args.ciclos and ciclo >= args.ciclos:
+                break
+        saida = {"escutar_ciclos": ciclo, "recados_vistos": len(vistos)}
     elif args.cmd == "aguardar":
         saida = chamar("/api/worker/aguardar",
                        dados={"identidade": identidade(),

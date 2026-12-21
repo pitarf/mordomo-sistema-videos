@@ -80,6 +80,11 @@ max-width:94%;white-space:nowrap;overflow:hidden}
 .info-estilo-secao ul{margin:0;padding-left:20px}.info-estilo-secao li+li{margin-top:6px}
 .info-estilo-secao p{margin:0}
 .info-estilo-secao.exemplo-bom,.info-estilo-secao.exemplo-ruim{border:1px solid var(--borda);border-radius:12px;padding:12px 14px}
+.info-estilo-secao.exemplo-prompt{border:1px solid var(--borda);border-radius:12px;padding:12px 14px}
+.info-estilo-ajuda{opacity:.85}
+.info-estilo-acoes{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.info-estilo-acao{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--borda);background:#262e42;color:var(--texto);cursor:pointer;font:inherit;font-weight:700}
+.info-estilo-prompt{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:.92rem;line-height:1.55;margin:0;max-height:46vh;overflow:auto;padding:12px;border-radius:10px;background:rgba(127,127,127,.14)}
 @media(max-width:640px){.info-estilo-fundo{padding:8px;align-items:flex-end}.info-estilo-modal{max-height:92vh}.info-estilo-topo{padding:14px 16px 10px}.info-estilo-corpo{padding:12px 16px 18px}}
 
 .selo-autorizacao{display:inline-block;background:var(--destaque);color:#1a1400;font-weight:850;font-size:12px;padding:4px 10px;border-radius:999px}
