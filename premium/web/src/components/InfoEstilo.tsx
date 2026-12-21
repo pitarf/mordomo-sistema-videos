@@ -10,6 +10,7 @@ export type InstrucoesEstilo = {
   aprovacao?: string
   custo?: string
   dicas?: string[]
+  exemplo_prompt?: string
 }
 
 export type EstiloInfo = {
@@ -17,6 +18,7 @@ export type EstiloInfo = {
   nome: string
   descricao?: string
   ativo?: boolean
+  skill?: string
   instrucoes?: InstrucoesEstilo
 }
 
@@ -32,8 +34,12 @@ const Lista = ({ titulo, itens }: { titulo: string; itens?: string[] }) =>
     </section>
   ) : null
 
-export function BotaoInfoEstilo({ estilo }: { estilo?: EstiloInfo | null }) {
+export function BotaoInfoEstilo({ estilo, aoUsarExemplo }: {
+  estilo?: EstiloInfo | null
+  aoUsarExemplo?: (estilo: EstiloInfo, exemplo: string) => void
+}) {
   const [aberto, setAberto] = useState(false)
+  const [copiado, setCopiado] = useState(false)
   const fecharRef = useRef<HTMLButtonElement>(null)
   const abrirRef = useRef<HTMLButtonElement>(null)
 
@@ -108,6 +114,33 @@ export function BotaoInfoEstilo({ estilo }: { estilo?: EstiloInfo | null }) {
                   <p>{ins.exemplo_bom}</p>
                 </section>
               )}
+              {ins.exemplo_prompt && (
+                <section className="info-estilo-secao exemplo-prompt">
+                  <h3>Prompt de referência (copiar e adaptar)</h3>
+                  <p>Exemplo megadetalhado de pedido neste estilo. Troque
+                    o tema e os beats pelos do seu vídeo; o prompt do
+                    pedido é quem manda.</p>
+                  <div className="info-estilo-acoes">
+                    <button type="button" className="info-estilo-acao"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            ins.exemplo_prompt!)
+                          setCopiado(true)
+                        } catch { setCopiado(false) }
+                      }}>{copiado ? 'Copiado' : 'Copiar exemplo'}</button>
+                    {aoUsarExemplo && (
+                      <button type="button" className="info-estilo-acao"
+                        onClick={() => {
+                          setAberto(false)
+                          aoUsarExemplo(estilo, ins.exemplo_prompt!)
+                        }}>Usar como base no formulário</button>
+                    )}
+                  </div>
+                  <pre className="info-estilo-prompt">
+                    {ins.exemplo_prompt}</pre>
+                </section>
+              )}
               {ins.exemplo_ruim && (
                 <section className="info-estilo-secao exemplo-ruim">
                   <h3>Exemplo que rende mal</h3>
@@ -140,10 +173,12 @@ export function LinhaEstilosInfo({
   estilos,
   selecionado,
   aoEscolher,
+  aoUsarExemplo,
 }: {
   estilos: EstiloInfo[]
   selecionado?: string
   aoEscolher?: (id: string) => void
+  aoUsarExemplo?: (estilo: EstiloInfo, exemplo: string) => void
 }) {
   if (!estilos.length) return null
   return (
@@ -163,7 +198,7 @@ export function LinhaEstilosInfo({
               {e.ativo === false ? ' (pausado)' : ''}
             </span>
           )}
-          <BotaoInfoEstilo estilo={e} />
+          <BotaoInfoEstilo estilo={e} aoUsarExemplo={aoUsarExemplo} />
         </span>
       ))}
     </div>

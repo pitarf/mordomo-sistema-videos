@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Clock3, Download, Film, Folder, FolderOpen, Inbox, Plus, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, UserRound, Users, X } from 'lucide-react'
 import { Button, Card, Field } from '../components/ui'
 import { BotaoInfoEstilo, LinhaEstilosInfo, type EstiloInfo } from '../components/InfoEstilo'
+import type { NovoPedidoInicial } from './GaleriaSkills'
 
 export type SecaoPedidos = 'visao'|'videos'|'novo'|'perfis'|'usuarios'|'configuracoes'|'recados'
 type Voz={id:string;nome:string;preview_url?:string;idioma?:string;genero?:string}
@@ -51,11 +52,12 @@ function separarIdeia(ideia:string,roteiro=''):{titulo:string;partes:ParteIdeia[
 }
 const tituloCurto=(ideia:string)=>separarIdeia(ideia).titulo
 
-export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}){
+export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any)=>void;inicial?:NovoPedidoInicial}){
  const [pedidos,setPedidos]=useState<Pedido[]>([]);const [recados,setRecados]=useState<Recado[]>([])
  const [estilos,setEstilos]=useState<Estilo[]>([]);const [estilosInfo,setEstilosInfo]=useState<EstiloInfo[]>([]);const [perfis,setPerfis]=useState<Perfil[]>([])
  const [usuarios,setUsuarios]=useState<Usuario[]>([]);const [eu,setEu]=useState<Usuario|null>(null);const [monitor,setMonitor]=useState<Monitoramento|null>(null)
- const [perfilId,setPerfilId]=useState('');const [estilo,setEstilo]=useState('')
+ const [perfilId,setPerfilId]=useState(inicial?.perfilId||'');const [estilo,setEstilo]=useState(inicial?.estilo||'')
+ const [ideia,setIdeia]=useState(inicial?.ideia||'');const [roteiro,setRoteiro]=useState(inicial?.roteiro||'')
  const [msg,setMsg]=useState('');const [erro,setErro]=useState('');const [carregando,setCarregando]=useState(true)
  const [pagina,setPagina]=useState(()=>Number(sessionStorage.getItem('mordomo-pagina')||1))
  const [selecionadoId,setSelecionadoId]=useState(()=>sessionStorage.getItem('mordomo-video')||'')
@@ -76,7 +78,17 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
  useEffect(()=>{carregarRef.current()},[])
  useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
  useEffect(()=>{const t=setInterval(()=>setAgoraTick(Date.now()),1000);return()=>clearInterval(t)},[])
- const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true)}ir('videos')}catch(x:any){setMsg(x.message)}}
+ const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();setIdeia('');setRoteiro('');setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true)}ir('videos')}catch(x:any){setMsg(x.message)}}
+ const usarExemplo=(e:EstiloInfo,exemplo:string)=>{
+  if((ideia.trim()||roteiro.trim())&&!window.confirm('Usar o prompt de referência como base? Isso substitui a ideia e o roteiro que você já digitou neste formulário.'))return
+  const linha=exemplo.split('\n').find(l=>/^(IDEIA(\/T[IÍ]TULO)?|T[IÍ]TULO)\s*:/i.test(l.trim()))
+  setEstilo(e.id)
+  const perfil=[...perfis].sort((a,b)=>Number(b.padrao)-Number(a.padrao)).find(p=>p.estilo===e.id&&p.estilo_ativo!==false)
+  if(perfil)setPerfilId(perfil.id)
+  setIdeia(linha?linha.replace(/^[^:]+:\s*/,'').trim().slice(0,500):'')
+  setRoteiro(exemplo)
+  setMsg('Prompt de referência aplicado como base. Troque o tema e os beats pelos do seu vídeo.')
+ }
  const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
  const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
  const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
@@ -282,10 +294,10 @@ export default function Pedidos({secao,ir}:{secao:SecaoPedidos;ir:(s:any)=>void}
             {estilos.map(e=><option key={e.id} value={e.id}>{e.nome}{e.padrao?' (padrão)':''}</option>)}
           </select></Field>
         </div>
-        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={setEstilo}/>
+        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={setEstilo} aoUsarExemplo={usarExemplo}/>
         <p className="help">{perfilSel?`Vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}, sem misturar com outra conta.`:'Cada perfil tem agente próprio. Sem perfil, o pedido usa o estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
-        <Field label={estilo==='roblox-e-se'?'Título: pergunta curta':estilo==='animacao-pixel-art'?'Ideia em uma frase (obrigatória)':'Ideia do vídeo'}><textarea className="textarea" name="ideia" rows={3} maxLength={500} required placeholder={estilo==='animacao-pixel-art'?'Um gato que queria ser astronauta':'E se a vida tivesse lag?'}/></Field>
-        <Field label={estilo==='roblox-e-se'?'Prompt: regra absurda, onde piora e a virada':'Roteiro (opcional, vazio o agente escreve)'}><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} placeholder={estilo==='roblox-e-se'?'Conte a regra, como ela piora no dia a dia e qual é a virada no final.':'Pode ser corrido ou com marcações. Se deixar vazio, o agente monta a partir da ideia.'}/></Field>
+        <Field label={estilo==='roblox-e-se'?'Título: pergunta curta':estilo==='animacao-pixel-art'?'Ideia em uma frase (obrigatória)':'Ideia do vídeo'}><textarea className="textarea" name="ideia" rows={3} maxLength={500} required value={ideia} onChange={e=>setIdeia(e.target.value)} placeholder={estilo==='animacao-pixel-art'?'Um gato que queria ser astronauta':'E se a vida tivesse lag?'}/></Field>
+        <Field label={estilo==='roblox-e-se'?'Prompt: regra absurda, onde piora e a virada':'Roteiro (opcional, vazio o agente escreve)'}><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} value={roteiro} onChange={e=>setRoteiro(e.target.value)} placeholder={estilo==='roblox-e-se'?'Conte a regra, como ela piora no dia a dia e qual é a virada no final.':'Pode ser corrido ou com marcações. Se deixar vazio, o agente monta a partir da ideia.'}/></Field>
         {estiloSel?.campos?.length?<>
           <div className="notice"><ShieldCheck size={19}/><span>{estilo==='roblox-e-se'?'Vertical 1080x1920, legenda palavra por palavra, capa, título e descrição. Você aprova o roteiro e a prévia antes do render final.':(estiloSel.descricao+' Só a ideia é obrigatória. Você aprova o roteiro e a prévia no painel, final só depois do seu pode. Custo esperado zero.')}</span></div>
           <div className="form-grid" key={estiloSel.id}>{estiloSel.campos.map(c=><Field key={c.nome} label={c.rotulo}>

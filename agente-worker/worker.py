@@ -83,7 +83,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-21.1"
+VERSAO_KIT = "2026-12-21.2"
 
 
 def token() -> str:
@@ -576,6 +576,14 @@ def main():
     p.add_argument("--bolso", default="0"); p.add_argument("--mensagem", default="")
     p.add_argument("--capa", default=""); p.add_argument("--titulo", default="")
     p.add_argument("--descricao", default="")
+    p = sub.add_parser("previa-skill",
+                       help="sobe o vídeo gerado na instalação da skill "
+                            "como prévia oficial da Galeria de skills")
+    p.add_argument("estilo", help="id do estilo, ex.: roblox-e-se")
+    p.add_argument("video", help="MP4 gerado na instalação/teste da skill")
+    p.add_argument("--origem",
+                   default="Vídeo gerado na instalação da skill",
+                   help="origem registrada e mostrada na galeria")
     p = sub.add_parser("autorizacao",
                        help="para o pedido e sobe a pergunta para o front end")
     p.add_argument("id"); p.add_argument("pergunta")
@@ -678,6 +686,11 @@ def main():
         if nome:
             dados["agente_nome"] = nome
         saida = chamar("/api/worker/claim", dados=dados)
+    elif args.cmd == "previa-skill":
+        saida = chamar(f"/api/worker/galeria-skills/{args.estilo}/previa",
+                       dados={"origem": args.origem,
+                              "identidade": identidade()},
+                       arquivos={"video": args.video}, timeout=600)
     elif args.cmd == "status":
         saida = chamar(f"/api/worker/pedidos/{args.id}/status",
                        dados={"status": args.status, "mensagem": args.mensagem})

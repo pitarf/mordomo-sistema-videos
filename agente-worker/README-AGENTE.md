@@ -178,3 +178,16 @@ Rode `atualizar` ao acordar para a fila e sempre que o painel ou um
 recado apontar atraso. Worker antigo, sem o comando `atualizar`, precisa
 de uma primeira destravada manual uma única vez; depois disso é só o
 comando.
+
+## Prévia da Galeria de skills
+
+Vídeo gerado na instalação/teste de uma skill vira a prévia oficial
+dela na Galeria de skills:
+
+```bash
+python3 worker.py previa-skill <estilo> video-instalacao.mp4 \
+  --origem "Vídeo gerado na instalação da skill"
+```
+
+Só o vídeo real da instalação daquela skill. Não gerar vídeo novo só
+para preencher a galeria nem reaproveitar vídeo de outra leva.

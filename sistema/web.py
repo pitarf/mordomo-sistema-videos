@@ -26,6 +26,8 @@ from .fila_agente import (STATUS, FilaAgente, token_ok, validar_folha,
                           validar_video)
 from .kit_backend import manifesto as kit_manifesto
 from .kit_backend import pacote_zip as kit_pacote_zip
+from .galeria_skills import (caminho_previa, info_previa, listar_galeria,
+                             salvar_previa)
 from .garimpo import ErroGarimpo, GarimpoOficial
 from .instagram_import import ErroInstagram, InstagramImport
 from .lote import (EXTENSOES_FOTO, EXTENSOES_MIDIA, EXTENSOES_VIDEO,
@@ -505,7 +507,7 @@ class Painel:
 <title>{esc(titulo)} · Sistema de vídeos</title>
 <link rel="stylesheet" href="/static/style.css"></head><body>
 <header class="topo"><b>🎬 Sistema de vídeos</b>
-<nav><a href="/">Levas</a><a href="/pedidos">Pedir vídeo</a><a href="/recados">Recados</a><a href="/conector">Conector</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a><a href="/usuarios">Usuários</a>
+<nav><a href="/">Levas</a><a href="/pedidos">Pedir vídeo</a><a href="/galeria-skills">Galeria de skills</a><a href="/recados">Recados</a><a href="/conector">Conector</a><a href="/editor-lote">Editor em lote</a><a href="/biblioteca">Biblioteca</a><a href="/usuarios">Usuários</a>
 <a href="/sair">Sair</a></nav></header>
 <main>{conteudo}</main><script src="/static/app.js"></script></body></html>"""
 
@@ -630,6 +632,14 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "monitoramento": painel.pedidos.monitoramento(
                                 admin=usuario["admin"],
                                 usuario_id=usuario["login"])})
+                    if rota == "/api/galeria-skills":
+                        usuario = self._usuario()
+                        return self._json({
+                            "usuario": usuario,
+                            "admin": bool(usuario["admin"]),
+                            "skills": listar_galeria(painel.pasta_dados),
+                            "perfis": painel.pedidos.listar_perfis(
+                                usuario["login"], usuario["admin"])})
                     if rota == "/api/admin/elevenlabs":
                         if not self._admin():
                             return self._json({"erro": "só o admin"}, 403)
@@ -669,8 +679,9 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                 if not self._logado():
                     return self._redir("/login")
                 if not self._admin() and not (
-                        rota in ("/pedidos",) or
-                        rota.startswith("/pedido-arquivo/")):
+                        rota in ("/pedidos", "/galeria-skills") or
+                        rota.startswith("/pedido-arquivo/") or
+                        rota.startswith("/galeria-skill/")):
                     return self._redir("/pedidos")
                 if rota == "/usuarios":
                     return self._usuarios()
@@ -678,6 +689,11 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._levas()
                 if rota == "/biblioteca":
                     return self._biblioteca()
+                if rota == "/galeria-skills":
+                    return self._galeria_skills()
+                m = re.fullmatch(r"/galeria-skill/([\w-]+)/video", rota)
+                if m:
+                    return self._video_galeria(m.group(1))
                 if rota == "/pedidos":
                     return self._pedidos()
                 if rota == "/recados":
@@ -736,6 +752,29 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     if not self._logado():
                         return self._redir("/login")
                     return self._novo_lote()
+                m_galeria = re.fullmatch(
+                    r"/api/admin/galeria-skills/([\w-]+)/previa", rota)
+                if m_galeria:
+                    if not self._logado():
+                        return self._json({"erro": "não autenticado"}, 401)
+                    if not self._admin():
+                        return self._json({"erro": "só o admin"}, 403)
+                    tamanho = int(self.headers.get("Content-Length") or 0)
+                    if tamanho > 230 * 1024 * 1024:
+                        return self._json({"erro": "envio grande demais"}, 413)
+                    campos, arquivos = analisar_multipart(
+                        self.rfile.read(tamanho),
+                        self.headers.get("Content-Type", ""))
+                    video = arquivos.get("video", [(None, b"")])[0][1]
+                    try:
+                        previa = salvar_previa(
+                            painel.pasta_dados, m_galeria.group(1), video,
+                            origem=campos.get("origem", ""),
+                            enviado_por=(self._usuario() or {}).get(
+                                "login", "admin"))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    return self._json({"ok": True, "previa": previa})
                 form = self._form()
                 if rota == "/recuperar-senha":
                     token = form.get("token", "")
@@ -1381,6 +1420,30 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         "X-Voz-Creditos": str(meta["creditos"]),
                         "X-Voz-Custo-USD": str(meta["custo_usd"]),
                         "X-Voz-Registro": registro["id"]})
+                m_previa_skill = re.fullmatch(
+                    r"/api/worker/galeria-skills/([\w-]+)/previa", rota)
+                if m_previa_skill:
+                    # Prévia oficial da skill: vídeo gerado na instalação,
+                    # enviado pelo back end com o token do worker.
+                    campos, arquivos = analisar_multipart(
+                        self.rfile.read(tamanho),
+                        self.headers.get("Content-Type", ""))
+                    video = arquivos.get("video", [(None, b"")])[0][1]
+                    identidade = (campos.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-matheus")
+                    try:
+                        previa = salvar_previa(
+                            painel.pasta_dados, m_previa_skill.group(1),
+                            video, origem=campos.get("origem", ""),
+                            enviado_por=identidade)
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    self._sinal(
+                        "subiu a prévia de instalação da skill "
+                        + m_previa_skill.group(1), identidade)
+                    return self._json({"ok": True, "previa": previa})
                 if rota == "/api/worker/claim":
                     form = self._form() if tamanho else {}
                     agente_id = (form.get("agente_id") or
@@ -1567,16 +1630,89 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             else "image/jpeg")
                 return self._servir_arquivo(caminho, tipo_img, None)
 
+            def _video_galeria(self, estilo_id):
+                try:
+                    caminho = caminho_previa(painel.pasta_dados, estilo_id)
+                except ValueError:
+                    return self._enviar("arquivo não encontrado", codigo=404)
+                if not os.path.isfile(caminho):
+                    return self._enviar("arquivo não encontrado", codigo=404)
+                return self._servir_arquivo(caminho, "video/mp4", None)
+
+            def _galeria_skills(self):
+                cartoes = []
+                for s in listar_galeria(painel.pasta_dados):
+                    ins = s.get("instrucoes") or {}
+                    if s["tem_previa"]:
+                        midia = (
+                            f'<video controls preload="metadata" playsinline '
+                            f'src="{esc(s["previa_url"])}" '
+                            f'style="width:100%;aspect-ratio:9/16;'
+                            f'object-fit:contain;background:#000;'
+                            f'border-radius:12px"></video>'
+                            f'<p class="suave">Prévia da skill: '
+                            f'{esc(s["previa_origem"])}</p>')
+                    else:
+                        midia = ('<p class="suave"><b>Aguardando vídeo de '
+                                 'instalação</b> desta skill.</p>')
+                    gerar = (
+                        f'<p><a class="botao" href="/pedidos?novo_estilo='
+                        f'{esc(s["id"])}">Gerar nessa skill</a></p>'
+                        if s["ativo"] else
+                        '<p class="suave"><b>Estilo pausado</b>, sem gerar '
+                        'por enquanto.</p>')
+                    mandar = "".join(f"<li>{esc(x)}</li>"
+                                     for x in ins.get("mandar") or [])
+                    agente = "".join(f"<li>{esc(x)}</li>"
+                                     for x in ins.get("agente") or [])
+                    dicas = "".join(f"<li>{esc(x)}</li>"
+                                    for x in ins.get("dicas") or [])
+                    prompt = esc(ins.get("exemplo_prompt") or "")
+                    cartoes.append(f"""
+<article class="cartao" id="skill-{esc(s['id'])}">
+<h2>{esc(s['nome'])}{'' if s['ativo'] else ' (pausado)'}</h2>
+<p>{esc(s['descricao'])}</p>
+{midia}
+{gerar}
+<h3>O que é a skill</h3><p>{esc(ins.get('resumo') or s['descricao'])}</p>
+<h3>Como fazer o vídeo</h3><ol>{mandar}</ol>
+<h3>O que o agente faz</h3><ul>{agente}</ul>
+<h3>Instruções e dicas</h3><ul>{dicas}</ul>
+<p class="suave">{esc(ins.get('aprovacao') or '')} {esc(ins.get('custo') or '')}</p>
+<h3>Prompt de referência</h3>
+<pre class="info-estilo-prompt">{prompt}</pre>
+</article>""")
+                conteudo = f"""
+<h1>Galeria de skills</h1>
+<p class="suave">Cada skill com o vídeo gerado na instalação como
+prévia, o que ela é, como fazer o vídeo, instruções e prompt de
+referência. Gerar nessa skill já abre o pedido com o estilo escolhido.</p>
+{''.join(cartoes)}
+{modal_info_estilo()}"""
+                return self._enviar(self._pagina("Galeria de skills",
+                                                 conteudo))
+
             def _pedidos(self):
+                _params = parse_qs(urlparse(self.path).query)
+                novo_estilo = (_params.get("novo_estilo") or [""])[0]
                 opcoes = "".join(
-                    f'<option value="{esc(e["id"])}">{esc(e["nome"])}'
+                    f'<option value="{esc(e["id"])}"'
+                    f'{" selected" if e["id"] == novo_estilo else ""}>'
+                    f'{esc(e["nome"])}'
                     f'{" (padrão)" if e["padrao"] else ""}</option>'
                     for e in listar_estilos())
                 usuario = self._usuario()
                 perfis = painel.pedidos.listar_perfis(
                     usuario["login"], usuario["admin"])
+                _perfil_galeria = next(
+                    (pf["id"] for pf in sorted(
+                        perfis, key=lambda p: not p.get("padrao"))
+                     if pf.get("estilo") == novo_estilo
+                     and pf.get("estilo_ativo", True)), "")
                 opcoes_perfil = '<option value="">Sem perfil, escolher estilo</option>' + "".join(
-                    f'<option value="{esc(pf["id"])}">{esc(pf["nome"])}'
+                    f'<option value="{esc(pf["id"])}"'
+                    f'{" selected" if pf["id"] == _perfil_galeria else ""}>'
+                    f'{esc(pf["nome"])}'
                     f' · {esc(pf["estilo_nome"])} · {esc(pf["agente_nome"])}'
                     f'{" (padrão)" if pf["padrao"] else ""}</option>'
                     for pf in perfis if pf.get("estilo_ativo", True))

@@ -438,3 +438,21 @@ publicar na VPS; o back end pega na próxima vez que rodar `atualizar`.
   status. Sem marca, para e avisa no painel.
 - Teto de segurança `ELEVENLABS_TETO_USD_POR_VIDEO` (padrão US$ 1):
   acima dele a síntese recusa sem cobrar.
+
+## Galeria de skills: prévia de instalação
+
+A aba **Galeria de skills** mostra, por skill/estilo, o vídeo gerado na
+instalação/teste da skill como prévia oficial. Quem tem esse vídeo sobe
+com o kit atualizado:
+
+```bash
+python3 agente-worker/worker.py previa-skill <estilo> video-instalacao.mp4 \
+  --origem "Vídeo gerado na instalação da skill"
+```
+
+Ids de estilo: `rick-bean-head`, `sen-yapardin-25d`, `roblox-e-se`,
+`animacao-pixel-art`, `sociedade-simulada`, `cidade-absurda`,
+`palito-a4-acolhedor`, `palito-b6-meme`, `conto-da-regra`. Só vídeo
+real de instalação/teste daquela skill: nunca vídeo de outra leva nem
+vídeo gerado só para preencher a galeria. Sem prévia registrada, a
+galeria mostra "aguardando vídeo de instalação".

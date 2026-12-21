@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, Sparkles, Layers, Film, Wallet, Clock, CheckCircle2, Loader2, Plus, Play, Download, Copy, Upload, BadgeCheck, Crown, LogOut, Scissors, Type, ArrowDownToLine, Frame, Captions, Wand2, RefreshCw, Trash2, Clapperboard, CirclePlus, Users, UserCog, MessagesSquare, Settings } from 'lucide-react'
 import { Button, Card, Switch, Field } from './components/ui'
 import Pedidos from './pages/Pedidos'
+import GaleriaSkills, { type NovoPedidoInicial } from './pages/GaleriaSkills'
 import { LinhaEstilosInfo, type EstiloInfo } from './components/InfoEstilo'
 
-type Tela='visao'|'videos'|'novo'|'perfis'|'usuarios'|'configuracoes'|'lote'|'recados'|'gerador'
+type Tela='visao'|'videos'|'novo'|'galeria'|'perfis'|'usuarios'|'configuracoes'|'lote'|'recados'|'gerador'
 type Estilo=EstiloInfo&{descricao:string;skill:string;padrao:boolean}
 type Video={id:string;leva_id:string;leva_nome:string;estilo:string;estilo_nome:string;ideia:string;titulo:string;status:string;detalhe_status:string;duracao_s:number;custo_estimado:number;custo_real:number|null;custo_ia:number|null;versao:number;arquivo_url:string|null;folha_url:string|null;criado_em:string}
 type Leva={id:string;nome:string;total_videos:number;criado_em:string}
@@ -17,7 +18,7 @@ async function api(path:string,opt?:RequestInit){const r=await fetch(path,{crede
 const post=(path:string,fd:FormData)=>api(path,{method:'POST',body:fd})
 
 export default function App(){
- const [dados,setDados]=useState<Dados|null>(null);const [carregando,setCarregando]=useState(true);const [tela,setTela]=useState<Tela>('visao');const [sel,setSel]=useState<string>('')
+ const [dados,setDados]=useState<Dados|null>(null);const [carregando,setCarregando]=useState(true);const [tela,setTela]=useState<Tela>('visao');const [sel,setSel]=useState<string>('');const [novoInicial,setNovoInicial]=useState<NovoPedidoInicial|undefined>(undefined);const [novoChave,setNovoChave]=useState(0)
  const carregar=async()=>{try{const d=await api('/api/dashboard');setDados(d);if(!sel&&d.videos[0])setSel(d.videos[d.videos.length-1].id)}catch{setDados(null)}finally{setCarregando(false)}}
  useEffect(()=>{carregar()},[])
  useEffect(()=>{if(!dados)return;const ativo=dados.videos.some(v=>!['pronto','falhou'].includes(v.status))||dados.lotes.some(l=>l.status==='processando');if(!ativo)return;const t=setInterval(carregar,5000);return()=>clearInterval(t)},[dados])
@@ -28,6 +29,7 @@ export default function App(){
   {id:'visao',rotulo:'Visão geral',Icon:LayoutDashboard},
   {id:'videos',rotulo:'Vídeos',Icon:Clapperboard},
   {id:'novo',rotulo:'Novo vídeo',Icon:CirclePlus},
+  {id:'galeria',rotulo:'Galeria de skills',Icon:Sparkles},
   {id:'perfis',rotulo:'Perfis e agentes',Icon:Users},
   {id:'usuarios',rotulo:'Usuários',Icon:UserCog,admin:true},
   {id:'configuracoes',rotulo:'Configurações',Icon:Settings,admin:true},
@@ -42,7 +44,8 @@ export default function App(){
   <p style={{margin:'10px 0 0'}}><a href="/classico">Painel clássico</a></p></div></aside>
   <main className="main">
   {['visao','videos','perfis','usuarios','configuracoes','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={setTela}/>}
-  {tela==='novo'&&<><Pedidos secao="novo" ir={setTela}/>{dados.admin&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
+  {tela==='galeria'&&<GaleriaSkills aoGerar={(inicial)=>{setNovoInicial(inicial);setNovoChave(c=>c+1);setTela('novo')}}/>}
+  {tela==='novo'&&<><Pedidos key={novoChave} secao="novo" ir={setTela} inicial={novoInicial}/>{dados.admin&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
   {dados.admin&&tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
   <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>setTela(id)} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
  </div>

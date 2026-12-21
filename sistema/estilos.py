@@ -572,6 +572,7 @@ def listar_estilos_info() -> list[dict]:
     """Todos os estilos com instruções, incluindo o pausado."""
     return [{"id": e["id"], "nome": e["nome"],
              "descricao": e["descricao"],
+             "skill": e["skill"],
              "ativo": bool(e.get("ativo", True)),
              "instrucoes": instrucoes_estilo(e["id"])}
             for e in ESTILOS.values()]
