@@ -14,15 +14,30 @@ if [ ! -x "$VENV/bin/python" ]; then
   python3 -m venv "$VENV"
 fi
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
+# pip só instala o que ainda não tiver no venv.
 "$VENV/bin/python" -m pip install --quiet -r "$REQ"
+# Chromium do Playwright no diretório persistente do serviço; o
+# comando é idempotente e pula o download se já estiver instalado.
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/var/lib/novo-sistema-videos/playwright-browsers}"
+"$VENV/bin/python" -m playwright install chromium
 
 echo "==> Prova de import no venv do serviço"
 "$VENV/bin/python" - <<'PY'
 import importlib
 for nome in ("moderngl", "numpy", "PIL", "edge_tts", "kokoro_onnx",
-             "cv2", "faster_whisper"):
+             "cv2", "faster_whisper", "playwright", "requests"):
     modulo = importlib.import_module(nome)
     print(f"import ok: {nome} {getattr(modulo, '__version__', '')}".strip())
+
+# Prova real do Chromium do Playwright: abre página simples headless.
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+    navegador = pw.chromium.launch()
+    pagina = navegador.new_page()
+    pagina.set_content("<title>prova</title><p>ok</p>")
+    assert pagina.title() == "prova"
+    navegador.close()
+print("playwright chromium headless ok")
 PY
 ffmpeg -version | head -1
 echo "pacotes python ok venv=$VENV"

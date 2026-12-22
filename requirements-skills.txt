@@ -8,3 +8,5 @@ edge-tts
 kokoro-onnx
 opencv-python-headless
 faster-whisper
+playwright
+requests
