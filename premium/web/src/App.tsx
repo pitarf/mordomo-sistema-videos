@@ -170,7 +170,8 @@ function Garimpo({recarregar,abrir,irUpload}:any){
 }
 function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
- const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
+ const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [corTexto,setCorTexto]=useState('#000000');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
+ const ultimoLoteSync=useRef('')
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
  const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('');const [qtdArquivos,setQtdArquivos]=useState(0)
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
@@ -184,11 +185,11 @@ function EditorLote({dados,recarregar}:any){
  const posicaoRapidaMarca=(vertical:string,horizontal:string)=>{setMarcaLigada(true);requestAnimationFrame(()=>{const lim=limitesMarca();prenderMarca(horizontal==='esquerda'?4:horizontal==='direita'?lim.x:lim.x/2,vertical==='topo'?4:vertical==='rodape'?Math.min(lim.y,88):lim.y/2)})}
  const posicoesMarca:[string,string,string][]=[['Topo esquerda','topo','esquerda'],['Topo centro','topo','centro'],['Topo direita','topo','direita'],['Meio esquerda','meio','esquerda'],['Meio centro','meio','centro'],['Meio direita','meio','direita'],['Rodapé esquerda','rodape','esquerda'],['Rodapé centro','rodape','centro'],['Rodapé direita','rodape','direita']]
  const abrir=async(id:string)=>{setLoteId(id);if(!id)return;const d=await api(`/api/lotes/${id}`);setDetalhe(d);const c=d.lote?.config||{}
-  // Preview do canvas nasce igual ao lote: config gravada vira estado da tela.
-  if(c.nome_perfil!==undefined)setNome(c.nome_perfil);if(c.arroba)setArroba(c.arroba);if(c.cor_fundo)setCor(c.cor_fundo);if(c.rodape!==undefined)setRodape(c.rodape)
-  if(c.marca_dagua!==undefined)setMarcaLigada(!!c.marca_dagua&&c.marca_dagua!=='0');if(c.marca_pos_x!==undefined)setMarcaX(+c.marca_pos_x);if(c.marca_pos_y!==undefined)setMarcaY(+c.marca_pos_y)
-  if(c.marca_tamanho!==undefined)setMarcaTamanho(+c.marca_tamanho);if(c.marca_cor)setMarcaCor(c.marca_cor)
-  if(c.zoom!==undefined)setZoom(+c.zoom);if(c.pos_x!==undefined)setPosX(+c.pos_x);if(c.pos_y!==undefined)setPosY(+c.pos_y)
+  if(ultimoLoteSync.current!==id){ultimoLoteSync.current=id
+   if(c.nome_perfil!==undefined)setNome(c.nome_perfil);if(c.arroba!==undefined)setArroba(c.arroba);if(c.cor_fundo)setCor(c.cor_fundo);if(c.cor_texto)setCorTexto(c.cor_texto);if(c.rodape!==undefined)setRodape(c.rodape)
+   if(c.marca_dagua!==undefined)setMarcaLigada(!!c.marca_dagua&&c.marca_dagua!=='0');if(c.marca_pos_x!==undefined)setMarcaX(+c.marca_pos_x);if(c.marca_pos_y!==undefined)setMarcaY(+c.marca_pos_y)
+   if(c.marca_tamanho!==undefined)setMarcaTamanho(+c.marca_tamanho);if(c.marca_cor)setMarcaCor(c.marca_cor)
+   if(c.zoom!==undefined)setZoom(+c.zoom);if(c.pos_x!==undefined)setPosX(+c.pos_x);if(c.pos_y!==undefined)setPosY(+c.pos_y)}
   setLegendaLigada(!(c.legenda_sincronizada===false||c.legenda_sincronizada==='0'))
   setCrops(prev=>{const novo={...prev};for(const i of d.itens||[]){const m=String(i.crop_manual||'').match(/^pct:(\d+),(\d+),(\d+),(\d+)$/);if(m&&!novo[i.id])novo[i.id]={x:+m[1],y:+m[2],w:+m[3],h:+m[4]}}return novo})}
  useEffect(()=>{if(loteId)abrir(loteId)},[])
@@ -286,7 +287,7 @@ function EditorLote({dados,recarregar}:any){
  <Field label={`Posição vertical ${posY}%`}><input className="input" type="range" name="pos_y" min="0" max="100" value={posY} onChange={e=>setPosY(+e.target.value)}/></Field></div>
  <Field label="Fundo"><select className="select" name="fundo"><option value="cor">Cor sólida</option><option value="desfocado">Desfocado</option><option value="preencher">Preencher</option><option value="imagem">Imagem enviada</option></select></Field>
  <div className="grid cols2"><Field label="Cor do fundo"><input className="input" type="color" name="cor_fundo" value={cor} onChange={e=>setCor(e.target.value)}/></Field>
- <Field label="Cor do texto"><input className="input" type="color" name="cor_texto" defaultValue="#000000"/></Field></div>
+ <Field label="Cor do texto"><input className="input" type="color" name="cor_texto" value={corTexto} onChange={e=>setCorTexto(e.target.value)}/></Field></div>
  <input type="hidden" name="remover_bordas" value="1"/></div>
  <div style={{marginTop:18,display:aba==='Título'?'block':'none'}}><Field label="Headlines · 1 linha por foto ou vídeo"><textarea className="textarea" name="headlines" rows={4} value={headline} onChange={e=>setHeadline(e.target.value)}/></Field>
  <input type="hidden" name="headline" value="1"/><input type="hidden" name="titulo_tamanho" value="35"/><input type="hidden" name="titulo_pos_x" value="50"/><input type="hidden" name="titulo_pos_y" value="13"/></div>
@@ -350,7 +351,7 @@ function EditorLote({dados,recarregar}:any){
  {!i.variantes?.length&&i.descricao_post&&<Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(i.descricao_post)}><Copy size={14}/> Copiar descrição</Button>}</div>
  {i.descricao_post&&<textarea className="textarea" readOnly rows={5} value={i.descricao_post} style={{marginTop:10}}/>}</div>)}
  <Field label="Legenda sincronizada da transcrição"><select className="select" name="legenda_sincronizada" value={legendaLigada?'1':'0'} onChange={e=>setLegendaLigada(e.target.value==='1')}><option value="1">Ligada, queimada no vídeo</option><option value="0">Desligada</option></select></Field>
- <input type="hidden" name="nome_perfil" value={nome}/><input type="hidden" name="arroba" value={arroba}/><input type="hidden" name="cor_fundo" value={cor}/><input type="hidden" name="rodape" value={rodape}/>
+ <input type="hidden" name="nome_perfil" value={nome}/><input type="hidden" name="arroba" value={arroba}/><input type="hidden" name="cor_fundo" value={cor}/><input type="hidden" name="cor_texto" value={corTexto}/><input type="hidden" name="rodape" value={rodape}/>
  <input type="hidden" name="marca_dagua" value={marcaLigada?'1':'0'}/><input type="hidden" name="marca_pos_x" value={marcaX}/><input type="hidden" name="marca_pos_y" value={marcaY}/><input type="hidden" name="marca_tamanho" value={marcaTamanho}/><input type="hidden" name="marca_cor" value={marcaCor}/>
  <input type="hidden" name="zoom" value={zoom}/><input type="hidden" name="pos_x" value={posX}/><input type="hidden" name="pos_y" value={posY}/>
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
