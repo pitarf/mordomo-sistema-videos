@@ -196,7 +196,7 @@ def config_padrao() -> dict:
 def normalizar_config(bruto: dict | None) -> dict:
     cfg = config_padrao()
     for chave, valor in (bruto or {}).items():
-        if chave in cfg and valor not in (None, ""):
+        if chave in cfg and (valor is not None and (valor != "" or chave in ("rodape", "nome_perfil"))):
             cfg[chave] = valor
     cfg["largura"] = max(240, min(2160, int(cfg["largura"]) // 2 * 2))
     cfg["altura"] = max(240, min(3840, int(cfg["altura"]) // 2 * 2))
