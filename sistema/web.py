@@ -684,7 +684,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "estilos": listar_estilos(),
                             "estilos_info": listar_estilos_info(),
                             "perfis": painel.pedidos.listar_perfis(
-                                usuario["login"], usuario["admin"]),
+                                usuario["login"], False),
                             "usuarios": (self._usuarios_admin()
                                          if usuario["admin"] else []),
                             "log_admin": (painel.pedidos.listar_log_admin()
