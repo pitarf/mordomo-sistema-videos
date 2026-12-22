@@ -1122,6 +1122,17 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             detalhe_status="reprocessando a pedido",
                             custo_real=None, custo_ia=None)
                         return self._json({"ok":True})
+                    m = re.fullmatch(r"/api/lotes/([\w-]+)/apagar", rota)
+                    if m:
+                        lote = painel.banco.obter_lote(m.group(1))
+                        if not lote:
+                            return self._json({"erro": "Lote não encontrado."}, 404)
+                        u_atual = self._usuario() or {}
+                        if not u_atual.get("admin") and lote.get("usuario_id") != u_atual.get("login"):
+                            return self._json({"erro": "Sem permissão para apagar este lote."}, 403)
+                        shutil.rmtree(os.path.join(painel.pasta_dados, "lotes", m.group(1)), ignore_errors=True)
+                        painel.banco.apagar_lote(m.group(1))
+                        return self._json({"ok": True})
                     m = re.fullmatch(r"/api/lotes/([\w-]+)/processar", rota)
                     if m:
                         lote = self._lote_visivel(m.group(1))

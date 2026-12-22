@@ -270,9 +270,9 @@ function EditorLote({dados,recarregar}:any){
    <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>3. Montar lote</button>
    <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>4. Lotes ({dados.lotes.length})</button>
   </div>
-  {dados.lotes.length>0&&<select className="select" aria-label="Selecionar lote" value={loteId} onChange={e=>abrirLote(e.target.value)} style={{maxWidth:360}}>
+  {dados.lotes.length>0&&<div style={{display:'flex',gap:6,alignItems:'center'}}><select className="select" aria-label="Selecionar lote" value={loteId} onChange={e=>abrirLote(e.target.value)} style={{maxWidth:360}}>
    {dados.lotes.map((l:Lote)=><option key={l.id} value={l.id}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.status}</option>)}
-  </select>}
+  </select>{loteId&&<Button size="sm" variant="ghost" type="button" title="Excluir lote selecionado" onClick={async()=>{if(!confirm('Apagar este lote e seus vídeos?'))return;await post(`/api/lotes/${loteId}/apagar`,new FormData());setLoteId('');setDetalhe(null);recarregar()}}><Trash2 size={14}/></Button>}</div>}
  </div>
  {detalhe?.lote&&<div className="card" style={{padding:'8px 14px',marginBottom:14,border:'1px solid var(--gold,#e5b84b)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
   <span className="small"><b>Lote ativo:</b> {detalhe.lote.config?.arroba||detalhe.lote.id} · {detalhe.itens?.length||0} item(ns) · {detalhe.lote.status}</span>
