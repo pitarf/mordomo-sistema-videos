@@ -38,8 +38,9 @@ echo "==> Copiando arquivos"
 rsync -az --delete -e "$SSH" premium/web/dist/ \
   "$DESTINO:/opt/novo-sistema-videos-atual/premium/web/dist/" || exit 3
 rsync -az --relative -e "$SSH" \
-  CHANGELOG.md premium/web/src/pages/Pedidos.tsx \
-  sistema/fila_agente.py tests/test_ajuste_video.py \
+  CHANGELOG.md premium/web/src/App.tsx premium/web/src/pages/Pedidos.tsx \
+  sistema/web.py sistema/db.py sistema/fila_agente.py \
+  tests/test_isolamento_usuarios.py \
   deploy/publicar-isolamento-usuarios.sh \
   "$DESTINO:/opt/novo-sistema-videos-atual/" || exit 3
 echo "==> Reiniciando e conferindo"
@@ -63,7 +64,7 @@ for rota in /classico /pedidos /galeria-skills /recados /editor-lote /usuarios; 
   echo "$rota -> $(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://127.0.0.1:8765$rota)"
 done
 grep -rl "Vídeo não encontrado" /opt/novo-sistema-videos-atual/premium/web/dist/assets | head -1
-cd /opt/novo-sistema-videos-atual && python3 -m unittest tests.test_isolamento_usuarios tests.test_fila_agente tests.test_pastas_filtros 2>&1 | tail -3' || exit 3
+cd /opt/novo-sistema-videos-atual && python3 -m unittest tests.test_isolamento_usuarios tests.test_fila_agente tests.test_pastas_filtros > /tmp/testes-isolamento.log 2>&1 || { tail -20 /tmp/testes-isolamento.log; exit 4; }; tail -3 /tmp/testes-isolamento.log' || exit 3
 $SSH "$DESTINO" 'python3 - <<PYEOF
 import sqlite3
 c=sqlite3.connect("file:/var/lib/novo-sistema-videos/dados/sistema.db?mode=ro",uri=True)
