@@ -1,8 +1,10 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
 import type { Status } from '../lib/mock'
 
-export const Button = ({ variant='', size='', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?:string; size?:string }) =>
-  <button className={`btn ${variant} ${size}`} {...p} />
+// className extra soma às classes base, nunca substitui: substituir
+// apagava btn/primary e o botão principal ficava branco com texto claro.
+export const Button = ({ variant='', size='', className='', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?:string; size?:string }) =>
+  <button className={`btn ${variant} ${size} ${className}`.trim()} {...p} />
 
 export const Card = ({ className='', style, children }: { className?:string; style?:CSSProperties; children:ReactNode }) =>
   <div className={`card ${className}`} style={style}>{children}</div>

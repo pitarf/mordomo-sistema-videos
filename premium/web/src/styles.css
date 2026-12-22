@@ -496,3 +496,90 @@ input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold);vertical-
 .tutorial-botao{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(217,169,79,.5);background:var(--gold-dim);color:var(--gold2);font-weight:750;cursor:pointer;white-space:nowrap}
 .tutorial-botao:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media(max-width:640px){.tutorial-botao{width:100%}}
+
+/* Densidade compacta (2026-12-22, Rafael: "tamanhos exagerados,
+   altura das coisas, botão nem legível"). UI UX Pro Max: alvo 44px
+   no toque/mobile, contraste >=4.5:1; desktop enxuto sem apertar.
+   Este bloco vence os overrides grandes anteriores. */
+html{color-scheme:dark}
+body{font-size:14.5px;line-height:1.45}
+.main{padding:22px 28px 44px}
+.topbar{margin-bottom:16px}
+h1{font-size:25px}.sub{font-size:14px;margin-top:3px}
+.section{padding:18px}.section h2{font-size:17px}
+.section-head{margin:22px 0 10px}.section-head h2{font-size:19px}
+.side{padding:18px 14px}.navitem{min-height:40px;font-size:14px}
+.btn{min-height:38px;padding:0 14px;font-size:13.5px;color:var(--text);touch-action:manipulation}
+.btn.sm{min-height:32px;padding:0 11px;font-size:12.5px}
+.btn.primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1c1503;font-weight:750}
+.btn.primary:hover{background:linear-gradient(180deg,#f6d695,#e2b45e);border-color:transparent}
+.btn.primary:active{background:linear-gradient(180deg,var(--gold),#c2943f)}
+.btn:disabled{opacity:1;filter:none;background:#232329;color:#b3aca0;border-color:var(--line2);cursor:not-allowed}
+.btn.primary:disabled{background:#3a3220;color:#d8c9a3;border-color:transparent}
+.input,.select,.textarea{min-height:38px;padding:7px 11px;font-size:14px;background:#0f0f12;color:var(--text)}
+.select{appearance:auto}
+.textarea{line-height:1.45}
+.label{margin-bottom:4px;font-size:11.5px}
+.field{margin-bottom:11px}
+.form-grid{gap:0 14px}
+.help{line-height:1.45}
+.notice{padding:11px 13px;margin:6px 0 14px}
+.main-action{min-height:44px;font-size:15px;margin-top:6px;justify-content:center}
+.criacao-abas{gap:6px;padding:6px;margin-bottom:18px;border-radius:14px}
+.criacao-abas button{min-height:52px;padding:8px 14px}
+.criacao-abas button strong{font-size:15.5px}
+.criacao-abas button span{font-size:12.5px}
+.criacao-titulo{font-size:24px}
+.guided{gap:6px;margin-bottom:14px}
+.guided span{min-height:32px;padding:5px 11px;font-size:12.5px}
+.estilos-info-linha{gap:6px;margin:8px 0 2px}
+.estilo-info-chip{min-height:38px;padding:3px 5px 3px 12px;gap:6px;font-size:.88rem}
+.estilo-info-chip>button:first-child{min-height:32px;padding:5px 2px}
+.info-estilo-btn{width:30px;height:30px;min-width:30px}
+.info-estilo-fechar{width:36px;height:36px;min-width:36px}
+.tutorial-linha{margin-bottom:11px}
+.tutorial-botao{min-height:38px;padding:0 14px}
+.tutorial{padding:15px;margin-bottom:11px}
+.repetir-box{padding:12px;margin:6px 0 14px}
+.toolbar{gap:10px;padding:11px;margin-bottom:14px}
+.search{min-height:40px;padding:0 12px}
+.search input{min-height:38px;font-size:14px}
+.pastas-filtro{margin-bottom:11px}
+.pastas-botao,.pasta-chip,.pasta-limpar{min-height:38px}
+.pasta-opcao{min-height:40px}
+.tab{min-height:38px}
+.steps{gap:7px;margin:16px 0}
+.steps li{padding:6px 11px;font-size:13px}
+.approval{padding:16px;margin:16px 0}
+.approval-actions .btn{min-height:44px}
+.btn-autorizo{min-height:52px;font-size:18px;padding:0 28px}
+.btn-nao-autorizo{min-height:38px}
+.galeria-grade{gap:13px;margin-top:13px}
+.galeria-card{padding:13px;gap:8px}
+.galeria-card h2{font-size:16.5px}
+.video-grid{gap:15px}
+.folder{min-height:54px;padding:10px 13px}
+.breadcrumb button,.breadcrumb .atual{min-height:36px}
+.queue-box{padding:10px 13px}
+.request-box{padding:15px;margin:13px 0}
+input[type="checkbox"]{width:18px;height:18px}
+@media(max-width:640px){
+ .main{padding:16px 14px 104px}
+ h1{font-size:23px}
+ .section{padding:15px}
+ /* toque: alvo mínimo 44px no mobile, sem voltar ao exagero */
+ .btn,.tutorial-botao,.pastas-botao,.pasta-chip,.pasta-limpar,.tab{min-height:44px}
+ .btn.sm{min-height:38px}
+ .input,.select{min-height:44px;font-size:16px}
+ .textarea{font-size:16px}
+ .estilo-info-chip{min-height:44px}
+ .estilo-info-chip>button:first-child{min-height:38px}
+ .info-estilo-btn{width:36px;height:36px;min-width:36px}
+ .criacao-abas button{min-height:58px;padding:8px 11px}
+ .main-action{min-height:48px}
+ .approval-actions .btn{min-height:48px}
+ .btn-autorizo{min-height:56px;font-size:19px}
+ .search{min-height:44px}.search input{min-height:42px;font-size:16px}
+ .pasta-opcao{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}.btn:hover{transform:none}}
