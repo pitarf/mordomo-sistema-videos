@@ -13,3 +13,4 @@ requests
 skia-python
 scipy
 soundfile
+resvg-py
