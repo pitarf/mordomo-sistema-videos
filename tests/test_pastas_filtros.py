@@ -75,19 +75,21 @@ class TestPastasFiltros(unittest.TestCase):
     def test_layout_antigo_redireciona_pro_novo(self):
         # Rafael 2026-12-22: layout antigo não continua.
         esperado = {
-            "/classico": "/#/visao",
-            "/pedidos": "/#/novo/agente",
-            "/galeria-skills": "/#/galeria",
-            "/recados": "/#/recados",
-            "/conector": "/#/configuracoes",
-            "/editor-lote": "/#/lote",
-            "/biblioteca": "/#/videos",
-            "/usuarios": "/#/usuarios",
-            "/leva/abc": "/#/videos",
-            "/video/abc123": "/#/videos/abc123",
+            "/classico": "/visao",
+            "/pedidos": "/novo/agente",
+            "/galeria-skills": "/galeria",
+            "/conector": "/configuracoes",
+            "/editor-lote": "/lote",
+            "/biblioteca": "/videos",
+            "/leva/abc": "/videos",
+            "/video/abc123": "/videos/abc123",
         }
         for rota, destino in esperado.items():
             self.assertEqual(self._redir(rota), destino, rota)
+        # Rota limpa sem #: servidor entrega o app direto.
+        for rota in ("/videos/abc123", "/novo/agente", "/galeria",
+                     "/recados", "/usuarios", "/videos?estilos=a"):
+            self.assertIn("Mordomo", self._get(rota), rota)
         html = self._get("/")
         self.assertIn("Mordomo", html)
         self.assertNotIn("Levas de vídeos", html)

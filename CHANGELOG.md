@@ -1,3 +1,4 @@
+- URL limpa sem #: /videos/<id>, /novo/agente, /galeria e demais telas por caminho; servidor entrega o app em qualquer rota de tela e link antigo com # abre na rota limpa equivalente (2026-12-22).
 - Ao solicitar vídeo, pedido criado redireciona direto para #/videos/<id> com o detalhe aberto; formulário segue zerado para o próximo e erro de criação fica no formulário (2026-12-22).
 - Isolamento por usuário: comum só vê a própria criação nos vídeos animados e no Editor em lote (lista, detalhe por link direto, arquivo, ZIP, processar e presets), legado sem dono só admin, admin vê todos; aba de lote liberada para comum só com os lotes dele (2026-12-22).
 - Ajuste enviado visível no detalhe: após enviar, caixa vazia some e aparece texto, hora e estado do ajuste pendente; reabre só quando nova versão aguarda revisão ou final fica pronto, histórico preservado (2026-12-22).

@@ -605,32 +605,38 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     tipo = "text/css" if rota.endswith(".css") else "text/javascript"
                     with open(caminho, "rb") as f:
                         return self._enviar(f.read(), tipo)
-                if rota.startswith("/assets/") or rota in ("/", "/login"):
+                # Caminho limpo do painel (Rafael, 2026-12-22): sem #,
+                # o servidor entrega o app em qualquer rota de tela e
+                # o front lê o caminho. API e arquivos seguem abaixo.
+                telas = ("visao", "videos", "novo", "galeria", "perfis",
+                         "usuarios", "configuracoes", "lote", "recados")
+                if (rota.startswith("/assets/") or rota in ("/", "/login")
+                        or rota.strip("/").split("/")[0] in telas):
                     return self._premium(rota)
                 # Rotas do layout antigo redirecionam pro equivalente
                 # novo (Rafael, 2026-12-22). Arquivo/API seguem abaixo.
                 redireciona = {
-                    "/classico": "/#/visao",
-                    "/pedidos": "/#/novo/agente",
-                    "/galeria-skills": "/#/galeria",
-                    "/recados": "/#/recados",
-                    "/conector": "/#/configuracoes",
-                    "/editor-lote": "/#/lote",
-                    "/biblioteca": "/#/videos",
-                    "/usuarios": "/#/usuarios",
+                    "/classico": "/visao",
+                    "/pedidos": "/novo/agente",
+                    "/galeria-skills": "/galeria",
+                    "/recados": "/recados",
+                    "/conector": "/configuracoes",
+                    "/editor-lote": "/lote",
+                    "/biblioteca": "/videos",
+                    "/usuarios": "/usuarios",
                 }
                 if rota in redireciona:
                     return self._redir(redireciona[rota])
                 m = re.fullmatch(r"/leva/[\w-]+", rota)
                 if m:
-                    return self._redir("/#/videos")
+                    return self._redir("/videos")
                 m = re.fullmatch(r"/video/([\w-]+)", rota)
                 if m:
-                    return self._redir(f"/#/videos/{m.group(1)}")
+                    return self._redir(f"/videos/{m.group(1)}")
                 m = re.fullmatch(r"/editor-lote/[\w-]+", rota)
                 if m and rota not in ("/editor-lote/instagram",
                                       "/editor-lote/garimpo"):
-                    return self._redir("/#/lote")
+                    return self._redir("/lote")
                 if rota == "/recuperar-senha":
                     token = (parse_qs(urlparse(self.path).query)
                              .get("token") or [""])[0]
@@ -739,7 +745,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         rota.startswith("/galeria-skill/") or
                         rota.startswith("/lote-arquivo/") or
                         re.fullmatch(r"/editor-lote/[\w-]+/zip", rota)):
-                    return self._redir("/#/novo/agente")
+                    return self._redir("/novo/agente")
                 m = re.fullmatch(r"/galeria-skill/([\w-]+)/video", rota)
                 if m:
                     return self._video_galeria(m.group(1))
