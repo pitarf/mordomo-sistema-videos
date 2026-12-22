@@ -347,7 +347,7 @@ def caixa_video(cfg: dict, largura_fonte: int, altura_fonte: int) -> dict:
     h = min(escala_h, caixa_h)
     corte_x = int((escala_w - w) * cfg["pos_x"] / 100) // 2 * 2
     corte_y = int((escala_h - h) * cfg["pos_y"] / 100) // 2 * 2
-    y_centro = topo + max(0, (caixa_h - h) // 2)
+    y_centro = max(topo, (H - h) // 2)
     return {"x": (W - w) // 2, "y": y_centro, "w": w, "h": h, "topo": topo,
             "escala_w": escala_w, "escala_h": escala_h,
             "corte_x": corte_x, "corte_y": corte_y}
