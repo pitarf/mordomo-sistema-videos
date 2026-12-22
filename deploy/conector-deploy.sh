@@ -37,13 +37,19 @@ else
   python3 -m compileall -q "$TMP/codigo/sistema" "$TMP/codigo/conector" || {
     echo "sintaxe reprovada; nada foi trocado"; exit 1; }
   # Assets, modelo e build que vivem só na VPS são preservados.
-  for caminho in motor/assets modelos premium/web/dist; do
+  for caminho in motor/assets modelos; do
     if [ -e "$ANTERIOR/$caminho" ]; then
       mkdir -p "$TMP/codigo/$(dirname "$caminho")"
       rsync -a "$ANTERIOR/$caminho/" "$TMP/codigo/$caminho/" 2>/dev/null || \
         cp -a "$ANTERIOR/$caminho" "$TMP/codigo/$caminho"
     fi
   done
+  # dist versionado no commit vence; só preserva o anterior se o
+  # pacote não trouxer build (npm pode não existir na VPS).
+  if [ ! -f "$TMP/codigo/premium/web/dist/index.html" ] && [ -e "$ANTERIOR/premium/web/dist" ]; then
+    mkdir -p "$TMP/codigo/premium/web"
+    rsync -a "$ANTERIOR/premium/web/dist/" "$TMP/codigo/premium/web/dist/" 2>/dev/null || cp -a "$ANTERIOR/premium/web/dist" "$TMP/codigo/premium/web/dist"
+  fi
   # Frontend: reconstrói se der; se não der, mantém o build preservado
   # e avisa na saída em vez de fingir build novo.
   if command -v npm >/dev/null && [ -f "$TMP/codigo/premium/web/package.json" ]; then

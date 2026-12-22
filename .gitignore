@@ -43,4 +43,6 @@ app/jobs/
 *.tar.gz
 *.tar.gz.gpg
 backups-externos/
-premium/web/dist/
+
+!premium/web/dist/
+!premium/web/dist/**
