@@ -110,7 +110,8 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  useEffect(()=>{carregarRef.current()},[])
  useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
  useEffect(()=>{const t=setInterval(()=>setAgoraTick(Date.now()),1000);return()=>clearInterval(t)},[])
- const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();setIdeia('');setRoteiro('');setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true);navegar({tela:'videos',videoId:d.pedido.id})}else ir('videos')}catch(x:any){setMsg(x.message)}}
+ const limparFormulario=()=>{setEstilo('');setPerfilId('');setIdeia('');setRoteiro('');setPapeisVoz([{papel:'Narrador',tipo:'narrador',falas:0,caracteres:0,voz_provedor:'',voz_id:'',voz_nome:''}]);setVozFallback(false);setTutorialAberto(false)}
+ const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();limparFormulario();setMsg('Pedido criado e já entrou na fila. Formulário limpo para o próximo.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true);navegar({tela:'videos',videoId:d.pedido.id})}else ir('videos')}catch(x:any){setMsg(x.message)}}
  const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
  const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
  const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
