@@ -209,9 +209,13 @@ def instrucoes_estilo(valor) -> dict:
             "nosso padrão.",
             "Duração e formato são opcionais: vazio, a skill decide.",
             "Roteiro é opcional: vazio, a skill monta a partir da ideia.",
-            "Vozes são opcionais no painel: sem escolha, vale a voz "
-            "padrão da skill. Para trocar, escolha ElevenLabs com voz "
-            "brasileira na etapa Vozes do vídeo.",
+            "Vozes são opcionais: sem escolha, vale a voz padrão da "
+            "skill. Com roteiro pronto, escolha a voz de cada papel "
+            "ao pedir. Sem roteiro e com ElevenLabs, a skill monta "
+            "o roteiro, para aguardando vozes e você escolhe uma "
+            "voz brasileira por papel no detalhe do vídeo.",
+            "No detalhe dá para pedir ajuste só naquele vídeo, sem "
+            "mudar a skill nem os próximos.",
         ],
         "aprovacao": "Você aprova o roteiro e depois a prévia no "
                      "painel. O final só sai depois do seu pode e "

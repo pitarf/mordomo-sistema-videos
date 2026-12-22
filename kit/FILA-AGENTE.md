@@ -126,6 +126,26 @@ configurada, não troque em silêncio: pare e nomeie o problema no
 painel. O custo da voz é registrado pelo servidor e já entra no custo
 do vídeo: não some de novo em `--ia`.
 
+
+ElevenLabs em duas etapas, quando o pedido vier com
+`extras.voz_fluxo = "duas_etapas"` (roteiro vazio no formulário):
+monte o roteiro seguindo a skill do jeito dela e, ANTES de gerar
+áudio ou vídeo, registre os papéis e pare aguardando o usuário
+escolher uma voz brasileira para cada papel no painel:
+
+```bash
+python3 agente-worker/worker.py vozes-papeis <id> \
+  --papeis-arquivo papeis.json --roteiro-arquivo roteiro.txt
+# papeis.json: [{"papel":"Narrador","falas":3,"caracteres":420},
+#               {"papel":"Palito","falas":2,"caracteres":60}]
+```
+
+O pedido para em `aguardando_vozes`. Confirmadas as vozes, ele volta
+à fila com prioridade e as vozes congeladas em `extras.voz_papeis`;
+aí sim gere cada fala pelo endpoint. É ajuste do nosso fluxo, a
+skill não muda e o roteiro é dela. Sem ElevenLabs ou com roteiro
+pronto e vozes já escolhidas, o fluxo não para.
+
 ## Recados
 
 ```bash

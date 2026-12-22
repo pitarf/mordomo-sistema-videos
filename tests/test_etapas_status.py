@@ -27,7 +27,7 @@ class TestEtapasStatus(unittest.TestCase):
         volta = self.fila.responder_etapa(p["id"], "aprovar", "", "admin",
                                           admin=True)
         self.assertEqual(volta["status"], "na_fila")  # claim do agente
-        self.assertEqual(volta["etapa_indice"], 3)
+        self.assertEqual(volta["etapa_indice"], 4)
         self.assertEqual(volta["etapa_nome"], "Gerando")
         self.assertIn("Roteiro aprovado", volta["status_exibicao"])
         self.assertIn("gerar a prévia", volta["proximo_passo"])
@@ -37,25 +37,26 @@ class TestEtapasStatus(unittest.TestCase):
     def test_previa_aprovada_vai_para_final(self):
         e = etapa_exibicao({"status": "na_fila",
                             "resposta_etapa": "previa:aprovar"})
-        self.assertEqual((e["etapa_indice"], e["etapa_nome"]), (5, "Final"))
+        self.assertEqual((e["etapa_indice"], e["etapa_nome"]), (6, "Final"))
         e = etapa_exibicao({"status": "gerando",
                             "resposta_etapa": "previa:aprovar"})
-        self.assertEqual(e["etapa_indice"], 5)
+        self.assertEqual(e["etapa_indice"], 6)
 
     def test_ajustes_e_fluxo_normal(self):
         casos = [
             ({"status": "na_fila"}, 0),
             ({"status": "aguardando_roteiro"}, 1),
-            ({"status": "aguardando_autorizacao"}, 2),
-            ({"status": "gerando"}, 3),
-            ({"status": "aguardando_previa"}, 4),
-            ({"status": "renderizando_final"}, 5),
-            ({"status": "pronto"}, 6),
+            ({"status": "aguardando_vozes"}, 2),
+            ({"status": "aguardando_autorizacao"}, 3),
+            ({"status": "gerando"}, 4),
+            ({"status": "aguardando_previa"}, 5),
+            ({"status": "renderizando_final"}, 6),
+            ({"status": "pronto"}, 7),
             ({"status": "na_fila",
               "resposta_etapa": "roteiro:pedir_ajuste"}, 1),
             ({"status": "na_fila",
-              "resposta_etapa": "previa:pedir_ajuste"}, 3),
-            ({"status": "na_fila", "resposta_etapa": "aprovar"}, 3),
+              "resposta_etapa": "previa:pedir_ajuste"}, 4),
+            ({"status": "na_fila", "resposta_etapa": "aprovar"}, 4),
         ]
         for pedido, indice in casos:
             self.assertEqual(etapa_exibicao(pedido)["etapa_indice"], indice,

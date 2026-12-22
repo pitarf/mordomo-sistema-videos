@@ -822,7 +822,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     if not self._admin() and rota not in (
                             "/api/pedidos", "/api/perfis", "/api/dashboard",
                             "/api/me", "/api/vozes/analisar") and not re.fullmatch(
-                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder|ajuste)", rota):
+                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder|ajuste|vozes)", rota):
                         return self._json({"erro": "só o admin"}, 403)
                     if rota == "/api/pedidos":
                         usuario = self._usuario()
@@ -1010,6 +1010,26 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             pedido = painel.pedidos.pedir_ajuste_video(
                                 m.group(1), form.get("texto", ""),
                                 usuario["login"], usuario["admin"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        if not pedido:
+                            return self._json(
+                                {"erro": "pedido não encontrado"}, 404)
+                        return self._json({"pedido": pedido})
+                    m = re.fullmatch(r"/api/pedidos/([\w-]+)/vozes", rota)
+                    if m:
+                        # ElevenLabs em duas etapas: usuário confirma
+                        # uma voz por papel detectado no roteiro da
+                        # skill; pedido volta à fila com prioridade.
+                        usuario = self._usuario()
+                        try:
+                            pedido = painel.pedidos.confirmar_vozes(
+                                m.group(1), form.get("papeis", ""),
+                                fallback_piper=form.get(
+                                    "voz_fallback_piper") in (
+                                        "1", "sim", "on", "true"),
+                                usuario_id=usuario["login"],
+                                admin=usuario["admin"])
                         except ValueError as e:
                             return self._json({"erro": str(e)}, 400)
                         if not pedido:
@@ -1381,6 +1401,26 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         return self._json(
                             {**vozes_mod.estado(), "vozes": [],
                              "aviso": str(e)})
+                m_papeis = re.fullmatch(
+                    r"/api/worker/pedidos/([\w-]+)/vozes-papeis", rota)
+                if m_papeis:
+                    # ElevenLabs em duas etapas: agente registra os
+                    # papéis do roteiro da skill e para aguardando o
+                    # usuário escolher as vozes no painel.
+                    form = self._form()
+                    try:
+                        pedido = painel.pedidos.registrar_papeis_vozes(
+                            m_papeis.group(1), form.get("papeis", ""),
+                            roteiro=form.get("roteiro", ""))
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    if not pedido:
+                        return self._json(
+                            {"erro": "pedido não encontrado"}, 404)
+                    self._sinal(
+                        "registrou papéis de voz e parou aguardando "
+                        f"escolha no pedido {m_papeis.group(1)}")
+                    return self._json({"pedido": pedido})
                 m_voz = re.fullmatch(
                     r"/api/worker/pedidos/([\w-]+)/voz", rota)
                 if m_voz:
@@ -2021,7 +2061,8 @@ com o estilo escolhido.</p>
                     ("andamento", "Andando agora"),
                     ("na_fila", "Na fila"),
                     ("aguardando_roteiro", "Aguardando roteiro"),
-                    ("aguardando_autorizacao", "Aguardando autorização"),
+                    ("aguardando_vozes", "Aguardando vozes"),
+                        ("aguardando_autorizacao", "Aguardando autorização"),
                     ("gerando", "Gerando"),
                     ("aguardando_previa", "Aguardando prévia"),
                     ("renderizando_final", "Renderizando final"),

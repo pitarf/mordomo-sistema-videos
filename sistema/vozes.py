@@ -191,7 +191,7 @@ def caracteres_estimados(roteiro: str = "", duracao_s=0) -> int:
     return max(0, duracao) * CARACTERES_POR_SEGUNDO
 
 
-def normalizar_escolha(extras) -> dict:
+def normalizar_escolha(extras, permitir_sem_voz=False) -> dict:
     """Valida a escolha de voz vinda do formulário/perfil.
 
     Sem escolha, provedor vazio: vale a voz padrão da skill, sem o
@@ -220,7 +220,7 @@ def normalizar_escolha(extras) -> dict:
         raise ValueError("Modelo de voz inválido.")
     fallback = str(extras.get("voz_fallback_piper") or "").strip().lower() \
         in ("1", "sim", "on", "true")
-    if provedor == "elevenlabs" and not voz_id:
+    if provedor == "elevenlabs" and not voz_id and not permitir_sem_voz:
         raise ValueError(
             "ElevenLabs: escolha uma voz da lista antes de pedir. "
             "Sem voz escolhida, deixe a voz padrão da skill.")
@@ -583,3 +583,49 @@ def estimativa_papeis(papeis) -> dict:
     return {"caracteres": total_chars,
             "creditos": round(total_creditos, 1),
             "custo_usd": round(total_usd, 4), "por_papel": por_papel}
+
+
+def normalizar_papeis_detectados(bruto) -> list:
+    """Papéis que a skill montou no roteiro, antes de escolher vozes.
+
+    Só nome, tipo, falas e caracteres: nenhuma voz é escolhida aqui.
+    É o que o agente registra para parar em aguardando_vozes.
+    """
+    if isinstance(bruto, str):
+        try:
+            bruto = json.loads(bruto) if bruto.strip() else []
+        except ValueError:
+            raise ValueError("Papéis de voz precisam ser JSON válido.")
+    if not isinstance(bruto, list) or not bruto:
+        raise ValueError(
+            "Informe os papéis do roteiro da skill: lista com papel, "
+            "falas e caracteres de cada um.")
+    papeis = []
+    vistos = set()
+    for item in bruto[:20]:
+        if not isinstance(item, dict):
+            raise ValueError("Papéis de voz: cada papel é um objeto.")
+        papel = " ".join(str(item.get("papel") or "").split())[:60]
+        if len(papel) < 2:
+            raise ValueError("Papéis de voz: papel sem nome.")
+        if papel.lower() in vistos:
+            raise ValueError(f"Papéis de voz: papel repetido ({papel}).")
+        vistos.add(papel.lower())
+        try:
+            caracteres = int(item.get("caracteres") or 0)
+            falas = int(item.get("falas") or 0)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Papéis de voz: falas/caracteres de {papel} "
+                "precisam ser números.")
+        if caracteres < 0 or falas < 0:
+            raise ValueError(
+                f"Papéis de voz: falas/caracteres de {papel} "
+                "não podem ser negativos.")
+        papeis.append({
+            "papel": papel,
+            "tipo": "narrador" if papel.lower() in ("narrador", "narradora")
+                    else str(item.get("tipo") or "personagem")[:20],
+            "falas": falas, "caracteres": caracteres})
+    papeis.sort(key=lambda x: 0 if x["tipo"] == "narrador" else 1)
+    return papeis

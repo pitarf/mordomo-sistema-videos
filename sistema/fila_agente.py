@@ -24,16 +24,18 @@ from .estilos import (ESTILOS, exigir_estilo_ativo, estilo_ativo,
                       normalizar_estilo, obter_estilo)
 from . import vozes as vozes_mod
 
-STATUS = ("na_fila", "aguardando_roteiro", "aguardando_autorizacao",
+STATUS = ("na_fila", "aguardando_roteiro", "aguardando_vozes",
+          "aguardando_autorizacao",
           "gerando", "conferindo", "aguardando_previa",
           "renderizando_final", "pronto", "erro",
           "cancelado")
 # Aguardando aprovação do dono não trava a fila: outro pedido pode andar.
 STATUS_ATIVOS = ("gerando", "conferindo", "renderizando_final")
-STATUS_AGUARDANDO = ("aguardando_roteiro", "aguardando_previa",
-                     "aguardando_autorizacao")
+STATUS_AGUARDANDO = ("aguardando_roteiro", "aguardando_vozes",
+                     "aguardando_previa", "aguardando_autorizacao")
 ROTULOS = {
     "na_fila": "Na fila", "aguardando_roteiro": "Aguardando roteiro",
+    "aguardando_vozes": "Aguardando vozes",
     "gerando": "Gerando", "conferindo": "Conferindo",
     "aguardando_previa": "Aguardando prévia",
     "aguardando_autorizacao": "Aguardando autorização",
@@ -72,6 +74,7 @@ ROTULOS_SOLICITACAO = {
 }
 ROTULOS_DECISAO = {
     "aprovar": "Aprovação", "pedir_ajuste": "Ajuste pedido",
+    "confirmar_vozes": "Vozes confirmadas",
     "nao_aprovar": "Não aprovação", "cancelar": "Cancelamento",
 }
 # Linha do tempo visível do pedido (pedido do Rafael, 2026-12-21):
@@ -92,6 +95,8 @@ ROTULOS_EVENTO = {
     "qa_aprovou": "QA aprovou",
     "previa_subiu": "Prévia subiu",
     "aguardando_resposta": "Aguardando tua resposta",
+    "aguardando_vozes": "Aguardando escolha de vozes",
+    "vozes_confirmadas": "Vozes confirmadas",
     "resposta_usuario": "Resposta no painel",
     "final_renderizando": "Final renderizando",
     "final_subiu": "Final subiu",
@@ -139,8 +144,8 @@ PRIORIDADE_NORMAL = 0
 _lock = threading.RLock()
 
 
-ETAPAS_EXIBICAO = ("Na fila", "Roteiro", "Autorização", "Gerando",
-                   "Prévia", "Final", "Pronto")
+ETAPAS_EXIBICAO = ("Na fila", "Roteiro", "Vozes", "Autorização",
+                   "Gerando", "Prévia", "Final", "Pronto")
 
 
 def etapa_exibicao(pedido: dict) -> dict:
@@ -159,13 +164,18 @@ def etapa_exibicao(pedido: dict) -> dict:
         etapa_resp, decisao = "autorizacao", etapa_resp
     indice, rotulo, proximo = 0, ROTULOS.get(status, status), ""
     if status == "na_fila":
-        if resposta == "roteiro:aprovar":
-            indice = 3
+        if resposta == "vozes:confirmar_vozes":
+            indice = 4
+            rotulo = "Vozes confirmadas · aguardando agente"
+            proximo = ("Vozes congeladas neste pedido. Próximo passo: "
+                       "o agente gerar o áudio e a prévia.")
+        elif resposta == "roteiro:aprovar":
+            indice = 4
             rotulo = "Roteiro aprovado · aguardando agente"
             proximo = ("Roteiro concluído. Próximo passo: o agente "
                        "gerar a prévia.")
         elif resposta == "previa:aprovar":
-            indice = 5
+            indice = 6
             rotulo = "Prévia aprovada · aguardando agente"
             proximo = ("Prévia concluída. Próximo passo: o agente "
                        "renderizar o final.")
@@ -174,46 +184,51 @@ def etapa_exibicao(pedido: dict) -> dict:
             rotulo = "Ajuste de roteiro · aguardando agente"
             proximo = "O agente refaz o roteiro e sobe para aprovação."
         elif resposta == "previa:pedir_ajuste":
-            indice = 3
+            indice = 4
             rotulo = "Ajuste de prévia · aguardando agente"
             proximo = "O agente corrige a prévia e sobe de novo."
         elif resposta == "final:pedir_ajuste":
-            indice = 5
+            indice = 6
             rotulo = "Ajuste do final · aguardando agente"
             proximo = ("O agente corrige só este vídeo, passa pelo QA "
                        "e sobe a nova versão.")
         elif decisao == "aprovar" and etapa_resp == "autorizacao":
-            indice = 3
+            indice = 4
             rotulo = "Autorizado · aguardando agente"
             proximo = "Autorização concluída. O agente retoma a geração."
         else:
             proximo = "O agente pega o pedido e escreve o roteiro."
     elif status == "aguardando_roteiro":
         indice, proximo = 1, "Aguardando sua resposta no roteiro."
+    elif status == "aguardando_vozes":
+        indice = 2
+        rotulo = "Roteiro da skill pronto · escolha as vozes"
+        proximo = ("Escolha uma voz ElevenLabs para cada papel. "
+                   "Confirmando, o pedido volta para o agente gerar.")
     elif status == "aguardando_autorizacao":
-        indice, proximo = 2, "Aguardando sua autorização no painel."
+        indice, proximo = 3, "Aguardando sua autorização no painel."
     elif status in ("gerando", "conferindo"):
-        indice = 5 if resposta == "previa:aprovar" else 3
-        proximo = ("Renderizando o final." if indice == 5
+        indice = 6 if resposta == "previa:aprovar" else 4
+        proximo = ("Renderizando o final." if indice == 6
                    else "Gerando e conferindo a prévia.")
     elif status == "aguardando_previa":
-        indice, proximo = 4, "Aguardando sua resposta na prévia."
+        indice, proximo = 5, "Aguardando sua resposta na prévia."
     elif status == "renderizando_final":
-        indice, proximo = 5, "Renderizando o final."
+        indice, proximo = 6, "Renderizando o final."
     elif status == "pronto":
-        indice, proximo = 6, "Pronto para baixar."
+        indice, proximo = 7, "Pronto para baixar."
     elif status in ("erro", "cancelado"):
-        indice = {"roteiro": 1, "autorizacao": 2, "previa": 4}.get(
-            etapa_resp, 3)
+        indice = {"roteiro": 1, "vozes": 2, "autorizacao": 3,
+                  "previa": 5}.get(etapa_resp, 4)
         if pedido.get("arquivo"):
-            indice = 5
+            indice = 6
         elif pedido.get("previa"):
-            indice = max(indice, 4)
+            indice = max(indice, 5)
         proximo = ("Falhou nesta etapa." if status == "erro"
                    else "Pedido parado nesta etapa.")
-    concluidas = [i for i in range(indice) if i != 2]
+    concluidas = [i for i in range(indice) if i != 3]
     if status == "pronto":
-        concluidas = list(range(7))
+        concluidas = list(range(8))
     elif resposta == "roteiro:pedir_ajuste" and status == "na_fila":
         concluidas = [0]
     elif status == "aguardando_autorizacao":
@@ -323,7 +338,7 @@ def _usar_gpu(extras) -> bool:
     raise ValueError("Render: escolha com GPU ou sem GPU.")
 
 
-def _extras_estilo(estilo_id, extras) -> dict:
+def _extras_estilo(estilo_id, extras, roteiro="") -> dict:
     saida = _extras_duracao(estilo_id, extras)
     bruto = extras if isinstance(extras, dict) else {}
     if str(bruto.get("usar_gpu") or "").strip():
@@ -338,7 +353,20 @@ def _extras_estilo(estilo_id, extras) -> dict:
         saida["formato"] = formato
     # Voz só entra se o usuário escolheu neste pedido. Sem escolha,
     # vale a voz padrão da skill e nada é injetado no claim.
-    escolha = vozes_mod.normalizar_escolha(bruto)
+    # ElevenLabs com roteiro vazio é fluxo em duas etapas: os papéis
+    # só existem depois que a skill monta o roteiro, então a voz de
+    # cada papel é escolhida depois, no detalhe do pedido. Uma voz
+    # já escolhida aqui fica só como sugestão do narrador.
+    duas_etapas = (
+        str(bruto.get("voz_provedor") or "").strip().lower()
+        in ("elevenlabs", "eleven", "11labs")
+        and not (roteiro or "").strip())
+    escolha = vozes_mod.normalizar_escolha(
+        bruto, permitir_sem_voz=duas_etapas)
+    if duas_etapas:
+        saida.update(escolha)
+        saida["voz_fluxo"] = "duas_etapas"
+        return {k: v for k, v in saida.items() if v not in ("", None, [])}
     papeis = vozes_mod.normalizar_papeis(
         bruto.get("voz_papeis"), padrao=escolha)
     papeis_escolhidos = [i for i in papeis if i.get("voz_provedor")]
@@ -604,6 +632,7 @@ class FilaAgente:
             saida.get("decisao") or "", saida.get("decisao") or "")
         saida["etapa_rotulo"] = {
             "roteiro": "Roteiro", "previa": "Prévia",
+            "vozes": "Vozes",
             "autorizacao": "Autorização"}.get(
                 saida.get("etapa") or "", saida.get("etapa") or "")
         saida["proxima_acao"] = {
@@ -1301,7 +1330,7 @@ class FilaAgente:
                 extras_explicitos = json.loads(extras)
             except ValueError:
                 raise ValueError("Campos extras precisam ser JSON válido.")
-        extras_dict = _extras_estilo(estilo_id, extras_explicitos)
+        extras_dict = _extras_estilo(estilo_id, extras_explicitos, roteiro)
         agora_txt = agora()
         pedido = {
             "id": uuid.uuid4().hex[:12], "criado_em": agora_txt,
@@ -1393,7 +1422,8 @@ class FilaAgente:
         # Voz congelada neste pedido: provedor, voz por papel e custo
         # estimado somando todas as falas, antes de gerar.
         papeis = (saida["extras"] or {}).get("voz_papeis") or []
-        if not papeis and (saida["extras"] or {}).get("voz_provedor"):
+        if not papeis and (saida["extras"] or {}).get("voz_provedor") \
+                and (saida["extras"] or {}).get("voz_id"):
             # Só quando o usuário escolheu provedor neste pedido.
             papeis = vozes_mod.normalizar_papeis(
                 [{"papel": "Narrador",
@@ -1401,11 +1431,32 @@ class FilaAgente:
                       pedido.get("roteiro") or "",
                       (saida["extras"] or {}).get("duracao_alvo_s"))}],
                 padrao=saida["extras"] or {})
-        estimativa_voz = vozes_mod.estimativa_papeis(papeis)
+        detectados = (saida["extras"] or {}).get(
+            "voz_papeis_detectados") or []
+        fluxo_vozes = (saida["extras"] or {}).get("voz_fluxo") or ""
+        if detectados and not papeis:
+            # Estimativa antes da escolha: tudo ElevenLabs, por papel.
+            papeis_estimativa = [
+                {**d, "voz_provedor": "elevenlabs",
+                 "voz_modelo": (saida["extras"] or {}).get("voz_modelo")}
+                for d in detectados]
+        else:
+            papeis_estimativa = papeis
+        estimativa_voz = vozes_mod.estimativa_papeis(papeis_estimativa)
         usa_eleven = any(i.get("voz_provedor") == "elevenlabs"
                          for i in papeis)
         saida["voz"] = {
             "papeis": papeis,
+            "papeis_detectados": detectados,
+            "fluxo": fluxo_vozes,
+            "aguardando_vozes": pedido.get("status")
+                                == "aguardando_vozes",
+            "sugestao_voz_id": (saida["extras"] or {}).get("voz_id") or "",
+            "sugestao_voz_nome": (saida["extras"] or {}).get(
+                "voz_nome") or "",
+            "fallback_piper": (saida["extras"] or {}).get(
+                "voz_fallback_piper") or "nao",
+            "teto_usd": vozes_mod.teto_usd_por_video(),
             "estimativa": estimativa_voz,
             "elevenlabs_configurado": vozes_mod.chave_configurada(),
             "uso_real": self.uso_voz(pedido["id"]),
@@ -1420,7 +1471,20 @@ class FilaAgente:
                     f"{item.get('voz_modelo')}")
             elif item.get("voz_provedor") == "piper":
                 linhas.append(f"{item['papel']}: Piper local gratuito")
-        saida["instrucao_voz"] = (
+        if fluxo_vozes == "duas_etapas" and not papeis:
+            saida["instrucao_voz"] = (
+                "ElevenLabs em duas etapas, sem alterar a skill: "
+                "monte o roteiro do jeito da skill e, ANTES de gerar "
+                "áudio ou vídeo, registre os papéis com falas e "
+                "caracteres de cada um: worker.py vozes-papeis <id> "
+                "--papeis-arquivo papeis.json --roteiro-arquivo "
+                "roteiro.txt. O pedido para em aguardando_vozes, o "
+                "usuário escolhe uma voz brasileira para cada papel "
+                "no painel e o pedido volta com as vozes congeladas "
+                "em extras.voz_papeis. Não gere áudio antes disso e "
+                "não escolha voz pelo usuário.")
+        else:
+            saida["instrucao_voz"] = (
             "Sem voz escolhida no painel: vale a voz padrão da skill. "
             "Não troque a voz sem o usuário pedir."
             if not linhas else
@@ -1968,6 +2032,7 @@ class FilaAgente:
                 "conferindo": "aguardando_qa",
                 "renderizando_final": "final_renderizando",
                 "aguardando_roteiro": "aguardando_resposta",
+                "aguardando_vozes": "aguardando_vozes",
                 "aguardando_previa": "previa_subiu",
                 "aguardando_autorizacao": "aguardando_resposta",
                 "pronto": "final_subiu",
@@ -2078,6 +2143,10 @@ class FilaAgente:
                           (pedido.get("usuario_id") or "admin")
                           != usuario_id):
             return None
+        if pedido["status"] == "aguardando_vozes":
+            raise ValueError(
+                "Este pedido aguarda a escolha de vozes: use a caixa "
+                "Escolher vozes ElevenLabs no detalhe do vídeo.")
         if pedido["status"] not in STATUS_AGUARDANDO:
             raise ValueError("Este pedido não está aguardando resposta.")
         if pedido["status"] == "aguardando_autorizacao" and \
@@ -2162,6 +2231,7 @@ class FilaAgente:
                 "O agente está gerando agora. Espere esta etapa "
                 "terminar para pedir ajuste neste vídeo.")
         if pedido["status"] in ("cancelado", "aguardando_roteiro",
+                                "aguardando_vozes",
                                 "aguardando_autorizacao"):
             raise ValueError(
                 "Este vídeo não está em etapa de ajuste de prévia/final.")
@@ -2192,6 +2262,182 @@ class FilaAgente:
             "dedicado. Nova versão só sobe com APROVADO do Agente "
             "QA Vídeos, nada publicar sem o dono ouvir, custo "
             "separado por vídeo.",
+            tipo="status", referencia=pedido_id)
+        return atualizado
+
+
+    def registrar_papeis_vozes(self, pedido_id: str, papeis,
+                               roteiro: str = ""):
+        """Agente registra os papéis do roteiro da skill e para.
+
+        Fluxo ElevenLabs em duas etapas: roteiro vazio no formulário,
+        a skill monta o roteiro do jeito dela e, antes de gerar áudio
+        ou vídeo, o agente informa papel/falas/caracteres de cada um.
+        O pedido para em aguardando_vozes para o usuário escolher uma
+        voz por papel no painel. Skill não muda: é só o nosso fluxo.
+        Pedido que já gerou áudio, prévia ou final não volta para cá.
+        """
+        pedido = self.obter(pedido_id)
+        if not pedido:
+            return None
+        try:
+            extras = json.loads(pedido.get("extras") or "{}")
+        except (TypeError, ValueError):
+            extras = {}
+        if extras.get("voz_fluxo") != "duas_etapas" or \
+                extras.get("voz_papeis"):
+            raise ValueError(
+                "Este pedido não está no fluxo ElevenLabs em duas "
+                "etapas aguardando papéis do roteiro.")
+        if pedido["status"] not in ("gerando", "conferindo", "na_fila"):
+            raise ValueError(
+                "Papéis de voz só antes de gerar: este pedido está em "
+                f"{ROTULOS.get(pedido['status'], pedido['status'])}.")
+        if pedido.get("previa") or pedido.get("arquivo") or \
+                self.uso_voz(pedido_id)["geracoes"]:
+            raise ValueError(
+                "Este pedido já gerou áudio ou vídeo: não volta para "
+                "a escolha de vozes.")
+        detectados = vozes_mod.normalizar_papeis_detectados(papeis)
+        roteiro = (roteiro or "").strip()
+        if len(roteiro) > MAX_ROTEIRO:
+            raise ValueError(
+                f"Roteiro longo demais (máximo {MAX_ROTEIRO} caracteres).")
+        extras["voz_papeis_detectados"] = detectados
+        campos = {
+            "status": "aguardando_vozes",
+            "extras": json.dumps(extras, ensure_ascii=False),
+            "espera_texto": roteiro,
+            "mensagem": (
+                "Roteiro da skill pronto. Escolha uma voz ElevenLabs "
+                f"para cada papel ({len(detectados)} papel(is)) no "
+                "detalhe do vídeo para o agente gerar o áudio."),
+        }
+        atualizado = self.atualizar(pedido_id, **campos)
+        if roteiro and not (pedido.get("roteiro") or "").strip():
+            with _lock, self._conn() as c:
+                c.execute(
+                    "UPDATE pedidos_agente SET roteiro=? WHERE id=?",
+                    (roteiro, pedido_id))
+                c.commit()
+            atualizado = self.publico(self.obter(pedido_id))
+        resumo = ", ".join(
+            f"{d['papel']} ({d['falas']} fala(s), "
+            f"{d['caracteres']} caracteres)" for d in detectados)
+        self.registrar_evento(
+            pedido_id, "aguardando_vozes",
+            f"Roteiro da skill pronto, aguardando escolha de vozes: "
+            f"{resumo}.",
+            quem="muse-matheus", atualizar_sinal=False)
+        return atualizado
+
+    def confirmar_vozes(self, pedido_id: str, escolhas,
+                        fallback_piper: bool = False,
+                        usuario_id: str = "admin",
+                        admin: bool = False):
+        """Usuário escolhe a voz de cada papel e o pedido volta à fila.
+
+        As vozes congelam em extras.voz_papeis, com falas/caracteres
+        dos papéis detectados e custo estimado conferido contra o
+        teto por vídeo. Fallback Piper só se o usuário marcar.
+        """
+        pedido = self.obter(pedido_id)
+        if not pedido or (not admin and
+                          (pedido.get("usuario_id") or "admin")
+                          != usuario_id):
+            return None
+        if pedido["status"] != "aguardando_vozes":
+            raise ValueError(
+                "Este pedido não está aguardando escolha de vozes.")
+        try:
+            extras = json.loads(pedido.get("extras") or "{}")
+        except (TypeError, ValueError):
+            extras = {}
+        detectados = extras.get("voz_papeis_detectados") or []
+        if not detectados:
+            raise ValueError(
+                "Papéis do roteiro ainda não registrados neste pedido.")
+        if isinstance(escolhas, str):
+            try:
+                escolhas = json.loads(escolhas) if escolhas.strip() else []
+            except ValueError:
+                raise ValueError("Escolhas de voz precisam ser JSON válido.")
+        por_papel = {}
+        for item in list(escolhas or []):
+            if isinstance(item, dict) and item.get("papel"):
+                por_papel[str(item["papel"]).strip().lower()] = item
+        papeis = []
+        for detectado in detectados:
+            escolha = por_papel.get(detectado["papel"].lower())
+            if not escolha or not str(
+                    escolha.get("voz_id") or "").strip():
+                raise ValueError(
+                    f"Escolha uma voz ElevenLabs para {detectado['papel']}.")
+            papeis.append({
+                "papel": detectado["papel"],
+                "tipo": detectado.get("tipo") or "personagem",
+                "falas": detectado.get("falas") or 0,
+                "caracteres": detectado.get("caracteres") or 0,
+                "voz_provedor": "elevenlabs",
+                "voz_id": escolha.get("voz_id"),
+                "voz_nome": escolha.get("voz_nome") or "",
+                "voz_modelo": escolha.get("voz_modelo")
+                or extras.get("voz_modelo") or "",
+                "voz_fallback_piper": "sim" if fallback_piper else "nao",
+            })
+        papeis = vozes_mod.normalizar_papeis(papeis)
+        estimativa = vozes_mod.estimativa_papeis(papeis)
+        teto = vozes_mod.teto_usd_por_video()
+        if teto and estimativa["custo_usd"] > teto:
+            raise ValueError(
+                f"Vozes estimadas em US$ {estimativa['custo_usd']:.4f} "
+                f"passam do teto de US$ {teto:.2f} por vídeo. Nada "
+                "foi confirmado nem cobrado.")
+        extras["voz_papeis"] = papeis
+        extras["voz_fluxo"] = "confirmado"
+        extras["voz_provedor"] = "elevenlabs"
+        extras["voz_id"] = papeis[0]["voz_id"]
+        extras["voz_nome"] = papeis[0]["voz_nome"]
+        extras["voz_modelo"] = papeis[0]["voz_modelo"]
+        extras["voz_fallback_piper"] = "sim" if fallback_piper else "nao"
+        self.registrar_solicitacao(
+            pedido_id, "vozes", "confirmar_vozes",
+            "; ".join(f"{i['papel']}: {i['voz_nome'] or i['voz_id']}"
+                      for i in papeis), usuario_id)
+        atualizado = self.atualizar(
+            pedido_id, status="na_fila",
+            extras=json.dumps(extras, ensure_ascii=False),
+            mensagem=(
+                "Vozes confirmadas no painel e congeladas neste "
+                f"pedido (estimativa US$ {estimativa['custo_usd']:.4f}). "
+                "De volta à fila do agente, com prioridade, para "
+                "gerar o áudio e o vídeo."),
+            prioridade=PRIORIDADE_RETORNO, fila_desde=agora(),
+            prioridade_motivo="retorno",
+            resposta_etapa="vozes:confirmar_vozes",
+            resposta_texto="; ".join(
+                f"{i['papel']}: {i['voz_nome'] or i['voz_id']}"
+                for i in papeis),
+            resposta_em=agora(), resposta_por=usuario_id)
+        self.registrar_evento(
+            pedido_id, "vozes_confirmadas",
+            "Vozes escolhidas no painel: "
+            + "; ".join(f"{i['papel']} com {i['voz_nome'] or i['voz_id']}"
+                        for i in papeis)
+            + f". Estimativa US$ {estimativa['custo_usd']:.4f}.",
+            quem=usuario_id, atualizar_sinal=False)
+        self.enviar_recado(
+            "rafael", "muse-matheus",
+            f"Vozes confirmadas no painel: {pedido_id}",
+            f"O usuário {usuario_id} escolheu as vozes ElevenLabs do "
+            f"pedido {pedido_id}: "
+            + "; ".join(f"{i['papel']} com {i['voz_nome'] or i['voz_id']}"
+                        for i in papeis)
+            + f". Estimativa US$ {estimativa['custo_usd']:.4f}, teto "
+              f"US$ {teto:.2f}. Pedido de volta à fila com prioridade "
+              "e vozes congeladas em extras.voz_papeis: retome, gere "
+              "cada fala pelo endpoint do worker e siga a skill do "
+              "jeito dela, sem trocar voz em silêncio.",
             tipo="status", referencia=pedido_id)
         return atualizado
 

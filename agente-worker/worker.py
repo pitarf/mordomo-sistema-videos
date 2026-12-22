@@ -14,6 +14,10 @@ Uso (o Muse roda isto; o token nunca é impresso):
   worker.py resultado <id> final.mp4 folha.jpg --capa capa.jpg --titulo "..." --descricao "..."
   worker.py erro <id> "o que falhou"
   worker.py vozes                  # vozes ElevenLabs da conta (sem custo)
+  worker.py vozes-papeis <id> --papeis-arquivo papeis.json --roteiro-arquivo roteiro.txt
+      # ElevenLabs em duas etapas: roteiro da skill pronto, registra
+      # papel/falas/caracteres e para aguardando o usuário escolher
+      # uma voz brasileira por papel no painel, antes de gerar áudio
   worker.py voz <id> --papel Maria --texto-arquivo fala.txt --saida maria.mp3
       # narração ElevenLabs da voz congelada no pedido para esse papel;
       # o servidor usa a chave do env e registra o custo real
@@ -83,7 +87,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-22.3"
+VERSAO_KIT = "2026-12-22.4"
 
 
 def token() -> str:
@@ -610,6 +614,7 @@ def main():
         "aguardando_qa", "qa_reprovou", "refazendo_beat",
         "qa_aprovou", "previa_subiu", "aguardando_resposta",
         "final_renderizando", "final_subiu", "erro", "bloqueio",
+        "aguardando_vozes", "vozes_confirmadas",
         "atualizacao"])
     p.add_argument("descricao", nargs="?", default="")
     p = sub.add_parser("autorizacao",
@@ -618,6 +623,17 @@ def main():
     p = sub.add_parser("erro")
     p.add_argument("id"); p.add_argument("mensagem")
     sub.add_parser("vozes", help="lista vozes ElevenLabs (prévia sem custo)")
+    p = sub.add_parser(
+        "vozes-papeis",
+        help="registra papéis do roteiro da skill e para aguardando "
+             "escolha de vozes ElevenLabs no painel")
+    p.add_argument("id")
+    p.add_argument("--papeis", default="",
+                   help='JSON: [{"papel":"Narrador","falas":3,'
+                        '"caracteres":420}]')
+    p.add_argument("--papeis-arquivo", default="")
+    p.add_argument("--roteiro", default="")
+    p.add_argument("--roteiro-arquivo", default="")
     p = sub.add_parser("voz", help="gera a fala de um papel com a voz "
                                    "ElevenLabs congelada no pedido")
     p.add_argument("id")
@@ -757,6 +773,21 @@ def main():
                               "motivo": args.motivo})
     elif args.cmd == "vozes":
         saida = chamar("/api/worker/vozes/listar", dados={})
+    elif args.cmd == "vozes-papeis":
+        papeis = args.papeis
+        if args.papeis_arquivo:
+            with open(args.papeis_arquivo, encoding="utf-8") as f:
+                papeis = f.read()
+        roteiro = args.roteiro
+        if args.roteiro_arquivo:
+            with open(args.roteiro_arquivo, encoding="utf-8") as f:
+                roteiro = f.read()
+        if not papeis.strip():
+            sys.exit("Informe --papeis ou --papeis-arquivo com os "
+                     "papéis do roteiro da skill.")
+        saida = chamar(
+            f"/api/worker/pedidos/{args.id}/vozes-papeis",
+            dados={"papeis": papeis, "roteiro": roteiro})
     elif args.cmd == "voz":
         texto = args.texto
         if args.texto_arquivo:
