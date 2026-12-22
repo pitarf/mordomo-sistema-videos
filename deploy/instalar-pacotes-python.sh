@@ -9,6 +9,26 @@ VENV="${VENV_SKILLS:-/var/lib/novo-sistema-videos/venv-skills}"
 REQ="$CODIGO/requirements-skills.txt"
 [ -f "$REQ" ] || { echo "requirements-skills.txt não encontrado em $CODIGO"; exit 1; }
 
+# Bibliotecas do sistema que os pacotes esperam: libEGL/libGL para o
+# skia-python e libatomic para o driver do Playwright, mais as do
+# Chromium headless. Só instala o que faltar.
+if command -v apt-get >/dev/null; then
+  FALTAM=""
+  for lib in libEGL.so.1 libGL.so.1 libatomic.so.1 libnss3.so \
+             libasound.so.2; do
+    ldconfig -p 2>/dev/null | grep -q "$lib" || FALTAM="$FALTAM $lib"
+  done
+  echo "libs do sistema faltando:${FALTAM:- nenhuma}"
+  if [ -n "$FALTAM" ]; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+      libegl1 libgl1 libatomic1 libnss3 libasound2t64 2>/dev/null || \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+      libegl1 libgl1 libatomic1 libnss3 libasound2
+  fi
+  ldconfig -p 2>/dev/null | grep -E "libEGL\.so|libatomic\.so" || true
+fi
+
 echo "==> Pacotes Python das skills em $VENV"
 if [ ! -x "$VENV/bin/python" ]; then
   python3 -m venv "$VENV"
