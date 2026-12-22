@@ -20,6 +20,41 @@ class TestVozes(unittest.TestCase):
         self.assertEqual(set(papeis), {"Narrador", "Maria", "Joao"})
         self.assertGreater(papeis["Maria"]["caracteres"], 0)
 
+    def test_analise_fala_natural_do_rafael(self):
+        # Texto exato que o Rafael testou no painel em 2026-12-22:
+        # só detectava o Narrador, sem separar o Palito.
+        a = vozes.analisar_roteiro(
+            "IDEIA: Palito tenta levar um bolo de aniversário pelo "
+            "corredor e as velas acendem sozinhas toda vez que ele "
+            "apaga.\n\n"
+            "ROTEIRO: Narrador conta a história. O palito fala só "
+            "uma frase no meio: \"Apaga de uma vez!\" e outra no "
+            "fim: \"Tá bom, parabéns pra mim.\"\n"
+            "As velas acendem sozinhas 3 vezes, cada vez mais "
+            "rápido. Na última, o palito desiste, senta no chão e "
+            "sopra as velas como quem faz pedido de aniversário.\n\n"
+            "REGRAS: usar a skill do estilo provada neste pedido, "
+            "sem substituto. Legenda palavra por palavra dentro da "
+            "tela. Nada publicar sem eu ouvir o áudio.")
+        papeis = {p["papel"]: p for p in a["papeis"]}
+        self.assertEqual(set(papeis), {"Narrador", "Palito"})
+        self.assertEqual(papeis["Palito"]["falas"], 2)
+        self.assertEqual(
+            papeis["Palito"]["caracteres"],
+            len("Apaga de uma vez!") + len("Tá bom, parabéns pra mim."))
+        self.assertGreater(papeis["Narrador"]["caracteres"], 0)
+
+    def test_analise_fala_natural_variantes_e_direcao(self):
+        a = vozes.analisar_roteiro(
+            "A vovó pergunta baixinho: \"Quem apagou a luz?\"\n"
+            "Maria responde: \"Fui eu!\" e depois: \"Desculpa.\"\n"
+            "As velas acendem sozinhas e a câmera aproxima.\n"
+            "REGRAS: a legenda diz o nome do objeto na tela.")
+        papeis = {p["papel"]: p for p in a["papeis"]}
+        self.assertEqual(set(papeis), {"Narrador", "Vovó", "Maria"})
+        self.assertEqual(papeis["Maria"]["falas"], 2)
+        self.assertEqual(papeis["Vovó"]["falas"], 1)
+
     def test_elenco_mesma_voz_e_custo_somado(self):
         elenco = vozes.normalizar_elenco([
             {"papel": "Maria", "caracteres": 1000,

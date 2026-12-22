@@ -375,23 +375,54 @@ _RE_DISSE = re.compile(
     r"[\"“]([^\"”]{2,})[\"”]\s*[,—-]?\s*"
     r"(?:disse|falou|respondeu|perguntou|gritou|sussurrou)\s+"
     r"(?:o\s+|a\s+)?([A-ZÀ-Ú][\wÀ-ú]{1,29})")
+# Fala natural em pt-BR: "o palito fala só uma frase no meio: "..."",
+# "a vovó pergunta baixinho: "..."", "Maria diz: "..."". O nome é
+# uma palavra (ou nome próprio composto) logo antes do verbo de fala;
+# direção sem verbo de fala ("as velas acendem...") não vira papel.
+_VERBOS_FALA = (r"(?:fala|falou|diz|disse|grita|gritou|responde|"
+                r"respondeu|pergunta|perguntou|sussurra|sussurrou|"
+                r"exclama|exclamou|comenta|comentou|pede|pediu|avisa|"
+                r"avisou|reclama|reclamou|murmura|murmurou)")
+_NOME_PERSONAGEM = (r"([A-Za-zÀ-ú][\wÀ-ú'-]{1,29}"
+                    r"(?:\s+(?:de|da|do|das|dos)\s+[\wÀ-ú'-]{1,29}"
+                    r"|\s+[A-ZÀ-Ú][\wÀ-ú'-]{1,29})?)")
+_RE_FALA_NATURAL = re.compile(
+    r"(?:(?i:\b(?:o|a|os|as)\s+)" + _NOME_PERSONAGEM +
+    r"|(?<![\wÀ-ú])([A-ZÀ-Ú][\wÀ-ú'-]{1,29}"
+    r"(?:\s+[A-ZÀ-Ú][\wÀ-ú'-]{1,29})?))"
+    r"\s+" + _VERBOS_FALA + r"\b[^:\"“]{0,80}?\s*[:\-—]?\s*"
+    r"[\"“]([^\"”]{2,})[\"”]")
+# Continuação da mesma fala: '... e outra no fim: "..."',
+# '... e depois responde: "..."' sem repetir o personagem.
+_RE_FALA_CONTINUACAO = re.compile(
+    r"\be\s+(?:outra|mais\s+uma|depois|em\s+seguida|no\s+fim|"
+    r"no\s+final|ainda)\b[^:\"“]{0,60}?\s*[:\-—]\s*"
+    r"[\"“]([^\"”]{2,})[\"”]", re.IGNORECASE)
 _IGNORAR_PAPEL = {"ideia", "titulo", "título", "roteiro", "cena", "beat",
                   "legenda", "capa", "descricao", "descrição", "prompt",
-                  "regra absurda", "onde piora", "virada", "observacoes",
-                  "observações", "duracao", "duração", "estilo", "voz",
-                  "elenco", "personagens", "transicao", "transição",
-                  "camera", "câmera", "audio", "áudio", "narracao",
-                  "narração"}
+                  "regra", "regras", "regra absurda", "onde piora",
+                  "virada", "observacoes", "observações", "duracao",
+                  "duração", "estilo", "voz", "elenco", "personagens",
+                  "transicao", "transição", "camera", "câmera", "audio",
+                  "áudio", "narracao", "narração", "ele", "ela", "isso",
+                  "quem", "texto", "tela", "video", "vídeo", "skill"}
+# Seções do prompt que não são fala de ninguém: nem personagem,
+# nem texto do narrador (a ideia e as regras não são narradas).
+_SECOES_SEM_FALA = {"ideia", "titulo", "título", "regra", "regras",
+                    "prompt", "observacoes", "observações", "duracao",
+                    "duração", "estilo"}
 
 
 def analisar_roteiro(roteiro: str = "", ideia: str = "",
                      duracao_s=0) -> dict:
     """Quantas vozes o roteiro pede: narrador e quem tem fala.
 
-    Heurística legível, sem IA e sem custo: linhas "NOME: fala" e
-    falas entre aspas com "disse Fulano". O resto do texto é do
-    narrador. Sem roteiro, estima pelo tempo alvo, só narrador.
-    O usuário pode corrigir a lista na tela antes de pedir.
+    Heurística legível, sem IA e sem custo: linhas "NOME: fala",
+    falas entre aspas com "disse Fulano" e fala natural em pt-BR
+    ("o palito fala só uma frase no meio: "..." e outra no fim:
+    "...""). Direção e regra não viram personagem. O resto do
+    texto é do narrador. Sem roteiro, estima pelo tempo alvo, só
+    narrador. O usuário pode corrigir a lista na tela antes de pedir.
     """
     texto = (roteiro or "").strip()
     papeis = {}
@@ -412,27 +443,62 @@ def analisar_roteiro(roteiro: str = "", ideia: str = "",
         narrador["falas"] = 1 if chars else 0
         return {"papeis": [papeis[k] for k in ordem],
                 "total_caracteres": chars, "fonte": "duracao_alvo"}
+    def registra(nome, fala):
+        nome = " ".join(nome.split())
+        if nome.lower() in _IGNORAR_PAPEL or len(nome) < 2:
+            return False
+        if nome.lower() in ("narrador", "narradora"):
+            papel = garante("Narrador", "narrador")
+        else:
+            papel = garante(nome.title(), "personagem")
+        papel["falas"] += 1
+        papel["caracteres"] += len(fala.strip())
+        return True
+
     resto = []
     for linha in texto.splitlines():
         m = _RE_FALA.match(linha)
         nome = (m.group(1).strip() if m else "")
+        if m and nome.lower() in _SECOES_SEM_FALA:
+            continue
+        if m and nome.lower() == "roteiro":
+            linha = m.group(2).strip()
+            m = None
+        # "Maria responde: "..."" é fala natural, não papel "Maria
+        # Responde": nome com verbo de fala cai na heurística abaixo.
         if m and nome.lower() not in _IGNORAR_PAPEL and len(nome) >= 2 \
-                and not nome.islower():
-            papel = garante(nome.title() if nome.isupper() else nome,
-                            "personagem")
-            papel["falas"] += 1
-            papel["caracteres"] += len(m.group(2).strip())
+                and not nome.islower() \
+                and not re.search(r"\b" + _VERBOS_FALA + r"\b",
+                                  nome.lower()):
+            registra(nome, m.group(2))
             continue
         achou = False
+        ultimo_personagem = ""
+        for natural in _RE_FALA_NATURAL.finditer(linha):
+            quem = natural.group(1) or natural.group(2) or ""
+            if registra(quem, natural.group(3)):
+                achou = True
+                ultimo_personagem = quem
+                # "e outra no fim: "..."" é do mesmo personagem.
+                cauda = linha[natural.end():]
+                proxima = _RE_FALA_NATURAL.search(cauda)
+                if proxima:
+                    cauda = cauda[:proxima.start()]
+                for continuacao in _RE_FALA_CONTINUACAO.finditer(cauda):
+                    registra(ultimo_personagem, continuacao.group(1))
         for fala, quem in _RE_DISSE.findall(linha):
-            if quem.lower() in _IGNORAR_PAPEL:
-                continue
-            papel = garante(quem, "personagem")
-            papel["falas"] += 1
-            papel["caracteres"] += len(fala.strip())
-            achou = True
-        if not achou and linha.strip():
-            resto.append(linha.strip())
+            if registra(quem, fala):
+                achou = True
+        if linha.strip():
+            sobra = linha.strip()
+            if achou:
+                # Fala atribuída não conta de novo no narrador.
+                sobra = _RE_FALA_NATURAL.sub(" ", sobra)
+                sobra = _RE_FALA_CONTINUACAO.sub(" ", sobra)
+                sobra = re.sub(r"[\"“][^\"”]{2,}[\"”]", " ", sobra)
+                sobra = re.sub(r"\s+", " ", sobra).strip(" .;,-")
+            if sobra:
+                resto.append(sobra)
     texto_narrador = " ".join(resto)
     # Linha de direção não é fala: fora marcadores de cena/tempo.
     texto_narrador = re.sub(r"\[[^\]]{0,80}\]", " ", texto_narrador)
