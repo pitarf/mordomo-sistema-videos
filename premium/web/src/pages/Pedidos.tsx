@@ -123,6 +123,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
  const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
  const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
+ const escolherEstilo=(id:string)=>{setEstilo(id);const pf=perfis.find(p=>p.id===perfilId);if(pf&&pf.estilo!==id)setPerfilId('')}
  const criarPerfil=async(e:any)=>{e.preventDefault();const form=e.currentTarget;try{const d=await api('/api/perfis',{method:'POST',body:new FormData(form)});form.reset();setMsg('Perfil e agente criados: '+d.perfil.nome+' · '+d.perfil.agente_nome);await carregar();escolherPerfil(d.perfil.id)}catch(x:any){setMsg(x.message)}}
  const criarUsuario=async(e:any)=>{e.preventDefault();const form=e.currentTarget;try{const d=await api('/api/usuarios',{method:'POST',body:new FormData(form)});form.reset();setMsg('Usuário criado: '+d.usuario.nome+' ('+d.usuario.login+')');carregar()}catch(x:any){setMsg(x.message)}}
  const gerenciarUsuario=async(login:string,acao:string,e?:any,campos?:Record<string,string>)=>{e?.preventDefault();const form=e?.currentTarget;const fd=form?new FormData(form):new FormData();Object.entries(campos||{}).forEach(([k,v])=>fd.append(k,v));try{const d=await api(`/api/usuarios/${login}/${acao}`,{method:'POST',body:fd});setUsuarios(d.usuarios||usuarios);setMsg('Pronto: usuário '+login+' atualizado.');if(acao==='senha'||acao==='remover')form?.reset();carregar()}catch(x:any){setMsg(x.message)}}
@@ -343,21 +344,37 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
     {grupos.map(g=><section key={g.estilo+g.perfil} className="folder-group"><h2><Folder size={18}/> {g.estilo} <ChevronRight size={15}/> {g.perfil} <span>{g.itens.length} vídeo(s)</span></h2><div className="video-grid">{g.itens.map(cartao)}</div></section>)}</>}
   </>}
   {secao==='novo'&&<>
-    {cabecalho('Novo vídeo','Escolha o perfil, conte a ideia e acompanhe cada etapa. Só a ideia é obrigatória.')}
-    <div className="guided"><span className="current">1. Perfil e estilo</span><span>2. Ideia</span><span>3. Aprovar roteiro</span><span>4. Aprovar prévia</span><span>5. Baixar final</span></div>
+    {cabecalho('Novo vídeo','Primeiro o estilo, que é obrigatório. Depois a ideia. Perfil é opcional.')}
+    <div className="guided"><span className="current">1. Estilo (obrigatório)</span><span>2. Ideia</span><span>3. Vozes</span><span>4. Aprovar roteiro</span><span>5. Aprovar prévia</span><span>6. Baixar final</span></div>
+    <Card className="section tutorial" aria-label="Como funciona">
+      <h2>Como funciona</h2>
+      <ol className="tutorial-passos">
+        <li><strong>Escolha o estilo (obrigatório).</strong> O estilo define a skill que monta o vídeo: desenho, ritmo, legenda e jeito de contar.</li>
+        <li><strong>Conte a ideia</strong> em uma frase. Roteiro é opcional: vazio, o agente escreve a partir da ideia.</li>
+        <li><strong>Confira as vozes</strong> do narrador e dos personagens.</li>
+        <li><strong>Aprove o roteiro</strong> quando ele aparecer aqui.</li>
+        <li><strong>Aprove a prévia</strong> antes do render final.</li>
+        <li><strong>Baixe o final</strong> pronto para postar.</li>
+      </ol>
+      <div className="tutorial-perfil">
+        <p><strong>Sem perfil:</strong> vídeo novo, sem referência de vídeo anterior. Ele segue só a skill do estilo escolhido, do zero.</p>
+        <p><strong>Com perfil:</strong> o pedido vai para o agente daquele perfil e pode repetir elementos escolhidos de vídeos dele, como elenco, cores e voz. Nada repete sem você marcar.</p>
+      </div>
+    </Card>
     <Card className="section form-card">
       <form onSubmit={enviar}>
         <div className="form-grid">
-          <Field label="Perfil da conta ou canal"><select className="select" name="perfil_id" value={perfilId} onChange={e=>escolherPerfil(e.target.value)}>
-            <option value="">Sem perfil, escolher estilo</option>
-            {perfis.filter(pf=>pf.estilo_ativo!==false).map(pf=><option key={pf.id} value={pf.id}>{pf.nome} · {pf.estilo_nome} · {pf.agente_nome}{pf.padrao?' (padrão)':''}</option>)}
-          </select></Field>
-          <Field label="Em qual estilo é para montar?"><select className="select" name="estilo" value={estilo} onChange={e=>setEstilo(e.target.value)}>
+          <Field label="1. Estilo do vídeo * obrigatório"><select className="select" name="estilo" required aria-required="true" value={estilo} onChange={e=>escolherEstilo(e.target.value)}>
+            <option value="" disabled>Escolha o estilo</option>
             {estilos.map(e=><option key={e.id} value={e.id}>{e.nome}{e.padrao?' (padrão)':''}</option>)}
           </select></Field>
+          <Field label="2. Perfil da conta ou canal (opcional)"><select className="select" name="perfil_id" value={perfilId} onChange={e=>escolherPerfil(e.target.value)}>
+            <option value="">Sem perfil: vídeo novo, sem referência anterior</option>
+            {perfis.filter(pf=>pf.estilo_ativo!==false).map(pf=><option key={pf.id} value={pf.id}>{pf.nome} · {pf.estilo_nome} · {pf.agente_nome}{pf.padrao?' (padrão)':''}</option>)}
+          </select></Field>
         </div>
-        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={setEstilo} aoUsarExemplo={usarExemplo}/>
-        <p className="help">{perfilSel?`Vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}, sem misturar com outra conta.`:'Cada perfil tem agente próprio. Sem perfil, o pedido usa o estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
+        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={escolherEstilo} aoUsarExemplo={usarExemplo}/>
+        <p className="help">{perfilSel?`Com perfil: vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}, e pode repetir elementos escolhidos de vídeos desse perfil.`:'Sem perfil: vídeo novo, sem referência de vídeo anterior, seguindo só a skill do estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
         <Field label={estilo==='roblox-e-se'?'Título: pergunta curta':estilo==='animacao-pixel-art'?'Ideia em uma frase (obrigatória)':'Ideia do vídeo'}><textarea className="textarea" name="ideia" rows={3} maxLength={500} required value={ideia} onChange={e=>setIdeia(e.target.value)} placeholder={estilo==='animacao-pixel-art'?'Um gato que queria ser astronauta':estilo==='roblox-e-se'?'E se a vida tivesse lag?':'Conte a ideia do vídeo neste estilo em uma frase'}/></Field>
         <Field label={estilo==='roblox-e-se'?'Prompt: regra absurda, onde piora e a virada':'Roteiro (opcional, vazio o agente escreve)'}><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} value={roteiro} onChange={e=>setRoteiro(e.target.value)} placeholder={estilo==='roblox-e-se'?'Conte a regra, como ela piora no dia a dia e qual é a virada no final.':'Pode ser corrido ou com marcações. Se deixar vazio, o agente monta a partir da ideia.'}/></Field>
         {estiloSel?.campos?.length?<>

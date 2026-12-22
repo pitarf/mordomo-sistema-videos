@@ -479,3 +479,13 @@ input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold);vertical-
 .pastas-rodape{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line2);margin-top:10px;padding-top:8px}
 @media(max-width:640px){.pastas-botao{width:100%;justify-content:space-between}.pastas-painel{width:calc(100vw - 24px)}}
 @media(prefers-reduced-motion:reduce){.pastas-botao,.pasta-chip{transition:none}}
+
+/* Tutorial visível do Novo vídeo (2026-12-22) */
+.tutorial{padding:18px;margin-bottom:14px}
+.tutorial h2{margin:0 0 10px;font-size:18px}
+.tutorial-passos{margin:0;padding-left:22px;line-height:1.65;color:var(--muted)}
+.tutorial-passos strong{color:var(--text)}
+.tutorial-perfil{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.tutorial-perfil p{margin:0;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;color:var(--muted);line-height:1.55}
+.tutorial-perfil strong{color:var(--gold2)}
+@media(max-width:640px){.tutorial-perfil{grid-template-columns:1fr}}
