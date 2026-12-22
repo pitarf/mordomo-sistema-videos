@@ -35,7 +35,7 @@ python3 -c "import sqlite3; o=sqlite3.connect(\"/var/lib/novo-sistema-videos/dad
 ls -lh /root/backups/mordomo-*-antes-relay-independente-$carimbo.*' || exit 3
 echo "==> Copiando arquivos"
 rsync -az --relative -e "$SSH" \
-  CHANGELOG.md agente-worker/worker.py relay-vercel/api/relay.js \
+  CHANGELOG.md sistema/kit_backend.py agente-worker/worker.py relay-vercel/api/relay.js \
   tests/test_worker_relay.py deploy/publicar-relay-independente.sh \
   "$DESTINO:/opt/novo-sistema-videos-atual/" || exit 3
 echo "==> Reiniciando e conferindo"
