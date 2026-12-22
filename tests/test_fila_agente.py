@@ -86,9 +86,13 @@ class TestFilaAgente(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.fila.criar("E se?", estilo="roblox-e-se",
                             extras={"duracao_alvo_s": 90})
-        with self.assertRaises(ValueError):
-            self.fila.criar("E se?", estilo="roblox-e-se",
-                            extras={"cor_primaria": "roxo"})
+        # Campo antigo nosso é ignorado, não viaja no claim.
+        antigo = self.fila.criar("E se?", estilo="roblox-e-se",
+                                 extras={"cor_primaria": "roxo",
+                                         "ritmo": "rapido",
+                                         "observacoes": "x"})
+        for chave in ("cor_primaria", "ritmo", "observacoes"):
+            self.assertNotIn(chave, antigo["extras"])
 
     def test_roblox_aprovacao_previa_e_final(self):
         p = self.fila.criar("E se a vida tivesse lag?",

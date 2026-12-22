@@ -15,7 +15,7 @@ class TestContoDaRegra(unittest.TestCase):
         campos = {c["nome"]: c for c in estilo["campos"]}
         self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
         for campo in ("personagens", "voz", "palavra_comentario", "observacoes"):
-            self.assertIn(campo, campos)
+            self.assertNotIn(campo, campos)
         regra = regra_estilo("conto-da-regra")
         for trecho in ("Quem manda é a skill", "aguardando_roteiro"):
             self.assertIn(trecho, regra)
@@ -40,9 +40,9 @@ class TestContoDaRegra(unittest.TestCase):
             self.assertEqual(pedido["status"], "na_fila")
             self.assertEqual(pedido["estilo"], "conto-da-regra")
             self.assertNotIn("duracao_alvo_s", pedido["extras"])
-            self.assertEqual(pedido["extras"]["palavra_comentario"], "PALAVRAS")
-            self.assertEqual(pedido["extras"]["personagens"], "criança narradora e avó")
-            self.assertEqual(pedido["extras"]["voz"], "criança, primeira pessoa")
+            self.assertNotIn("palavra_comentario", pedido["extras"])
+            self.assertNotIn("personagens", pedido["extras"])
+            self.assertNotIn("voz", pedido["extras"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,6 +48,10 @@ ESTILOS = {
                      "contorno de tinta marrom, brilho, névoa e desfoque "
                      "de profundidade.",
         "skill": "sen-yapardin-blender-shorts-25d-cartoon",
+        "campos": [
+            {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
+             "tipo": "numero", "padrao": "", "minimo": 5, "maximo": 300},
+        ],
     },
     "roblox-e-se": {
         "id": "roblox-e-se",
@@ -61,24 +65,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
              "tipo": "numero", "padrao": "", "minimo": 30, "maximo": 55},
-            {"nome": "cor_primaria", "rotulo": "Cor primária",
-             "tipo": "cor", "padrao": ""},
-            {"nome": "cor_secundaria", "rotulo": "Cor secundária",
-             "tipo": "cor", "padrao": ""},
-            {"nome": "nome_canal", "rotulo": "Nome do canal (opcional)",
-             "tipo": "texto", "padrao": ""},
-            {"nome": "elenco", "rotulo": "Elenco ou alterações",
-             "tipo": "textarea",
-             "padrao": ""},
-            {"nome": "palavra_comentario",
-             "rotulo": "Palavra do comentário (vazia, o agente escolhe)",
-             "tipo": "texto", "padrao": ""},
-            {"nome": "voz", "rotulo": "Voz", "tipo": "texto",
-             "padrao": ""},
-            {"nome": "ritmo", "rotulo": "Ritmo", "tipo": "selecao",
-             "padrao": "", "opcoes": ["normal", "rapido"]},
-            {"nome": "observacoes", "rotulo": "Observações",
-             "tipo": "textarea", "padrao": ""},
         ],
     },
     "animacao-pixel-art": {
@@ -94,14 +80,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
              "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 45},
-            {"nome": "palavra_comentario",
-             "rotulo": "Palavra do comentário (opcional)",
-             "tipo": "texto", "padrao": ""},
-            {"nome": "personagem",
-             "rotulo": "Personagem ou alterações (opcional)",
-             "tipo": "textarea", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)",
-             "tipo": "textarea", "padrao": ""},
         ],
     },
     "sociedade-simulada": {
@@ -117,14 +95,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
              "tipo": "numero", "padrao": "", "minimo": 30, "maximo": 300},
-            {"nome": "foco_simulacao",
-             "rotulo": "O que muda na simulação (opcional)",
-             "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario",
-             "rotulo": "Palavra do comentário (opcional)",
-             "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)",
-             "tipo": "textarea", "padrao": ""},
         ],
     },
     "cidade-absurda": {
@@ -134,9 +104,6 @@ ESTILOS = {
         "aprovacao": True,
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 90},
-            {"nome": "regra_cidade", "rotulo": "Regra absurda da cidade (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "palito-a4-acolhedor": {
@@ -147,9 +114,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 90},
             {"nome": "formato", "rotulo": "Formato (opcional, vazio a skill decide)", "tipo": "selecao", "padrao": "", "opcoes": ["9:16", "16:9"]},
-            {"nome": "personagem", "rotulo": "Personagem ou alterações (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "palito-b6-meme": {
@@ -159,9 +123,6 @@ ESTILOS = {
         "aprovacao": True,
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 15, "maximo": 60},
-            {"nome": "personagem", "rotulo": "Personagem ou alterações (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "conto-da-regra": {
@@ -171,10 +132,6 @@ ESTILOS = {
         "aprovacao": True,
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos, você escolhe)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 180},
-            {"nome": "personagens", "rotulo": "Personagens (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "voz", "rotulo": "Voz (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "palito-a1-preto-e-branco": {
@@ -185,9 +142,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 90},
             {"nome": "formato", "rotulo": "Formato (opcional, vazio a skill decide)", "tipo": "selecao", "padrao": "", "opcoes": ["9:16", "16:9"]},
-            {"nome": "personagem", "rotulo": "Personagem ou alterações (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "palito-a2-pop-moderno": {
@@ -198,9 +152,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 15, "maximo": 60},
             {"nome": "formato", "rotulo": "Formato (opcional, vazio a skill decide)", "tipo": "selecao", "padrao": "", "opcoes": ["9:16", "16:9"]},
-            {"nome": "personagem", "rotulo": "Personagem ou alterações (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "palito-b3-tv-retro": {
@@ -211,9 +162,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 90},
             {"nome": "formato", "rotulo": "Formato (opcional, vazio a skill decide)", "tipo": "selecao", "padrao": "", "opcoes": ["9:16", "16:9"]},
-            {"nome": "personagem", "rotulo": "Personagem ou alterações (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
     "palito-b5-explicador": {
@@ -224,9 +172,6 @@ ESTILOS = {
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 120},
             {"nome": "formato", "rotulo": "Formato (opcional, vazio a skill decide)", "tipo": "selecao", "padrao": "", "opcoes": ["9:16", "16:9"]},
-            {"nome": "tema", "rotulo": "Tema para explicar (opcional)", "tipo": "textarea", "padrao": ""},
-            {"nome": "palavra_comentario", "rotulo": "Palavra do comentário (opcional)", "tipo": "texto", "padrao": ""},
-            {"nome": "observacoes", "rotulo": "Observações (opcional)", "tipo": "textarea", "padrao": ""},
         ],
     },
 }

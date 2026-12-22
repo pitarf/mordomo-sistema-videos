@@ -14,7 +14,7 @@ class TestSociedadeSimulada(unittest.TestCase):
         self.assertTrue(estilo["aprovacao"])
         campos = {c["nome"]: c for c in estilo["campos"]}
         self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-        self.assertIn("foco_simulacao", campos)
+        self.assertNotIn("foco_simulacao", campos)
         self.assertIn("Quem manda é a skill", regra_estilo("sociedade-simulada"))
         self.assertEqual(regra_estilo("sociedade-simulada", "qa"), "")
 
@@ -35,7 +35,7 @@ class TestSociedadeSimulada(unittest.TestCase):
             self.assertEqual(pedido["status"], "na_fila")
             self.assertEqual(pedido["estilo"], "sociedade-simulada")
             self.assertNotIn("duracao_alvo_s", pedido["extras"])
-            self.assertEqual(pedido["extras"]["palavra_comentario"], "ROMA")
+            self.assertNotIn("palavra_comentario", pedido["extras"])
 
 if __name__ == "__main__":
     unittest.main()

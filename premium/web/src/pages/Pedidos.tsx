@@ -105,7 +105,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  useEffect(()=>{sessionStorage.setItem('mordomo-pagina',String(pagina));sessionStorage.setItem('mordomo-busca',busca);sessionStorage.setItem('mordomo-status',filtroStatus);sessionStorage.setItem('mordomo-atencao',filtroAtencao);sessionStorage.setItem('mordomo-prioridade',filtroPrioridade);sessionStorage.setItem('mordomo-data',filtroData);if(selecionadoId)sessionStorage.setItem('mordomo-video',selecionadoId)},[pagina,busca,filtroStatus,filtroAtencao,filtroPrioridade,filtroData,selecionadoId])
  useEffect(()=>{const aoMudar=()=>{const r=lerRota();if(r.tela!=='videos')return;if(r.videoId){setSelecionadoId(r.videoId);setDetalheAberto(true)}else{setDetalheAberto(false);setEstilosSel(r.estilos||[]);setPerfisSel(r.perfis||[])}};addEventListener('hashchange',aoMudar);return()=>removeEventListener('hashchange',aoMudar)},[])
  useEffect(()=>{if(!msg)return;const t=setTimeout(()=>setMsg(''),6000);return()=>clearTimeout(t)},[msg])
- const carregar=async(dono=donoFiltro)=>{try{const d=await api('/api/pedidos'+(dono?'?dono='+encodeURIComponent(dono):''));setPedidos(d.pedidos);setRecados(d.recados||[]);setEstilos(d.estilos);setEstilosInfo(d.estilos_info||d.estilos);setPerfis(d.perfis||[]);setUsuarios(d.usuarios||[]);setLogAdmin(d.log_admin||[]);setEu(d.usuario||null);setMonitor(d.monitoramento||null);setAtualizadoAs(new Date());if(!estilo&&d.estilos.length)setEstilo((d.estilos.find((e:Estilo)=>e.padrao)||d.estilos[0]).id);setErro('')}catch(x:any){setErro('Não consegui carregar agora. Confira a conexão e tente de novo.')}finally{setCarregando(false)}}
+ const carregar=async(dono=donoFiltro)=>{try{const d=await api('/api/pedidos'+(dono?'?dono='+encodeURIComponent(dono):''));setPedidos(d.pedidos);setRecados(d.recados||[]);setEstilos(d.estilos);setEstilosInfo(d.estilos_info||d.estilos);setPerfis(d.perfis||[]);setUsuarios(d.usuarios||[]);setLogAdmin(d.log_admin||[]);setEu(d.usuario||null);setMonitor(d.monitoramento||null);setAtualizadoAs(new Date());setErro('')}catch(x:any){setErro('Não consegui carregar agora. Confira a conexão e tente de novo.')}finally{setCarregando(false)}}
  const carregarRef=useRef(carregar);carregarRef.current=carregar
  useEffect(()=>{carregarRef.current()},[])
  useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
@@ -178,7 +178,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
    <span className="video-meta">{[p.perfil_nome,p.agente_nome].filter(Boolean).join(' · ')||p.estilo_nome}</span>
    <span className="video-rodape"><span>Último sinal {quandoBRT(p.ultimo_sinal_em||p.atualizado_em)} · {haQuanto(p.tempo_parado_min)}</span>{p.status==='pronto'&&<span>bolso {fmt(p.custo_bolso)}</span>}</span>
    </span></button>
- if(carregando)return <div className="loading" aria-live="polite"><div className="skeleton wide"/><div className="skeleton-grid">{[1,2,3,4,5].map(i=><div key={i} className="skeleton card-skeleton"/>)}</div><p>Carregando seus vídeos…</p></div>
+ if(carregando)return <div className="loading" aria-live="polite"><div className="skeleton wide"/><div className="skeleton-grid">{[1,2,3,4,5].map(i=><div key={i} className="skeleton card-skeleton"/>)}</div><p>{secao==='perfis'?'Carregando perfis…':secao==='usuarios'?'Carregando usuários…':secao==='configuracoes'?'Carregando configurações…':secao==='recados'?'Carregando recados…':secao==='novo'?'Carregando estilos…':'Carregando seus vídeos…'}</p></div>
  return <>
   {msg&&<div className="toast" role="status"><CheckCircle2 size={18}/>{msg}</div>}
   {erro&&<Card className="error-box"><h2>Algo não carregou</h2><p>{erro}</p><Button variant="primary" onClick={()=>carregar()}><RefreshCw size={16}/> Tentar de novo</Button></Card>}
@@ -365,23 +365,21 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
         <div className="form-grid">
           <Field label="1. Estilo do vídeo * obrigatório"><select className="select" name="estilo" required aria-required="true" value={estilo} onChange={e=>escolherEstilo(e.target.value)}>
             <option value="" disabled>Escolha o estilo</option>
-            {estilos.map(e=><option key={e.id} value={e.id}>{e.nome}{e.padrao?' (padrão)':''}</option>)}
+            {estilos.map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}
           </select></Field>
           <Field label="2. Perfil da conta ou canal (opcional)"><select className="select" name="perfil_id" value={perfilId} onChange={e=>escolherPerfil(e.target.value)}>
             <option value="">Sem perfil: vídeo novo, sem referência anterior</option>
-            {perfis.filter(pf=>pf.estilo_ativo!==false).map(pf=><option key={pf.id} value={pf.id}>{pf.nome} · {pf.estilo_nome} · {pf.agente_nome}{pf.padrao?' (padrão)':''}</option>)}
+            {perfis.filter(pf=>pf.estilo_ativo!==false).map(pf=><option key={pf.id} value={pf.id}>{pf.nome} · {pf.estilo_nome} · {pf.agente_nome}</option>)}
           </select></Field>
         </div>
         <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={escolherEstilo}/>
         <p className="help">{perfilSel?`Com perfil: vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}. Nada repete sem você marcar.`:'Sem perfil: vídeo novo, sem referência de vídeo anterior, seguindo só a skill do estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
-        <Field label={estilo==='roblox-e-se'?'Título: pergunta curta':estilo==='animacao-pixel-art'?'Ideia em uma frase (obrigatória)':'Ideia do vídeo'}><textarea className="textarea" name="ideia" rows={3} maxLength={500} required value={ideia} onChange={e=>setIdeia(e.target.value)} placeholder={estilo==='animacao-pixel-art'?'Um gato que queria ser astronauta':estilo==='roblox-e-se'?'E se a vida tivesse lag?':'Conte a ideia do vídeo neste estilo em uma frase'}/></Field>
-        <Field label={estilo==='roblox-e-se'?'Prompt: regra absurda, onde piora e a virada':'Roteiro (opcional, vazio o agente escreve)'}><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} value={roteiro} onChange={e=>setRoteiro(e.target.value)} placeholder={estilo==='roblox-e-se'?'Conte a regra, como ela piora no dia a dia e qual é a virada no final.':'Pode ser corrido ou com marcações. Se deixar vazio, o agente monta a partir da ideia.'}/></Field>
+        <Field label="Ideia ou tema do vídeo * obrigatório"><textarea className="textarea" name="ideia" rows={3} maxLength={500} required value={ideia} onChange={e=>setIdeia(e.target.value)} placeholder="Conte a ideia ou tema em uma frase. Só isso é obrigatório, a skill faz o resto do jeito dela."/></Field>
+        <Field label="Roteiro pronto (opcional, vazio a skill monta)"><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} value={roteiro} onChange={e=>setRoteiro(e.target.value)} placeholder="Só cole se já tiver roteiro pronto. Vazio, a skill monta a partir da ideia."/></Field>
         {estiloSel?.campos?.length?<>
-          <div className="notice"><ShieldCheck size={19}/><span>{estilo==='roblox-e-se'?'Vertical 1080x1920, legenda palavra por palavra, capa, título e descrição. Você aprova o roteiro e a prévia antes do render final.':(estiloSel.descricao+' Só a ideia é obrigatória. Você aprova o roteiro e a prévia no painel, final só depois do seu pode. Custo esperado zero.')}</span></div>
-          <div className="form-grid" key={estiloSel.id}>{estiloSel.campos.map(c=><Field key={c.nome} label={c.rotulo}>
-            {c.tipo==='textarea'?<textarea className="textarea" name={c.nome} rows={3} defaultValue={String(c.padrao??'')}/>
-            :c.tipo==='selecao'?<select className="select" name={c.nome} defaultValue={String(c.padrao??'')}><option value="">A skill decide</option>{(c.opcoes||[]).map(o=><option key={o} value={o}>{o==='rapido'?'Rápido':o==='normal'?'Normal':o}</option>)}</select>
-            :<input className="input" name={c.nome} type={c.tipo==='numero'?'number':c.tipo==='cor'?'color':'text'} min={c.minimo} max={c.maximo} placeholder={c.tipo==='numero'?'A skill decide':undefined} defaultValue={String(c.padrao??'')}/>}
+          <div className="form-grid" key={estiloSel.id}>{estiloSel.campos.filter(c=>c.nome==='duracao_alvo_s'||c.nome==='formato').map(c=><Field key={c.nome} label={c.nome==='duracao_alvo_s'?'Duração (opcional, vazio a skill decide)':c.rotulo}>
+            {c.tipo==='selecao'?<select className="select" name={c.nome} defaultValue=""><option value="">A skill decide</option>{(c.opcoes||[]).map(o=><option key={o} value={o}>{o}</option>)}</select>
+            :<input className="input" name={c.nome} type="number" min={c.minimo} max={c.maximo} placeholder="A skill decide"/>}
           </Field>)}</div>
         </>:null}
         <div className="notice" style={{display:'block'}}><b>Vozes do vídeo</b><p className="help">Sem escolha, vale a voz padrão da skill. Para trocar, analise o roteiro e escolha ElevenLabs com voz brasileira para o narrador e cada personagem. ElevenLabs cobra por caractere, teto de US$ 1 por vídeo. A mesma voz pode ser reaproveitada.</p>
@@ -400,7 +398,9 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
         <input type="hidden" name="voz_provedor" value={elencoVoz[0]?.voz_provedor||''}/><input type="hidden" name="voz_id" value={elencoVoz[0]?.voz_id||''}/><input type="hidden" name="voz_nome" value={elencoVoz[0]?.voz_nome||''}/><input type="hidden" name="voz_fallback_piper" value={vozFallback?'1':''}/>
         </div>
         <Field label="Render"><select className="select" name="usar_gpu" defaultValue=""><option value="">Sem GPU (local, custo zero)</option><option value="com">Com GPU (mais rápido, custo controlado)</option></select></Field>
-        <Button variant="primary" type="submit" className="main-action"><Sparkles size={17}/> Pedir vídeo</Button>
+        {!estilo&&<p className="help">Escolha o estilo para liberar o botão.</p>}
+        {estilo&&!ideia.trim()&&<p className="help">Conte a ideia para liberar o botão.</p>}
+        <Button variant="primary" type="submit" className="main-action" disabled={!estilo||!ideia.trim()}><Sparkles size={17}/> Pedir vídeo</Button>
       </form>
     </Card>
   </>}
@@ -417,12 +417,12 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
     <Card className="section form-card" ><div id="novo-perfil"><h2>Novo perfil com agente próprio</h2><p className="hint">Perfil é só roteamento: nome, estilo e agente dedicado. Nada de modelo ou regra nossa por cima da skill.</p></div>
       <form onSubmit={criarPerfil}>
         {eu?.admin&&<Field label="Usuário dono do perfil"><select className="select" name="usuario_id" defaultValue={eu.login}>
-          <option value={eu.login}>Admin ({eu.login})</option>{usuarios.map(u=><option key={u.login} value={u.login}>{u.nome} ({u.login})</option>)}
+          {usuarios.map(u=><option key={u.login} value={u.login}>{u.nome} ({u.login}){u.admin?' · admin':''}</option>)}
         </select></Field>}
         <div className="form-grid">
           <Field label="Nome do perfil"><input className="input" name="nome" maxLength={120} required placeholder="Roblox conta 2"/></Field>
           <Field label="Nome do agente deste perfil"><input className="input" name="agente_nome" maxLength={120} placeholder="Agente Roblox conta 2"/></Field>
-          <Field label="Estilo"><select className="select" name="estilo" key={estilos.length} defaultValue="roblox-e-se">{estilos.map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}</select></Field>
+          <Field label="Estilo"><select className="select" name="estilo" key={estilos.length} required defaultValue=""><option value="" disabled>Escolha o estilo</option>{estilos.map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}</select></Field>
         </div>
         <LinhaEstilosInfo estilos={estilosInfo}/>
         <Button variant="primary" type="submit" className="main-action"><Plus size={16}/> Criar perfil e agente</Button>

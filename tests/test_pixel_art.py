@@ -14,8 +14,8 @@ class TestPixelArt(unittest.TestCase):
         self.assertTrue(pixel["aprovacao"])
         campos = {c["nome"]: c for c in pixel["campos"]}
         self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-        self.assertIn("palavra_comentario", campos)
-        self.assertIn("observacoes", campos)
+        self.assertNotIn("palavra_comentario", campos)
+        self.assertNotIn("observacoes", campos)
         self.assertIn("Pixel Art", regra_estilo("animacao-pixel-art"))
         self.assertEqual(regra_estilo("animacao-pixel-art", "qa"), "")
 
@@ -39,7 +39,7 @@ class TestPixelArt(unittest.TestCase):
             self.assertEqual(pedido["agente_nome"],
                              "Agente Pixel Art teste Rafael")
             self.assertNotIn("duracao_alvo_s", pedido["extras"])
-            self.assertEqual(pedido["extras"]["palavra_comentario"], "LUA")
+            self.assertNotIn("palavra_comentario", pedido["extras"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -264,119 +264,42 @@ FORMATOS_ACEITOS = {
 }
 
 
-def _extras_roblox(extras) -> dict:
-    """Campos opcionais do Roblox E se, com os padrões da especificação."""
-    if isinstance(extras, str):
-        try:
-            extras = json.loads(extras) if extras.strip() else {}
-        except ValueError:
-            raise ValueError("Campos extras precisam ser JSON válido.")
-    extras = dict(extras or {})
-    duracao = _duracao_opcional(extras, 30, 55, "Roblox E se")
-    saida = {"duracao_alvo_s": duracao} if duracao else {}
-    # Repetir por escolha (2026-12-21): sem marcação do usuário, nada
-    # de cor/elenco/voz/ritmo padrão nosso entra no pedido. A skill
-    # decide a partir do prompt; valor só vem se o usuário preencher
-    # ou marcar para repetir de um vídeo já feito.
-    for nome in ("cor_primaria", "cor_secundaria"):
-        cor = str(extras.get(nome) or "").strip().lower()
-        if cor and not re.fullmatch(r"#[0-9a-f]{6}", cor):
-            raise ValueError(f"{nome} precisa ser cor hex, ex.: #7c3aed.")
-        saida[nome] = cor
-    ritmo = str(extras.get("ritmo") or "").strip().lower()
-    if ritmo and ritmo not in ("normal", "rapido"):
-        raise ValueError("Ritmo do Roblox E se: normal ou rapido.")
-    saida["ritmo"] = ritmo
-    for nome, padrao, limite in (
-            ("nome_canal", "", 120),
-            ("elenco", "", 1000),
-            ("palavra_comentario", "", 40),
-            ("voz", "", 120),
-            ("observacoes", "", 2000)):
-        valor = str(extras.get(nome) or padrao).strip()
-        if len(valor) > limite:
-            raise ValueError(f"{nome} longo demais (máximo {limite}).")
-        saida[nome] = valor
-    if " " in saida["palavra_comentario"]:
-        raise ValueError("Palavra do comentário é uma palavra só.")
-    return saida
-
-
-def _extras_pixel_art(extras) -> dict:
-    """Campos do Pixel Art: só a ideia é obrigatória, resto tem padrão."""
-    if isinstance(extras, str):
-        try:
-            extras = json.loads(extras) if extras.strip() else {}
-        except ValueError:
-            raise ValueError("Campos extras precisam ser JSON válido.")
-    extras = dict(extras or {})
-    duracao = _duracao_opcional(extras, 20, 45, "Pixel Art")
-    saida = {"duracao_alvo_s": duracao} if duracao else {}
-    for nome, padrao, limite in (
-            ("palavra_comentario", "", 40),
-            ("personagem", "", 1000),
-            ("observacoes", "", 2000)):
-        valor = str(extras.get(nome) or padrao).strip()
-        if len(valor) > limite:
-            raise ValueError(f"{nome} longo demais (máximo {limite}).")
-        saida[nome] = valor
-    if " " in saida["palavra_comentario"]:
-        raise ValueError("Palavra do comentário é uma palavra só.")
-    return saida
-
-
-def _extras_sociedade_simulada(extras) -> dict:
-    """Campos da Sociedade Simulada: só a ideia é obrigatória."""
-    if isinstance(extras, str):
-        try:
-            extras = json.loads(extras) if extras.strip() else {}
-        except ValueError:
-            raise ValueError("Campos extras precisam ser JSON válido.")
-    extras = dict(extras or {})
-    duracao = _duracao_opcional(extras, 30, 300, "Sociedade Simulada")
-    saida = {"duracao_alvo_s": duracao} if duracao else {}
-    for nome, limite in (("foco_simulacao", 1000),
-                         ("palavra_comentario", 40),
-                         ("observacoes", 2000)):
-        valor = str(extras.get(nome) or "").strip()
-        if len(valor) > limite:
-            raise ValueError(f"{nome} longo demais (máximo {limite}).")
-        saida[nome] = valor
-    if " " in saida["palavra_comentario"]:
-        raise ValueError("Palavra do comentário é uma palavra só.")
-    return saida
-
-
-_EXTRAS_SIMPLES = {
-    "cidade-absurda": (40, 20, 90, "Cidade Absurda", ("regra_cidade",)),
-    "palito-a4-acolhedor": (45, 20, 90, "Palito A4 Acolhedor", ("personagem",)),
-    "palito-b6-meme": (30, 15, 60, "Palito B6 Meme", ("personagem",)),
-    "conto-da-regra": (60, 20, 180, "Conto da Regra", ("personagens", "voz")),    "palito-a1-preto-e-branco": (40, 20, 90, "Palito A1 Preto e Branco", ("personagem",)),
-    "palito-a2-pop-moderno": (35, 15, 60, "Palito A2 Pop Moderno", ("personagem",)),
-    "palito-b3-tv-retro": (40, 20, 90, "Palito B3 TV Retrô", ("personagem",)),
-    "palito-b5-explicador": (60, 20, 120, "Palito B5 Explicador", ("tema",)),
+# Faixa de duração opcional por estilo; vazio, a skill decide.
+_DURACAO_ESTILO = {
+    "roblox-e-se": (30, 55, "Roblox E se"),
+    "animacao-pixel-art": (20, 45, "Pixel Art"),
+    "sociedade-simulada": (30, 300, "Sociedade Simulada"),
+    "cidade-absurda": (20, 90, "Cidade Absurda"),
+    "palito-a4-acolhedor": (20, 90, "Palito A4 Acolhedor"),
+    "palito-b6-meme": (15, 60, "Palito B6 Meme"),
+    "conto-da-regra": (20, 180, "Conto da Regra"),
+    "palito-a1-preto-e-branco": (20, 90, "Palito A1 Preto e Branco"),
+    "palito-a2-pop-moderno": (15, 60, "Palito A2 Pop Moderno"),
+    "palito-b3-tv-retro": (20, 90, "Palito B3 TV Retrô"),
+    "palito-b5-explicador": (20, 120, "Palito B5 Explicador"),
+    "sen-yapardin-25d": (5, 300, "Sen Yapardın 2.5D"),
 }
 
-def _extras_simples(estilo_id, extras) -> dict:
-    """Campos dos estilos novos: só a ideia é obrigatória."""
-    padrao, minimo, maximo, nome, campos = _EXTRAS_SIMPLES[estilo_id]
+
+def _extras_duracao(estilo_id, extras) -> dict:
+    """Só duração opcional entra; campo antigo nosso é ignorado.
+
+    Cor, canal, elenco, ritmo, personagem, palavra do comentário e
+    observações eram padrão nosso: não viajam mais no claim, mesmo
+    se um cliente antigo ainda mandar. Pedido antigo já gravado
+    continua legível como está.
+    """
     if isinstance(extras, str):
         try:
             extras = json.loads(extras) if extras.strip() else {}
         except ValueError:
             raise ValueError("Campos extras precisam ser JSON válido.")
-    extras = dict(extras or {})
-    duracao = _duracao_opcional(extras, minimo, maximo, nome)
-    saida = {"duracao_alvo_s": duracao} if duracao else {}
-    for campo in campos + ("palavra_comentario", "observacoes"):
-        limite = 40 if campo == "palavra_comentario" else 2000
-        valor = str(extras.get(campo) or "").strip()
-        if len(valor) > limite:
-            raise ValueError(f"{campo} longo demais (máximo {limite}).")
-        saida[campo] = valor
-    if " " in saida["palavra_comentario"]:
-        raise ValueError("Palavra do comentário é uma palavra só.")
-    return saida
+    faixa = _DURACAO_ESTILO.get(estilo_id)
+    if not faixa:
+        return {}
+    minimo, maximo, nome = faixa
+    duracao = _duracao_opcional(dict(extras or {}), minimo, maximo, nome)
+    return {"duracao_alvo_s": duracao} if duracao else {}
 
 
 def _usar_gpu(extras) -> bool:
@@ -402,16 +325,7 @@ def _usar_gpu(extras) -> bool:
 
 
 def _extras_estilo(estilo_id, extras) -> dict:
-    if estilo_id == "roblox-e-se":
-        saida = _extras_roblox(extras)
-    elif estilo_id == "animacao-pixel-art":
-        saida = _extras_pixel_art(extras)
-    elif estilo_id == "sociedade-simulada":
-        saida = _extras_sociedade_simulada(extras)
-    elif estilo_id in _EXTRAS_SIMPLES:
-        saida = _extras_simples(estilo_id, extras)
-    else:
-        saida = {}
+    saida = _extras_duracao(estilo_id, extras)
     bruto = extras if isinstance(extras, dict) else {}
     if str(bruto.get("usar_gpu") or "").strip():
         saida["usar_gpu"] = "com" if _usar_gpu(extras) else "sem"

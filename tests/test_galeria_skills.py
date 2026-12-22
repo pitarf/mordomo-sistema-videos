@@ -208,7 +208,7 @@ class TestGaleriaSkills(unittest.TestCase):
         self.assertIn("Prova/teste aguardando confirmação", galeria)
         self.assertIn("Escolher vídeo MP4", galeria)
         self.assertIn("Gerar nessa skill (pausado)", galeria)
-        self.assertIn("Conte a ideia do vídeo neste estilo", pedidos)
+        self.assertIn("Conte a ideia ou tema em uma frase", pedidos)
         self.assertIn("inicial?.estilo", pedidos)
         self.assertIn("inicial?.perfilId", pedidos)
         self.assertNotIn("usarExemplo", pedidos)

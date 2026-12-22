@@ -29,7 +29,7 @@ class TestQuatroEstilos(unittest.TestCase):
             self.assertTrue(estilo["aprovacao"])
             campos = {c["nome"]: c for c in estilo["campos"]}
             self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-            self.assertIn(campo, campos)
+            self.assertNotIn(campo, campos)
             self.assertIn("aguardando_roteiro", regra_estilo(estilo_id))
             self.assertEqual(regra_estilo(estilo_id, "qa"), "")
             self.assertTrue(instrucoes_estilo(estilo_id)["mandar"])
@@ -54,8 +54,7 @@ class TestQuatroEstilos(unittest.TestCase):
                 self.assertEqual(pedido["status"], "na_fila")
                 self.assertEqual(pedido["estilo"], estilo_id)
                 self.assertNotIn("duracao_alvo_s", pedido["extras"])
-                self.assertEqual(pedido["extras"]["palavra_comentario"],
-                                 palavra)
+                self.assertNotIn("palavra_comentario", pedido["extras"])
 
 if __name__ == "__main__":
     unittest.main()

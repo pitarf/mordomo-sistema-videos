@@ -30,7 +30,7 @@ class TestRegistroEstilos(unittest.TestCase):
         self.assertTrue(roblox["aprovacao"])
         campos = {c["nome"]: c for c in roblox["campos"]}
         self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-        self.assertEqual(campos["cor_primaria"]["padrao"], "")
+        self.assertNotIn("cor_primaria", campos)
 
     def test_sem_escolha_ou_desconhecido_cai_no_rick(self):
         for valor in (None, "", "  ", "estilo-que-nao-existe"):
