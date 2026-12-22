@@ -992,6 +992,20 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         except ValueError as e:
                             return self._json({"erro": str(e)}, 400)
                         return self._json({"perfil": perfil})
+                    if rota == "/api/perfis/renomear":
+                        usuario = self._usuario()
+                        pid = (form.get("perfil_id") or "").strip()
+                        novo_nome = (form.get("nome") or "").strip()[:60]
+                        if not pid or not novo_nome:
+                            return self._json({"erro": "Informe o perfil e o novo nome."}, 400)
+                        with painel.pedidos._con() as con:
+                            row = con.execute("SELECT usuario_id FROM perfis WHERE id=?", (pid,)).fetchone()
+                            if not row:
+                                return self._json({"erro": "Perfil não encontrado."}, 404)
+                            if not usuario["admin"] and row[0] != usuario["login"]:
+                                return self._json({"erro": "Sem permissão para editar este perfil."}, 403)
+                            con.execute("UPDATE perfis SET nome=? WHERE id=?", (novo_nome, pid))
+                        return self._json({"ok": True})
                     m = re.fullmatch(r"/api/pedidos/([\w-]+)/cancelar", rota)
                     if m:
                         usuario = self._usuario()

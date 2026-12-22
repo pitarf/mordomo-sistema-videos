@@ -445,7 +445,10 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
       <div className="profile-icon"><UserRound size={22}/></div><h2>{pf.nome}</h2>
       <p className="hint profile-style-row"><span>{pf.estilo_nome}{pf.estilo_ativo===false?' · estilo pausado':''}</span><BotaoInfoEstilo estilo={infoEstilo(pf.estilo)}/></p>
       <dl className="details-list"><div><dt>Usuário</dt><dd>{pf.usuario_id}</dd></div><div><dt>Agente</dt><dd>{pf.agente_nome}</dd></div>{pf.padrao&&<div><dt>Uso</dt><dd>Perfil padrão</dd></div>}</dl>
-      <Button onClick={()=>{escolherPerfil(pf.id);ir('novo')}}>Criar vídeo neste perfil</Button>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <Button onClick={()=>{escolherPerfil(pf.id);ir('novo')}}>Criar vídeo neste perfil</Button>
+        <Button variant="ghost" onClick={async()=>{const n=prompt('Novo nome do perfil:',pf.nome);if(!n||!n.trim()||n.trim()===pf.nome)return;const fd=new FormData();fd.append('perfil_id',pf.id);fd.append('nome',n.trim());await fetch('/api/perfis/renomear',{method:'POST',body:fd,credentials:'include'});carregar()}}>Renomear</Button>
+      </div>
     </Card>)}</div>}
     <Card className="section form-card" ><div id="novo-perfil"><h2>Novo perfil com agente próprio</h2><p className="hint">Perfil é só roteamento: nome, estilo e agente dedicado. Sem perfil, o vídeo é novo e sem referência anterior. Quem decide o resto é a skill do jeito dela.</p></div>
       <form onSubmit={criarPerfil}>
