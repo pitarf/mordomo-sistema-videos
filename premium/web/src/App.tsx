@@ -135,7 +135,7 @@ function Gerador({dados,video,setSel,recarregar}:any){
  {['pronto','falhou'].includes(video.status)&&<Button size="sm" onClick={async()=>{if(confirm('Reprocessar do zero? A versão atual fica preservada.')){await post(`/api/video/${video.id}/reprocessar`,new FormData());recarregar()}}}><RefreshCw size={15}/> Reprocessar</Button>}
  </div></>:<p className="muted">Crie o primeiro vídeo.</p>}</Card></div></>
 }
-function Garimpo({recarregar,abrir}:any){
+function Garimpo({recarregar,abrir,irUpload}:any){
  const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
  const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])
   try{const fd=new FormData();fd.append('perfil',perfil);const d=await post('/api/garimpo/buscar',fd);setBusca(d);setSel(d.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id));setEstado(`${d.videos.length} vídeo(s) encontrado(s) para @${d.perfil}.`)}
@@ -145,7 +145,7 @@ function Garimpo({recarregar,abrir}:any){
    setResumo({importados:d.importados||0,falhas:d.falhas||[]});
    setEstado(`${d.importados} vídeo(s) importado(s)${d.falhas?.length?` · ${d.falhas.length} falha(s)`:''}.`);await recarregar();if(!d.falhas?.length)abrir(d.lote_id)}
   catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
- return <Card className="section"><h2>Garimpo</h2>
+ return <Card className="section"><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><h2 style={{margin:0}}>Garimpo</h2><Button variant="primary" type="button" onClick={irUpload}><Upload size={15}/> Subir vídeos do PC</Button></div>
  <p className="hint">API oficial da Meta (Business Discovery): só conta profissional pública. Conta pessoal ou privada não aparece; vídeo sem arquivo na API fica indisponível. Sem scraping nem senha.</p>
  <form onSubmit={buscar}><Field label="@perfil ou URL do perfil"><input className="input" value={perfil} onChange={e=>setPerfil(e.target.value)} placeholder="@perfil" required/></Field>
  <Button variant="primary" type="submit" disabled={ocupado} style={{marginTop:12}}>Buscar vídeos</Button></form>
@@ -172,7 +172,7 @@ function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
- const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('')
+ const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('');const [qtdArquivos,setQtdArquivos]=useState(0)
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
  const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
@@ -194,7 +194,7 @@ function EditorLote({dados,recarregar}:any){
  useEffect(()=>{if(loteId)abrir(loteId)},[])
  useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
- const [etapa,setEtapa]=useState<'garimpo'|'novo'|'lotes'>('garimpo')
+ const [etapa,setEtapa]=useState<'garimpo'|'upload'|'novo'|'lotes'>('garimpo')
  const abrirLote=(id:string)=>{setEtapa('lotes');setItemIdx(0);abrir(id)}
  const enviar=async(e:any)=>{e.preventDefault();setMsg('Enviando lote…');try{const d=await post('/api/lotes/novo',new FormData(e.currentTarget));setMsg('Lote criado.');await recarregar();abrirLote(d.lote_id)}catch(x:any){setMsg(x.message)}}
  const salvarPreset=async()=>{const nomePreset=prompt('Nome da pré-definição');if(!nomePreset||!formRef.current)return;const fd=new FormData(formRef.current);fd.set('preset_nome',nomePreset);try{await post('/api/presets',fd);recarregar()}catch(x:any){alert(x.message)}}
@@ -215,11 +215,11 @@ function EditorLote({dados,recarregar}:any){
      <li>Digite o <code>@perfil</code> (ou link do perfil) e clique em <b>Buscar vídeos</b>.</li>
      <li>Os Reels aparecem com status <i>disponível</i>. Use <b>Selecionar todos</b> ou marque só os que quiser.</li>
      <li>Clique em <b>Importar selecionados</b>. Um aviso mostra quantos foram baixados e se algum falhou.</li>
-     <li>Se todos derem certo, o lote já abre direto na aba <b>3. Lotes</b>.</li>
+     <li>Se todos derem certo, o lote já abre direto na aba <b>4. Lotes</b>.</li>
     </ul>
    </div>
    <div>
-    <b>2. Montar lote (Upload manual)</b>
+    <b>2. Subir do PC e 3. Montar lote</b>
     <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
      <li>Suba fotos/vídeos do PC (até 50 itens) ou um arquivo <b>ZIP</b>.</li>
      <li><b>Bordas:</b> ajuste Zoom %, Posição X/Y e cor/estilo do fundo.</li>
@@ -229,7 +229,7 @@ function EditorLote({dados,recarregar}:any){
     </ul>
    </div>
    <div>
-    <b>3. Lotes (Edição e Exportação)</b>
+    <b>4. Lotes (Edição e Exportação)</b>
     <ul className="small muted" style={{margin:'6px 0 0 16px',padding:0,lineHeight:1.5}}>
      <li>Use o <b>seletor suspenso</b> no topo para alternar entre seus lotes.</li>
      <li>Escolha <b>Ver todos</b> ou <b>Ver individual</b> (navegue com <i>← Anterior / Próximo →</i>; o que você digitar é salvo automaticamente).</li>
@@ -265,8 +265,9 @@ function EditorLote({dados,recarregar}:any){
  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:16}}>
   <div className="tabs">
    <button type="button" className="tab" aria-selected={etapa==='garimpo'} onClick={()=>setEtapa('garimpo')}>1. Garimpo (Instagram)</button>
-   <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>2. Montar lote</button>
-   <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>3. Lotes ({dados.lotes.length})</button>
+   <button type="button" className="tab" aria-selected={etapa==='upload'} onClick={()=>setEtapa('upload')}>2. Subir do PC</button>
+   <button type="button" className="tab" aria-selected={etapa==='novo'} onClick={()=>setEtapa('novo')}>3. Montar lote</button>
+   <button type="button" className="tab" aria-selected={etapa==='lotes'} onClick={()=>setEtapa('lotes')}>4. Lotes ({dados.lotes.length})</button>
   </div>
   {dados.lotes.length>0&&<select className="select" aria-label="Selecionar lote" value={loteId} onChange={e=>abrirLote(e.target.value)} style={{maxWidth:360}}>
    {dados.lotes.map((l:Lote)=><option key={l.id} value={l.id}>{l.config?.arroba?`${l.config.arroba} · `:''}{new Date(l.criado_em).toLocaleString('pt-BR')} · {l.total} itens · {l.status}</option>)}
@@ -276,10 +277,10 @@ function EditorLote({dados,recarregar}:any){
   <span className="small"><b>Lote ativo:</b> {detalhe.lote.config?.arroba||detalhe.lote.id} · {detalhe.itens?.length||0} item(ns) · {detalhe.lote.status}</span>
  </div>}
  <div className="grid lote-layout"><div className="grid">
- <div style={{display:etapa==='novo'?'block':'none'}}><form ref={formRef} onSubmit={enviar}><Card className="section"><h2>Novo lote</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
- <Field label="Fotos ou vídeos"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple onChange={e=>{const f=e.target.files?.[0];if(f&&f.type.startsWith('image/'))setArquivoPreview(URL.createObjectURL(f))}}/></Field>
- <Field label="Exportação oficial em ZIP (opcional)"><input className="input" type="file" name="exportacao_zip" accept=".zip"/></Field>
- <div className="tabs">{abas.map(([n,Icon])=><button type="button" key={n} className="tab" aria-selected={aba===n} onClick={()=>setAba(n)}><span className="rowflex" style={{gap:6}}><Icon size={14}/>{n}</span></button>)}</div>
+ <div style={{display:(etapa==='upload'||etapa==='novo')?'block':'none'}}><form ref={formRef} onSubmit={enviar}><Card className="section"><h2>{etapa==='upload'?'Subir vídeos do PC':'Montar lote'}</h2><p className="hint">Até 50 itens · foto JPG, PNG ou WebP até 20 MB · vídeo MP4, MOV, MKV ou WebM até 500 MB · ou exportação oficial em ZIP</p>
+ <div style={{display:etapa==='upload'?'block':'none'}}><Field label="Fotos ou vídeos do computador (pode selecionar vários)"><input className="input" type="file" name="videos" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,video/x-matroska,.jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.m4v" multiple onChange={e=>{setQtdArquivos(e.target.files?.length||0);const f=e.target.files?.[0];if(f&&f.type.startsWith('image/'))setArquivoPreview(URL.createObjectURL(f))}}/></Field>
+ {qtdArquivos>0&&<p className="small muted" role="status">{qtdArquivos} arquivo(s) selecionado(s) do PC. Eles entram no mesmo lote, com preview do canvas, transcrição, legenda de postagem e ZIP.</p>}<Field label="Exportação oficial em ZIP (opcional)"><input className="input" type="file" name="exportacao_zip" accept=".zip"/></Field>
+ </div><div style={{display:etapa==='novo'?'block':'none'}}><p className="hint">Ajuste bordas, título, overlay e legendas. Os arquivos escolhidos na aba Subir do PC continuam valendo.</p><div className="tabs">{abas.map(([n,Icon])=><button type="button" key={n} className="tab" aria-selected={aba===n} onClick={()=>setAba(n)}><span className="rowflex" style={{gap:6}}><Icon size={14}/>{n}</span></button>)}</div>
  <div style={{marginTop:18,display:aba==='Bordas'?'block':'none'}}><Field label={`Zoom ${zoom}%`}><input className="input" type="range" name="zoom" min="50" max="300" value={zoom} onChange={e=>setZoom(+e.target.value)}/></Field>
  <div className="grid cols2"><Field label={`Posição horizontal ${posX}%`}><input className="input" type="range" name="pos_x" min="0" max="100" value={posX} onChange={e=>setPosX(+e.target.value)}/></Field>
  <Field label={`Posição vertical ${posY}%`}><input className="input" type="range" name="pos_y" min="0" max="100" value={posY} onChange={e=>setPosY(+e.target.value)}/></Field></div>
@@ -312,9 +313,9 @@ function EditorLote({dados,recarregar}:any){
  <div style={{marginTop:18,display:aba==='Extras'?'block':'none'}}><Field label="Canais de destino · Nome | @ | #cor | rodapé | nome"><textarea className="textarea" name="canais_destino" rows={3}/></Field>
  <Field label="Velocidade"><select className="select" name="velocidade"><option value="1.0">Normal</option><option value="1.02">1.02x</option><option value="1.05">1.05x</option></select></Field>
  <input type="hidden" name="limpar_metadados" value="1"/></div>
- <Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
+ </div><Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
  </Card></form></div>
- <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote}/></div>
+ <div style={{display:etapa==='garimpo'?'block':'none'}}><Garimpo recarregar={recarregar} abrir={abrirLote} irUpload={()=>setEtapa('upload')}/></div>
  <div style={{display:etapa==='lotes'?'block':'none'}}><Card className="section">
  {detalhe&&<><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
   <h2 style={{margin:0}}>Lote selecionado</h2>
