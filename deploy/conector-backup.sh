@@ -3,7 +3,10 @@
 # Chamado só pelo executor com comando assinado "backup" ou pelo deploy.
 set -euo pipefail
 DADOS="${PASTA_DADOS:-/var/lib/novo-sistema-videos/dados}"
-DESTINO=/root/backups
+# /root pode estar somente leitura no serviço do conector; nesse caso
+# o backup vai para a pasta persistente do conector.
+DESTINO="${BACKUP_DESTINO:-/root/backups}"
+mkdir -p "$DESTINO" 2>/dev/null || DESTINO=/var/lib/mordomo-conector/backups
 mkdir -p "$DESTINO"
 chmod 700 "$DESTINO" || true
 CARIMBO="$(date -u +%Y%m%dT%H%M%SZ)"
