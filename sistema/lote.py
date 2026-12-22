@@ -337,7 +337,7 @@ def caixa_video(cfg: dict, largura_fonte: int, altura_fonte: int) -> dict:
     if cfg["fundo"] == "preencher":
         return {"x": 0, "y": 0, "w": W, "h": H, "topo": 0,
                 "escala_w": W, "escala_h": H, "corte_x": 0, "corte_y": 0}
-    topo = int(H * 0.225) if (cfg["perfil"] or cfg["headline"]) \
+    topo = int(H * 0.115) if (cfg["perfil"] or cfg["headline"]) \
         else int(H * 0.04)
     caixa_h = H - topo - int(H * 0.03)
     escala = (W / max(2, largura_fonte)) * (cfg["zoom"] / 100.0)
@@ -542,7 +542,7 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
     """PNG transparente do canvas: perfil no topo, headline abaixo,
     rodapé sobre a parte baixa do vídeo (layout dos prints)."""
     W, H = cfg["largura"], cfg["altura"]
-    caixa = caixa or {"x": 0, "y": int(H * 0.225), "w": W,
+    caixa = caixa or {"x": 0, "y": int(H * 0.115), "w": W,
                       "h": int(H * 0.72)}
     margem = int(W * 0.055)
     fonte = cfg["fonte"]
@@ -552,7 +552,7 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
     mostrar_perfil = cfg["perfil"] and (cfg["nome_perfil"] or cfg["arroba"]
                                         or tem_foto)
     # -- topo: foto redonda + nome + selo azul + @ ----------------------
-    diametro = int(W * 0.13)
+    diametro = int(W * 0.16)
     perfil_y = int(H * 0.028)
     nome_tam = int(W * 0.048)
     arroba_tam = int(W * 0.041)
