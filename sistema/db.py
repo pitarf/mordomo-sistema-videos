@@ -166,6 +166,27 @@ class Banco:
             ":arroba,:marca_json,:descricao_post)", video)
         return video
 
+    def estado_levas(self) -> dict:
+        """Contagens de levas/vídeos antigos e do Editor em lote."""
+        def n(tabela):
+            try:
+                return self._um(f"SELECT COUNT(*) AS n FROM {tabela}")["n"]
+            except Exception:
+                return 0
+        return {"levas": n("levas"), "videos": n("videos"),
+                "versoes": n("versoes"), "lotes": n("lotes"),
+                "lote_itens": n("lote_itens")}
+
+    def resetar_levas(self) -> dict:
+        """Zera levas, vídeos e versões antigos. Preserva o Editor em
+        lote (lotes, itens e presets). Backup antes é de quem chama."""
+        antes = self.estado_levas()
+        with _lock, self._conn() as c:
+            for tabela in ("versoes", "videos", "levas"):
+                c.execute(f"DELETE FROM {tabela}")
+            c.commit()
+        return {"antes": antes, "depois": self.estado_levas()}
+
     def listar_videos(self, leva_id):
         return self._todos("SELECT * FROM videos WHERE leva_id=? ORDER BY criado_em", (leva_id,))
 

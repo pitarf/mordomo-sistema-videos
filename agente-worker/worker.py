@@ -557,6 +557,23 @@ def main():
     sub.add_parser("atualizar", help="atualiza o kit pelo mordomo, "
                                       "com hash conferido")
     sub.add_parser("versao", help="versão local do kit")
+    sub.add_parser("grade", help="contagens da grade e do preservado")
+    p = sub.add_parser("reset-videos",
+                       help="zera pedidos e vídeos, preserva perfis, "
+                            "usuários, recados, lote e galeria; "
+                            "exige backup validado antes")
+    p.add_argument("--confirmacao", required=True,
+                   help="confirmação literal: RESETAR VIDEOS")
+    p = sub.add_parser("criar-pedido",
+                       help="cria pedido pela mesma função do painel, "
+                            "como usuário simulado do dono")
+    p.add_argument("--estilo", required=True)
+    p.add_argument("--ideia", required=True)
+    p.add_argument("--roteiro", default="")
+    p.add_argument("--extras", default="{}",
+                   help="JSON de campos extras do pedido")
+    p.add_argument("--perfil-id", default="")
+    p.add_argument("--usuario-id", default="admin")
     p = sub.add_parser("claim")
     p.add_argument("--perfil", default="")
     p.add_argument("--agente", default="",
@@ -685,6 +702,26 @@ def main():
                 "~/.config/mordomo/worker-token"))
         saida = chamar("/api/fila-agente/resumo", com_token=tem_token,
                        timeout=20)
+    elif args.cmd == "grade":
+        saida = chamar("/api/worker/grade", dados={})
+    elif args.cmd == "reset-videos":
+        # Uma tentativa só: repetir reset depois de criar a nova
+        # leva apagaria a leva nova.
+        saida = chamar("/api/worker/reset-videos",
+                       dados={"confirmacao": args.confirmacao,
+                              "identidade": identidade()},
+                       tentativas=1)
+    elif args.cmd == "criar-pedido":
+        # Uma tentativa só: repetir criaria pedido duplicado.
+        saida = chamar("/api/worker/criar-pedido",
+                       dados={"estilo": args.estilo,
+                              "ideia": args.ideia,
+                              "roteiro": args.roteiro,
+                              "extras": args.extras,
+                              "perfil_id": args.perfil_id,
+                              "usuario_id": args.usuario_id,
+                              "identidade": identidade()},
+                       tentativas=1)
     elif args.cmd == "claim":
         dados = {}
         perfil = args.perfil or os.environ.get("MORDOMO_PERFIL_ID", "")

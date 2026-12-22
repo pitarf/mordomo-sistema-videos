@@ -1466,6 +1466,70 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         "subiu a prévia de instalação da skill "
                         + m_previa_skill.group(1), identidade)
                     return self._json({"ok": True, "previa": previa})
+                if rota == "/api/worker/grade":
+                    # Contagens da grade e do preservado, sem conteúdo.
+                    if tamanho:
+                        self.rfile.read(tamanho)
+                    return self._json({
+                        "grade": painel.pedidos.estado_grade(),
+                        "levas": painel.banco.estado_levas(),
+                        "resumo": painel.pedidos.resumo()})
+                if rota == "/api/worker/reset-videos":
+                    # Reset pedido pelo dono: zera pedidos e vídeos,
+                    # preserva perfis, usuários, recados, Editor em
+                    # lote e galeria. Backup validado antes é de quem
+                    # chama; confirmação literal obrigatória.
+                    form = self._form() if tamanho else {}
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-rafael")
+                    try:
+                        pedidos = painel.pedidos.resetar_pedidos(
+                            identidade, form.get("confirmacao", ""))
+                        levas = painel.banco.resetar_levas()
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    self._sinal("resetou os vídeos do sistema",
+                                identidade)
+                    return self._json({"ok": True, "pedidos": pedidos,
+                                       "levas": levas,
+                                       "grade": painel.pedidos
+                                       .estado_grade(),
+                                       "resumo": painel.pedidos
+                                       .resumo()})
+                if rota == "/api/worker/criar-pedido":
+                    # Cria pedido pela mesma função do painel, como
+                    # usuário simulado do dono. Repetir nenhum é o
+                    # padrão; voz Piper quando marcada no extras.
+                    form = self._form() if tamanho else {}
+                    identidade = (form.get("identidade")
+                                  or self.headers.get(
+                                      "X-Mordomo-Identidade", "")
+                                  or "muse-rafael")
+                    try:
+                        extras = json.loads(form.get("extras") or "{}")
+                    except ValueError:
+                        return self._json(
+                            {"erro": "extras precisa ser JSON válido"},
+                            400)
+                    try:
+                        pedido = painel.pedidos.criar(
+                            form.get("ideia", ""),
+                            form.get("roteiro", ""),
+                            form.get("estilo", ""), extras,
+                            form.get("perfil_id", ""),
+                            usuario_id=form.get("usuario_id")
+                            or "admin", admin=True)
+                    except ValueError as e:
+                        return self._json({"erro": str(e)}, 400)
+                    painel.pedidos.registrar_admin(
+                        identidade, "criar_pedido_worker",
+                        pedido["id"],
+                        f"estilo {pedido.get('estilo', '')}")
+                    self._sinal("criou pedido como usuário simulado",
+                                identidade)
+                    return self._json({"pedido": pedido})
                 if rota == "/api/worker/claim":
                     form = self._form() if tamanho else {}
                     agente_id = (form.get("agente_id") or

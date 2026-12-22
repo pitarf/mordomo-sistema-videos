@@ -2606,6 +2606,52 @@ class FilaAgente:
         self.atualizar_solicitacao(pedido_id, "concluida")
         return self.publico(self.obter(pedido_id))
 
+    def estado_grade(self) -> dict:
+        """Contagens da grade e do que o reset preserva, sem conteúdo."""
+        def n(tabela):
+            try:
+                return self._um(f"SELECT COUNT(*) AS n FROM {tabela}")["n"]
+            except Exception:
+                return 0
+        return {"pedidos": n("pedidos_agente"),
+                "solicitacoes": n("solicitacoes_pedido"),
+                "eventos": n("eventos_pedido"),
+                "voz_uso": n("voz_uso"),
+                "perfis": n("perfis_agente"),
+                "usuarios": n("usuarios_painel"),
+                "recados": n("recados_agente")}
+
+    def resetar_pedidos(self, quem: str = "", confirmacao: str = "") -> dict:
+        """Zera pedidos e arquivos deles. Preserva perfis, usuários e
+        recados. Exige confirmação literal e registra no log admin.
+        Quem chama deve ter backup validado antes."""
+        if (confirmacao or "").strip() != "RESETAR VIDEOS":
+            raise ValueError("Confirmação inválida: envie RESETAR VIDEOS.")
+        antes = self.estado_grade()
+        ids = [l["id"] for l in self._todos(
+            "SELECT id FROM pedidos_agente")]
+        with _lock, self._conn() as c:
+            for tabela in ("solicitacoes_pedido", "eventos_pedido",
+                           "voz_uso", "pedidos_agente"):
+                c.execute(f"DELETE FROM {tabela}")
+            c.commit()
+        apagadas = 0
+        for pedido_id in ids:
+            if not all(ch in "0123456789abcdef" for ch in pedido_id):
+                continue
+            pasta = os.path.join(self.pasta, pedido_id)
+            if os.path.isdir(pasta):
+                shutil.rmtree(pasta, ignore_errors=True)
+                apagadas += 1
+        depois = self.estado_grade()
+        self.registrar_admin(
+            quem or "muse-rafael", "reset_videos", "pedidos_agente",
+            f"pedidos {antes['pedidos']}->0, pastas apagadas {apagadas}, "
+            f"perfis {depois['perfis']}, usuarios {depois['usuarios']}, "
+            f"recados {depois['recados']}")
+        return {"antes": antes, "depois": depois,
+                "pastas_apagadas": apagadas}
+
     def caminho_arquivo(self, pedido_id: str, tipo: str):
         pedido = self.obter(pedido_id)
         if not pedido:
