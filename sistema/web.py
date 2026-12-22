@@ -477,19 +477,23 @@ class Painel:
                         "config": json.loads(lt["config_json"] or "{}"),
                         "total": len(itens),
                         "prontos": sum(1 for i in itens if i["status"]=="pronto")})
+                usuario = self._usuario() or {}
                 presets = [{**{k: x.get(k) for k in ("id","nome","criado_em")},
                             "config": json.loads(x["config_json"] or "{}")}
-                           for x in painel.banco.listar_presets_overlay()]
-                usuario = self._usuario() or {}
+                           for x in painel.banco.listar_presets_overlay(
+                               usuario_id=usuario.get("login", ""),
+                               admin=bool(usuario.get("admin")))]
                 if not usuario.get("admin"):
+                    # Comum: só os lotes e presets dele; gerador/levas
+                    # seguem admin. Nada de criação de outro usuário.
                     return self._json({
                         "usuario": usuario.get("login", ""),
                         "nome": usuario.get("nome", ""), "admin": False,
                         "levas": [], "videos": [],
                         "estilos": listar_estilos(),
                         "estilos_info": listar_estilos_info(),
-                        "lotes": [],
-                        "presets": []})
+                        "lotes": lotes,
+                        "presets": presets})
                 return self._json({"usuario": usuario.get("login", "admin"),
                                    "nome": usuario.get("nome", "Admin"),
                                    "admin": True,
@@ -498,8 +502,25 @@ class Painel:
                                    "estilos_info": listar_estilos_info(),
                                    "lotes": lotes, "presets": presets})
 
-            def _api_lote(self, lote_id):
+            def _lote_visivel(self, lote_id):
+                """Lote só do dono; admin vê todos. Legado sem dono: admin."""
                 lote = painel.banco.obter_lote(lote_id)
+                if not lote:
+                    return None
+                usuario = self._usuario() or {}
+                if usuario.get("admin"):
+                    return lote
+                dono = (lote.get("usuario_id") or "").strip()
+                return lote if dono and dono == usuario.get("login") else None
+
+            def _item_lote_visivel(self, item_id):
+                item = painel.banco.obter_lote_item(item_id)
+                if not item or not self._lote_visivel(item["lote_id"]):
+                    return None
+                return item
+
+            def _api_lote(self, lote_id):
+                lote = self._lote_visivel(lote_id)
                 if not lote:
                     return self._json({"erro":"lote não encontrado"}, 404)
                 itens=[]
@@ -715,7 +736,9 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._redir("/login")
                 if not self._admin() and not (
                         rota.startswith("/pedido-arquivo/") or
-                        rota.startswith("/galeria-skill/")):
+                        rota.startswith("/galeria-skill/") or
+                        rota.startswith("/lote-arquivo/") or
+                        re.fullmatch(r"/editor-lote/[\w-]+/zip", rota)):
                     return self._redir("/#/novo/agente")
                 m = re.fullmatch(r"/galeria-skill/([\w-]+)/video", rota)
                 if m:
@@ -821,8 +844,10 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "Set-Cookie":"sessao=; Path=/; Max-Age=0; HttpOnly"})
                     if not self._admin() and rota not in (
                             "/api/pedidos", "/api/perfis", "/api/dashboard",
-                            "/api/me", "/api/vozes/analisar") and not re.fullmatch(
-                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder|ajuste|vozes)", rota):
+                            "/api/me", "/api/vozes/analisar",
+                            "/api/presets") and not re.fullmatch(
+                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder|ajuste|vozes)", rota) and not re.fullmatch(
+                            r"/api/(lotes/[\w-]+/processar|presets/[\w-]+/apagar)", rota):
                         return self._json({"erro": "só o admin"}, 403)
                     if rota == "/api/pedidos":
                         usuario = self._usuario()
@@ -1079,7 +1104,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         return self._json({"ok":True})
                     m = re.fullmatch(r"/api/lotes/([\w-]+)/processar", rota)
                     if m:
-                        lote = painel.banco.obter_lote(m.group(1))
+                        lote = self._lote_visivel(m.group(1))
                         if not lote:
                             return self._json({"erro":"lote não encontrado"},404)
                         if lote["status"] != "processando":
@@ -1096,7 +1121,13 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         return self._salvar_preset(form)
                     m = re.fullmatch(r"/api/presets/([\w-]+)/apagar", rota)
                     if m:
-                        painel.banco.apagar_preset_overlay(m.group(1))
+                        usuario = self._usuario() or {}
+                        apagou = painel.banco.apagar_preset_overlay(
+                            m.group(1), usuario_id=usuario.get("login", ""),
+                            admin=bool(usuario.get("admin")))
+                        if not apagou:
+                            return self._json(
+                                {"erro": "pré-definição não encontrada"}, 404)
                         return self._json({"ok":True})
                     return self._json({"erro":"não encontrado"},404)
                 if rota == "/login":
@@ -1114,8 +1145,10 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._redir("/login")
                 usuario = self._usuario()
                 if not usuario["admin"] and rota not in (
-                        "/pedidos/novo", "/perfis/novo") and not re.fullmatch(
-                        r"/pedidos/[\w-]+/(cancelar|autorizacao|responder)", rota):
+                        "/pedidos/novo", "/perfis/novo",
+                        "/editor-lote/presets") and not re.fullmatch(
+                        r"/pedidos/[\w-]+/(cancelar|autorizacao|responder)", rota) and not re.fullmatch(
+                        r"/editor-lote/([\w-]+/(processar|limpar)|presets/[\w-]+/apagar)", rota):
                     return self._redir("/pedidos")
                 if rota == "/usuarios/novo":
                     try:
@@ -1270,7 +1303,9 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     return self._salvar_preset(form)
                 m = re.fullmatch(r"/editor-lote/presets/([\w-]+)/apagar", rota)
                 if m:
-                    painel.banco.apagar_preset_overlay(m.group(1))
+                    painel.banco.apagar_preset_overlay(
+                        m.group(1), usuario_id=usuario["login"],
+                        admin=bool(usuario["admin"]))
                     return self._redir("/editor-lote")
                 m = re.fullmatch(r"/editor-lote/([\w-]+)/limpar", rota)
                 if m:
@@ -2805,13 +2840,15 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                 })
 
             def _salvar_preset(self, form):
+                usuario = self._usuario() or {}
                 cfg = self._cfg_do_form(form)
                 # preset guarda só o overlay/canvas, sem caminho de arquivo
                 cfg.pop("imagem_fundo", None)
                 cfg.pop("logo", None)
                 try:
                     preset = painel.banco.salvar_preset_overlay(
-                        form.get("preset_nome", ""), cfg)
+                        form.get("preset_nome", ""), cfg,
+                        usuario_id=usuario.get("login", ""))
                 except ValueError as exc:
                     return self._enviar(json.dumps({"erro": str(exc)}),
                                         "application/json", codigo=400)
@@ -2820,7 +2857,7 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                     "application/json")
 
             def _limpar_lote(self, lote_id):
-                lote = painel.banco.obter_lote(lote_id)
+                lote = self._lote_visivel(lote_id)
                 if lote and lote["status"] != "processando":
                     pasta = os.path.join(painel.pasta_dados, "lotes", lote_id)
                     shutil.rmtree(pasta, ignore_errors=True)
@@ -2842,7 +2879,9 @@ min="0" max="{duracao}" step="0.5" value="{duracao*0.35:.1f}">
                         f'{esc(lt["status"])}</span> '
                         f'<span class="suave">{len(itens)} itens · '
                         f'{prontos} prontos</span></p>')
-                presets = painel.banco.listar_presets_overlay()
+                presets = painel.banco.listar_presets_overlay(
+                    usuario_id=u_atual.get("login", ""),
+                    admin=bool(u_atual.get("admin")))
                 presets_html = "".join(
                     f'<p><button type="button" class="botao secundario '
                     f'aplicar-preset" data-config="{esc(p["config_json"])}">'
@@ -3487,7 +3526,7 @@ placeholder="Cole o token gerado no painel do app">
                 return self._redir(f"/editor-lote/{lote['id']}")
 
             def _lote(self, lote_id):
-                lote = painel.banco.obter_lote(lote_id)
+                lote = self._lote_visivel(lote_id)
                 if not lote:
                     return self._enviar("lote não encontrado", codigo=404)
                 cfg = json.loads(lote["config_json"] or "{}")
@@ -3562,7 +3601,7 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
 </form>"""))
 
             def _processar_lote(self, lote_id, form):
-                lote = painel.banco.obter_lote(lote_id)
+                lote = self._lote_visivel(lote_id)
                 if not lote:
                     return self._enviar("lote não encontrado", codigo=404)
                 if lote["status"] == "processando":
@@ -3582,7 +3621,7 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                 return self._redir(f"/editor-lote/{lote_id}")
 
             def _arquivo_lote(self, item_id, tipo):
-                item = painel.banco.obter_lote_item(item_id)
+                item = self._item_lote_visivel(item_id)
                 if not item:
                     return self._enviar("item não encontrado", codigo=404)
                 if tipo == "descricao":
@@ -3622,7 +3661,7 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                     self._servir_arquivo(caminho, "image/jpeg", None)
 
             def _zip_lote(self, lote_id):
-                lote = painel.banco.obter_lote(lote_id)
+                lote = self._lote_visivel(lote_id)
                 if not lote:
                     return self._enviar("lote não encontrado", codigo=404)
                 # Nunca entregar ZIP vazio em silêncio: sem mídia pronta

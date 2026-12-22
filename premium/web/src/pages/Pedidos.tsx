@@ -165,7 +165,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const abrirPastaEstilo=(id:string)=>aplicarPastas(id?[id]:[],[])
  useEffect(()=>{if(!pastasAbertas)return;const fora=(e:MouseEvent)=>{if(pastasRef.current&&!pastasRef.current.contains(e.target as Node))setPastasAbertas(false)};const esc=(e:KeyboardEvent)=>{if(e.key==='Escape')setPastasAbertas(false)};addEventListener('mousedown',fora);addEventListener('keydown',esc);return()=>{removeEventListener('mousedown',fora);removeEventListener('keydown',esc)}},[pastasAbertas])
  const visiveis=filtrados
- const selecionado=pedidos.find(p=>p.id===selecionadoId)||pedidos.find(esperando)||visiveis[0]
+ const selecionado=detalheAberto?pedidos.find(p=>p.id===selecionadoId):(pedidos.find(p=>p.id===selecionadoId)||pedidos.find(esperando)||visiveis[0])
  const aguardando=pedidos.filter(esperando);const prontos=pedidos.filter(p=>p.status==='pronto')
  const abrir=(p:Pedido)=>{setSelecionadoId(p.id);setDetalheAberto(true);navegar({tela:'videos',videoId:p.id});if(secao!=='videos')ir('videos');window.scrollTo({top:0,behavior:'smooth'})}
  const voltarGrade=()=>{setDetalheAberto(false);navegar({tela:'videos',estilos:estilosSel,perfis:perfisSel})}
@@ -282,6 +282,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
       {filtrosAtivos>0&&<Button onClick={limparFiltros}><X size={16}/> Limpar filtros ({filtrosAtivos})</Button>}
       <Button onClick={()=>carregar()}><RefreshCw size={16}/> Atualizar agora</Button>
     </Card>
+    {detalheAberto&&!selecionado&&<Card className="empty"><Inbox size={34}/><h2>Vídeo não encontrado</h2><p>Este link não é de um vídeo seu ou ele não existe mais.</p><Button variant="primary" onClick={voltarGrade}>Ver meus vídeos</Button></Card>}
     {detalheAberto&&selecionado&&<Card className="section detail">
       <div className="detail-top"><button className="back" onClick={voltarGrade}><ArrowLeft size={17}/> Voltar para a grade</button><Button size="sm" onClick={async()=>{try{await navigator.clipboard.writeText(location.href);setMsg('Link deste vídeo copiado. Colar abre direto aqui.')}catch{setMsg('Não consegui copiar. O link é o endereço desta página.')}}}><Copy size={15}/> Copiar link do vídeo</Button></div>
       <div className="detail-grid"><div>

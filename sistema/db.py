@@ -86,6 +86,18 @@ class Banco:
                 id TEXT PRIMARY KEY, nome TEXT NOT NULL,
                 config_json TEXT NOT NULL, criado_em TEXT NOT NULL);
             """)
+            # Preset do lote ganha dono: comum só vê os dele, admin todos.
+            # Legado sem dono ('') fica só para admin.
+            colunas_preset = [r[1] for r in c.execute(
+                "PRAGMA table_info(overlay_presets)")]
+            if "usuario_id" not in colunas_preset:
+                c.execute("ALTER TABLE overlay_presets ADD COLUMN "
+                          "usuario_id TEXT DEFAULT ''")
+            colunas_lotes = [r[1] for r in c.execute(
+                "PRAGMA table_info(lotes)")]
+            if "usuario_id" not in colunas_lotes:
+                c.execute("ALTER TABLE lotes ADD COLUMN "
+                          "usuario_id TEXT DEFAULT ''")
             colunas_lote = [r[1] for r in c.execute(
                 "PRAGMA table_info(lote_itens)")]
             for coluna in ("transcricao", "variantes_json",
@@ -248,10 +260,11 @@ class Banco:
         return self._um("SELECT * FROM lotes WHERE id=?", (lote_id,))
 
     def listar_lotes(self, usuario_id="", admin=False):
-        if not admin and usuario_id:
+        # Comum só os dele (legado sem dono é só do admin); admin todos.
+        if not admin:
             return self._todos(
                 "SELECT * FROM lotes WHERE usuario_id=? ORDER BY criado_em DESC",
-                (usuario_id,))
+                (usuario_id or "\0sem-dono",))
         return self._todos("SELECT * FROM lotes ORDER BY criado_em DESC")
 
     def atualizar_lote(self, lote_id, **campos):
@@ -302,30 +315,48 @@ class Banco:
     # -- pré-definições do Criador de Overlay (até 7, como nos prints) --
     MAX_PRESETS_OVERLAY = 7
 
-    def listar_presets_overlay(self):
+    def listar_presets_overlay(self, usuario_id="", admin=None):
+        if admin is None:
+            admin = not usuario_id
+        if not admin:
+            return self._todos(
+                "SELECT * FROM overlay_presets WHERE usuario_id=? "
+                "ORDER BY criado_em", (usuario_id or "\0sem-dono",))
         return self._todos("SELECT * FROM overlay_presets "
                            "ORDER BY criado_em")
 
-    def salvar_preset_overlay(self, nome, config):
+    def salvar_preset_overlay(self, nome, config, usuario_id=""):
         nome = (nome or "").strip()[:60] or "Overlay"
-        existente = self._um("SELECT * FROM overlay_presets WHERE nome=?",
-                             (nome,))
+        dono = usuario_id or ""
+        existente = self._um(
+            "SELECT * FROM overlay_presets WHERE nome=? AND usuario_id=?",
+            (nome, dono))
         dados = json.dumps(config, ensure_ascii=False)
         if existente:
             self._exec("UPDATE overlay_presets SET config_json=? WHERE id=?",
                        (dados, existente["id"]))
             return {**existente, "config_json": dados}
-        total = self._um("SELECT COUNT(*) AS n FROM overlay_presets")["n"]
+        total = self._um(
+            "SELECT COUNT(*) AS n FROM overlay_presets WHERE usuario_id=?",
+            (dono,))["n"]
         if total >= self.MAX_PRESETS_OVERLAY:
             raise ValueError(
                 f"máximo de {self.MAX_PRESETS_OVERLAY} pré-definições; "
                 "apague uma para salvar outra")
         preset = {"id": uuid.uuid4().hex[:12], "nome": nome,
-                  "config_json": dados, "criado_em": agora()}
+                  "config_json": dados, "criado_em": agora(),
+                  "usuario_id": dono}
         self._exec("INSERT INTO overlay_presets (id,nome,config_json,"
-                   "criado_em) VALUES (:id,:nome,:config_json,:criado_em)",
-                   preset)
+                   "criado_em,usuario_id) VALUES (:id,:nome,:config_json,"
+                   ":criado_em,:usuario_id)", preset)
         return preset
 
-    def apagar_preset_overlay(self, preset_id):
-        self._exec("DELETE FROM overlay_presets WHERE id=?", (preset_id,))
+    def apagar_preset_overlay(self, preset_id, usuario_id="", admin=False):
+        if admin:
+            cur = self._exec("DELETE FROM overlay_presets WHERE id=?",
+                             (preset_id,))
+        else:
+            cur = self._exec(
+                "DELETE FROM overlay_presets WHERE id=? AND usuario_id=?",
+                (preset_id, usuario_id or "\0sem-dono"))
+        return cur.rowcount > 0

@@ -39,7 +39,7 @@ export default function App(){
   {id:'perfis',rotulo:'Perfis e agentes',Icon:Users},
   {id:'usuarios',rotulo:'Usuários',Icon:UserCog,admin:true},
   {id:'configuracoes',rotulo:'Configurações',Icon:Settings,admin:true},
-  {id:'lote',rotulo:'Editor em lote',Icon:Layers,admin:true},
+  {id:'lote',rotulo:'Editor em lote',Icon:Layers},
   {id:'recados',rotulo:'Recados',Icon:MessagesSquare},
  ]
  const nav=abas.filter(a=>!a.admin||dados.admin)
@@ -69,7 +69,7 @@ export default function App(){
      </>
     :<Pedidos key={novoChave} secao="novo" ir={ir} inicial={novoInicial}/>}
   </div>}
-  {dados.admin&&tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
+  {tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
   <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>{if(id==='novo')setNovoInicial(undefined);ir(id)}} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
  </div>
 }

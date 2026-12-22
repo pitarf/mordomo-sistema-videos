@@ -1672,17 +1672,28 @@ class FilaAgente:
         return atualizado
 
     def listar(self, limite: int = 50, usuario_id=None,
-               admin: bool = False, dono=None) -> list:
-        pedidos = [self.publico(p) for p in self._todos(
-            "SELECT * FROM pedidos_agente ORDER BY criado_em DESC LIMIT ?",
-            (limite,))]
-        if usuario_id and not admin:
-            pedidos = [p for p in pedidos
-                       if p["usuario_id"] == usuario_id]
-        elif admin and (dono or "").strip():
-            dono = dono.strip().lower()
-            pedidos = [p for p in pedidos if p["usuario_id"] == dono]
-        return pedidos
+               admin=None, dono=None) -> list:
+        # Sem usuario_id é chamada interna (todos); com usuario_id e
+        # sem admin explícito, filtra pelo dono. Web passa os dois.
+        if admin is None:
+            admin = not usuario_id
+        # Isolamento no SQL: comum só recebe os dele (legado 'admin'
+        # não vaza), admin recebe todos ou filtra por dono.
+        if not admin:
+            linhas = self._todos(
+                "SELECT * FROM pedidos_agente WHERE usuario_id=? "
+                "ORDER BY criado_em DESC LIMIT ?",
+                (usuario_id or "\0sem-dono", limite))
+        elif (dono or "").strip():
+            linhas = self._todos(
+                "SELECT * FROM pedidos_agente WHERE usuario_id=? "
+                "ORDER BY criado_em DESC LIMIT ?",
+                (dono.strip().lower(), limite))
+        else:
+            linhas = self._todos(
+                "SELECT * FROM pedidos_agente "
+                "ORDER BY criado_em DESC LIMIT ?", (limite,))
+        return [self.publico(p) for p in linhas]
 
     def obter(self, pedido_id: str):
         return self._um("SELECT * FROM pedidos_agente WHERE id=?",
@@ -1799,9 +1810,12 @@ class FilaAgente:
                 "identidade": linha["identidade"].split("|")[0],
                 "ultima_leitura_em": linha["ultima_leitura_em"],
                 "ultima_acao": linha.get("ultima_acao") or "",
-                "agente_chave": linha.get("agente_chave") or "",
-                "agente_nome": linha.get("agente_nome") or "",
-                "perfil_id": linha.get("perfil_id") or "",
+                "agente_chave": (linha.get("agente_chave") or ""
+                                 if admin else ""),
+                "agente_nome": (linha.get("agente_nome") or ""
+                                if admin else ""),
+                "perfil_id": (linha.get("perfil_id") or ""
+                              if admin else ""),
                 "minutos_desde": _minutos_desde(
                     linha["ultima_leitura_em"]),
             })
