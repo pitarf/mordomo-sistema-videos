@@ -421,3 +421,40 @@ h1{font-size:32px}.sub{font-size:15px;max-width:760px;line-height:1.55}
 .timeline li.evento-qa_reprovou strong,.timeline li.evento-erro strong,.timeline li.evento-bloqueio strong{color:var(--err)}
 .timeline li.evento-refazendo_beat .timeline-dot,.timeline li.evento-aguardando_qa .timeline-dot,.timeline li.evento-aguardando_resposta .timeline-dot{border-color:var(--warn);background:rgba(251,191,36,.22)}
 .timeline li.evento-qa_aprovou .timeline-dot,.timeline li.evento-final_subiu .timeline-dot,.timeline li.evento-previa_subiu .timeline-dot{border-color:var(--ok);background:rgba(74,222,128,.22)}
+
+/* Criação em abas (UI UX Pro Max, 2026-12-22): um caminho por vez,
+   aba ativa óbvia, deep link por hash, alvo de toque >=44px,
+   label visível, sem rolagem horizontal no mobile. */
+.criacao{max-width:1180px;margin:0 auto}
+.criacao-abas{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;margin:0 0 26px;background:#0f0f12;border:1px solid var(--line2);border-radius:16px}
+.criacao-abas button{min-height:64px;padding:12px 18px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--muted);cursor:pointer;text-align:left;display:grid;gap:3px;align-content:center;transition:.15s}
+.criacao-abas button strong{font-size:17px;color:inherit}
+.criacao-abas button span{font-size:13.5px;line-height:1.4}
+.criacao-abas button:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.criacao-abas button.active{background:var(--gold-dim);border-color:var(--gold);color:var(--gold2)}
+.criacao-abas button.active span{color:var(--text)}
+.criacao-titulo{font-size:27px;letter-spacing:-.02em;margin:0}
+.field{display:block}
+.btn.sm{min-height:44px;padding:0 14px}
+.tab{min-height:44px}
+.estilo-info-chip{min-height:48px;padding:5px 8px 5px 14px;gap:8px}
+.estilo-info-chip>button:first-child{min-height:44px;padding:8px 2px}
+.info-estilo-btn{width:44px;height:44px;min-width:44px}
+.info-estilo-fechar{width:44px;height:44px;min-width:44px}
+.guided span{display:inline-flex;align-items:center;min-height:40px}
+.form-card{max-width:980px;margin:0 auto}
+.criacao .topbar,.criacao .guided{max-width:980px;margin-left:auto;margin-right:auto}
+.criacao .guided{margin-bottom:18px}
+input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold);vertical-align:-4px;margin-right:8px}
+@media(max-width:640px){
+ .criacao-abas{grid-template-columns:1fr 1fr;gap:6px;padding:6px;margin-bottom:20px}
+ .criacao-abas button{min-height:72px;padding:10px 12px}
+ .criacao-abas button strong{font-size:15.5px}
+ .criacao-abas button span{font-size:12.5px}
+ .guided{gap:6px}.guided span{font-size:12px;padding:6px 10px;min-height:36px}
+ .estilos-info-linha{gap:6px}
+ .estilo-info-chip{font-size:.85rem;padding-left:11px}
+}
+@media(max-width:380px){.criacao-abas{grid-template-columns:1fr}.criacao-abas button{min-height:60px}}
+@media(prefers-reduced-motion:reduce){.criacao-abas button,.btn,.video-card{transition:none}}
+.detail-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}

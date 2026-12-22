@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, Sparkles, Layers, Film, Wallet, Clock, CheckCircle2, Loader2, Plus, Play, Download, Copy, Upload, BadgeCheck, Crown, LogOut, Scissors, Type, ArrowDownToLine, Frame, Captions, Wand2, RefreshCw, Trash2, Clapperboard, CirclePlus, Users, UserCog, MessagesSquare, Settings } from 'lucide-react'
 import { Button, Card, Switch, Field } from './components/ui'
 import Pedidos from './pages/Pedidos'
+import { lerRota, navegar } from './rota'
 import GaleriaSkills, { type NovoPedidoInicial } from './pages/GaleriaSkills'
 import { LinhaEstilosInfo, type EstiloInfo } from './components/InfoEstilo'
 
@@ -18,7 +19,12 @@ async function api(path:string,opt?:RequestInit){const r=await fetch(path,{crede
 const post=(path:string,fd:FormData)=>api(path,{method:'POST',body:fd})
 
 export default function App(){
- const [dados,setDados]=useState<Dados|null>(null);const [carregando,setCarregando]=useState(true);const [tela,setTela]=useState<Tela>('visao');const [sel,setSel]=useState<string>('');const [novoInicial,setNovoInicial]=useState<NovoPedidoInicial|undefined>(undefined);const [novoChave,setNovoChave]=useState(0)
+ const [dados,setDados]=useState<Dados|null>(null);const [carregando,setCarregando]=useState(true);const [tela,setTela]=useState<Tela>(()=>lerRota().tela as Tela);const [sel,setSel]=useState<string>('');const [novoInicial,setNovoInicial]=useState<NovoPedidoInicial|undefined>(undefined);const [novoChave,setNovoChave]=useState(0);const [criacao,setCriacao]=useState<'agente'|'automatico'>(()=>lerRota().criacao||'agente')
+ const trocarCriacao=(aba:'agente'|'automatico')=>{setCriacao(aba);navegar({tela:'novo',criacao:aba})}
+ // URL é a fonte do lugar: recarregar, colar link e voltar/avançar
+ // do navegador caem na mesma tela, pasta ou vídeo.
+ const ir=(t:Tela)=>{setTela(t);navegar(t==='novo'?{tela:t,criacao}:{tela:t})}
+ useEffect(()=>{const aoMudar=()=>{const r=lerRota();setTela(r.tela as Tela);if(r.criacao)setCriacao(r.criacao)};addEventListener('hashchange',aoMudar);return()=>removeEventListener('hashchange',aoMudar)},[])
  const carregar=async()=>{try{const d=await api('/api/dashboard');setDados(d);if(!sel&&d.videos[0])setSel(d.videos[d.videos.length-1].id)}catch{setDados(null)}finally{setCarregando(false)}}
  useEffect(()=>{carregar()},[])
  useEffect(()=>{if(!dados)return;const ativo=dados.videos.some(v=>!['pronto','falhou'].includes(v.status))||dados.lotes.some(l=>l.status==='processando');if(!ativo)return;const t=setInterval(carregar,5000);return()=>clearInterval(t)},[dados])
@@ -38,16 +44,33 @@ export default function App(){
  ]
  const nav=abas.filter(a=>!a.admin||dados.admin)
  return <div className="shell"><aside className="side"><div className="brand"><div className="mark"><Crown size={20}/></div><div><b>Mordomo</b><span>Sistema de vídeos</span></div></div>
-  <nav className="main-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={`navitem ${tela===id||(id==='novo'&&tela==='gerador')?'active':''}`} onClick={()=>{if(id==='novo')setNovoInicial(undefined);setTela(id)}} aria-current={tela===id?'page':undefined}><Icon size={19}/><span>{rotulo}</span></button>)}</nav>
+  <nav className="main-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={`navitem ${tela===id||(id==='novo'&&tela==='gerador')?'active':''}`} onClick={()=>{if(id==='novo')setNovoInicial(undefined);ir(id)}} aria-current={tela===id?'page':undefined}><Icon size={19}/><span>{rotulo}</span></button>)}</nav>
   <div className="spacer"/><div className="foot"><div className="rowflex" style={{justifyContent:'space-between'}}><span>{dados.nome||dados.usuario} ({dados.usuario}){dados.admin?' · admin':''}<br/>mordomo.digital</span>
   <Button variant="ghost" size="sm" aria-label="Sair" onClick={async()=>{await post('/api/logout',new FormData());setDados(null)}}><LogOut size={16}/></Button></div>
   <p style={{margin:'10px 0 0'}}><a href="/classico">Painel clássico</a></p></div></aside>
   <main className="main">
-  {['visao','videos','perfis','usuarios','configuracoes','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={setTela}/>}
-  {tela==='galeria'&&<GaleriaSkills aoGerar={(inicial)=>{setNovoInicial(inicial);setNovoChave(c=>c+1);setTela('novo');window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})}}/>}
-  {tela==='novo'&&<><Pedidos key={novoChave} secao="novo" ir={setTela} inicial={novoInicial}/>{dados.admin&&!novoInicial&&<section className="generator-box"><div className="section-head"><div><h2>Gerador automático</h2><p>Outro caminho, sem agente: prompt curto com direção automática. O pedido ao agente fica acima.</p></div></div><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></section>}</>}
+  {['visao','videos','perfis','usuarios','configuracoes','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={ir}/>}
+  {tela==='galeria'&&<GaleriaSkills aoGerar={(inicial)=>{setNovoInicial(inicial);setNovoChave(c=>c+1);setCriacao('agente');setTela('novo');navegar({tela:'novo',criacao:'agente'});window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})}}/>}
+  {tela==='novo'&&<div className="criacao">
+   {dados.admin&&!novoInicial
+    ?<><div className="criacao-abas" role="tablist" aria-label="Jeito de criar o vídeo">
+       <button type="button" role="tab" id="aba-agente" aria-selected={criacao==='agente'} aria-controls="painel-agente" tabIndex={criacao==='agente'?0:-1}
+        className={criacao==='agente'?'active':''} onClick={()=>trocarCriacao('agente')}
+        onKeyDown={e=>{if(e.key==='ArrowRight'){trocarCriacao('automatico');document.getElementById('aba-automatico')?.focus()}}}>
+        <strong>Pedido ao agente</strong><span>Com etapas, aprovação e vozes do vídeo</span></button>
+       <button type="button" role="tab" id="aba-automatico" aria-selected={criacao==='automatico'} aria-controls="painel-automatico" tabIndex={criacao==='automatico'?0:-1}
+        className={criacao==='automatico'?'active':''} onClick={()=>trocarCriacao('automatico')}
+        onKeyDown={e=>{if(e.key==='ArrowLeft'){trocarCriacao('agente');document.getElementById('aba-agente')?.focus()}}}>
+        <strong>Gerador automático</strong><span>Sem agente: prompt curto, direção automática</span></button>
+      </div>
+      {criacao==='agente'
+       ?<div role="tabpanel" id="painel-agente" aria-labelledby="aba-agente"><Pedidos key={novoChave} secao="novo" ir={ir} inicial={novoInicial}/></div>
+       :<div role="tabpanel" id="painel-automatico" aria-labelledby="aba-automatico"><Gerador dados={dados} video={video} setSel={setSel} recarregar={carregar}/></div>}
+     </>
+    :<Pedidos key={novoChave} secao="novo" ir={ir} inicial={novoInicial}/>}
+  </div>}
   {dados.admin&&tela==='lote'&&<EditorLote dados={dados} recarregar={carregar}/>}</main>
-  <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>{if(id==='novo')setNovoInicial(undefined);setTela(id)}} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
+  <nav className="mobile-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={tela===id?'active':''} onClick={()=>{if(id==='novo')setNovoInicial(undefined);ir(id)}} aria-current={tela===id?'page':undefined}><Icon size={20}/><span>{rotulo.replace(' e agentes','').replace('Visão geral','Início').replace('Editor em lote','Lote')}</span></button>)}</nav>
  </div>
 }
 function Login({onEntrar}:{onEntrar:()=>void}){
@@ -87,7 +110,7 @@ function Gerador({dados,video,setSel,recarregar}:any){
  useEffect(()=>{if(!leva&&dados.levas[0])setLeva(dados.levas[0].id)},[dados])
  const criar=async(e:any)=>{e.preventDefault();setMsg('Enviando para a fila…');try{let id=leva;if(!id){const d=await post('/api/levas/nova',new FormData());id=d.leva.id}
  const d=await post(`/api/levas/${id}/video`,new FormData(e.currentTarget));setSel(d.video.id);setMsg('Vídeo na fila.');recarregar()}catch(x:any){setMsg(x.message)}}
- return <><div className="topbar"><div><h1>Gerador cartoon</h1><p className="sub">Prompt curto entra, direção imaginativa sai. Escolha o estilo, cada um é uma skill separada trabalhando junto.</p></div>
+ return <><div className="topbar"><div><h2 className="criacao-titulo">Gerador cartoon</h2><p className="sub">Prompt curto entra, direção imaginativa sai. Escolha o estilo, cada um é uma skill separada trabalhando junto.</p></div>
  <Button onClick={async()=>{const d=await post('/api/levas/nova',new FormData());setLeva(d.leva.id);recarregar()}}><Plus size={16}/> Nova leva</Button></div>
  <div className="grid cols2" style={{alignItems:'start'}}><Card className="section"><h2>Novo vídeo</h2><p className="hint">Só a ideia é obrigatória.</p>
  <Field label="Leva"><select className="select" value={leva} onChange={e=>setLeva(e.target.value)}>{dados.levas.map((l:Leva)=><option key={l.id} value={l.id}>{l.nome} ({l.total_videos})</option>)}</select></Field>

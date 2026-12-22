@@ -19,4 +19,4 @@ export const Switch = ({ checked, onChange, label }: { checked:boolean; onChange
   <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" onClick={() => onChange(!checked)} />
 
 export const Field = ({ label, children }: { label:string; children:ReactNode }) =>
-  <div className="field"><span className="label">{label}</span>{children}</div>
+  <label className="field"><span className="label">{label}</span>{children}</label>
