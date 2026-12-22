@@ -1471,6 +1471,13 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     if tamanho:
                         self.rfile.read(tamanho)
                     return self._json({
+                        "perfis": [{"id": x["id"], "nome": x["nome"],
+                                    "estilo": x.get("estilo", ""),
+                                    "usuario_id": x.get("usuario_id",
+                                                        "admin"),
+                                    "ativo": x.get("estilo_ativo", True)}
+                                   for x in painel.pedidos
+                                   .listar_perfis(admin=True)],
                         "grade": painel.pedidos.estado_grade(),
                         "levas": painel.banco.estado_levas(),
                         "resumo": painel.pedidos.resumo()})
