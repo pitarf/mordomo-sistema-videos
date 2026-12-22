@@ -225,10 +225,19 @@ class TestLoteCompleto(unittest.TestCase):
                 lote_url = cab["Location"]
                 lote_id = lote_url.rsplit("/", 1)[1]
 
-                status, _, pagina = req("GET", lote_url, None, {"Cookie": cookie})
+                # Layout antigo saiu (a1b7e40): a URL velha do lote
+                # redireciona pra tela premium e o detalhe vem da API.
+                status, cab, _ = req("GET", lote_url, None, {"Cookie": cookie})
+                self.assertEqual(status, 303)
+                self.assertEqual(cab["Location"], "/#/lote")
+                status, _, dados = req("GET", f"/api/lotes/{lote_id}", None,
+                                       {"Cookie": cookie})
                 self.assertEqual(status, 200)
-                self.assertIn("bordas detectadas", pagina.decode())
-                self.assertIn("Primeira headline", pagina.decode())
+                detalhe = json.loads(dados)
+                self.assertEqual(detalhe["itens"][0]["headline"],
+                                 "Primeira headline")
+                self.assertTrue(all(i["antes_url"]
+                                    for i in detalhe["itens"]))
 
                 itens = painel.banco.listar_lote_itens(lote_id)
                 self.assertEqual(len(itens), 2)
@@ -245,8 +254,12 @@ class TestLoteCompleto(unittest.TestCase):
                     self.assertTrue(os.path.exists(item["depois"]))
                     self.assertIn("@perfil.teste", item["descricao_post"])
 
-                status, _, pagina = req("GET", lote_url, None, {"Cookie": cookie})
-                self.assertIn("Depois", pagina.decode())
+                status, _, dados = req("GET", f"/api/lotes/{lote_id}", None,
+                                       {"Cookie": cookie})
+                self.assertEqual(status, 200)
+                detalhe = json.loads(dados)
+                self.assertTrue(all(i["depois_url"] and i["final_url"]
+                                    for i in detalhe["itens"]))
                 status, _, dados_zip = req(
                     "GET", f"/editor-lote/{lote_id}/zip", None,
                     {"Cookie": cookie})
@@ -275,13 +288,20 @@ class TestLoteCompleto(unittest.TestCase):
                                 "usuario=rafael&senha=senha-de-teste",
                                 {"Content-Type": "application/x-www-form-urlencoded"})
                 cookie = cab["Set-Cookie"].split(";")[0]
-                status, _, pagina = req("GET", "/editor-lote", None,
-                                        {"Cookie": cookie})
-                texto = pagina.decode()
-                for trecho in ("grade-selecao", "Selecionar todos",
-                               "Selecionar nenhum", "previa-marca",
+                # Layout antigo saiu (a1b7e40): /editor-lote redireciona
+                # pra tela premium; os campos vivem no App.tsx dela.
+                status, cab, _ = req("GET", "/editor-lote", None,
+                                     {"Cookie": cookie})
+                self.assertEqual(status, 303)
+                self.assertEqual(cab["Location"], "/#/lote")
+                raiz = os.path.dirname(os.path.dirname(
+                    os.path.abspath(__file__)))
+                with open(os.path.join(raiz, "premium", "web", "src",
+                                       "App.tsx"), encoding="utf-8") as f:
+                    texto = f.read()
+                for trecho in ("Selecionar todos", "Subir do PC",
                                "canais_destino", "exportacao_zip",
-                               "transcricoes", "logo-lote",
+                               "transcricoes", 'name="logo"',
                                "Posição rápida do @", "Topo esquerda",
                                "Meio centro", "Rodapé direita",
                                'name="marca_pos_x"', 'name="marca_cor"'):
