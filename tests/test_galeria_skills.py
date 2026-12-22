@@ -22,10 +22,10 @@ def ler(*partes):
 
 
 class TestGaleriaSkills(unittest.TestCase):
-    def test_nove_skills_com_instrucoes_e_prompt(self):
+    def test_treze_skills_com_instrucoes_e_prompt(self):
         with tempfile.TemporaryDirectory() as dados:
             galeria = listar_galeria(dados)
-        self.assertEqual(len(galeria), 9)
+        self.assertEqual(len(galeria), 13)
         for skill in galeria:
             self.assertTrue(skill["nome"], skill["id"])
             self.assertTrue(skill["descricao"], skill["id"])

@@ -341,7 +341,10 @@ _EXTRAS_SIMPLES = {
     "cidade-absurda": (40, 20, 90, "Cidade Absurda", ("regra_cidade",)),
     "palito-a4-acolhedor": (45, 20, 90, "Palito A4 Acolhedor", ("personagem",)),
     "palito-b6-meme": (30, 15, 60, "Palito B6 Meme", ("personagem",)),
-    "conto-da-regra": (60, 20, 180, "Conto da Regra", ("personagens", "voz")),
+    "conto-da-regra": (60, 20, 180, "Conto da Regra", ("personagens", "voz")),    "palito-a1-preto-e-branco": (40, 20, 90, "Palito A1 Preto e Branco", ("personagem",)),
+    "palito-a2-pop-moderno": (35, 15, 60, "Palito A2 Pop Moderno", ("personagem",)),
+    "palito-b3-tv-retro": (40, 20, 90, "Palito B3 TV Retrô", ("personagem",)),
+    "palito-b5-explicador": (60, 20, 120, "Palito B5 Explicador", ("tema",)),
 }
 
 def _extras_simples(estilo_id, extras) -> dict:
@@ -1373,7 +1376,7 @@ class FilaAgente:
             except ValueError:
                 raise ValueError("Modelo do perfil precisa ser JSON válido.")
         modelo = dict(modelo or {})
-        if estilo_id in ("roblox-e-se", "animacao-pixel-art", "sociedade-simulada", "cidade-absurda", "palito-a4-acolhedor", "palito-b6-meme", "conto-da-regra", "sen-yapardin-25d"):
+        if estilo_id in ("roblox-e-se", "animacao-pixel-art", "sociedade-simulada", "cidade-absurda", "palito-a4-acolhedor", "palito-b6-meme", "conto-da-regra", "palito-a1-preto-e-branco", "palito-a2-pop-moderno", "palito-b3-tv-retro", "palito-b5-explicador", "sen-yapardin-25d"):
             base = _extras_estilo(estilo_id, modelo)
             for chave in ("legenda", "capa", "descricao", "regras"):
                 base[chave] = str(modelo.get(chave) or "")[:2000]

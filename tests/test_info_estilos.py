@@ -26,7 +26,9 @@ class TestInstrucoesEstilos(unittest.TestCase):
             {"rick-bean-head", "sen-yapardin-25d", "roblox-e-se",
              "animacao-pixel-art", "sociedade-simulada",
              "cidade-absurda", "palito-a4-acolhedor", "palito-b6-meme",
-             "conto-da-regra"})
+             "conto-da-regra", "palito-a1-preto-e-branco",
+             "palito-a2-pop-moderno", "palito-b3-tv-retro",
+             "palito-b5-explicador"})
         for estilo in info.values():
             ins = estilo["instrucoes"]
             for chave in ("resumo", "mandar", "exemplo_bom",
@@ -63,7 +65,9 @@ class TestInstrucoesEstilos(unittest.TestCase):
         linha = linha_info_estilos()
         for nome in ("Short Roblox E se", "Animação Pixel Art",
                      "Sen Yapardın", "Rick bean-head", "Sociedade Simulada",
-                     "Cidade Absurda", "Palito A4 Acolhedor", "Palito B6 Meme", "Conto da Regra"):
+                     "Cidade Absurda", "Palito A4 Acolhedor", "Palito B6 Meme", "Conto da Regra",
+                     "Palito A1 Preto e Branco", "Palito A2 Pop Moderno",
+                     "Palito B3 TV Retrô", "Palito B5 Explicador"):
             self.assertIn(nome, linha)
         self.assertIn("(pausado)", linha)
         modal = modal_info_estilo()

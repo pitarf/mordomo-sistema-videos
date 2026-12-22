@@ -135,3 +135,18 @@ perto de 60s, 20 a 180), palavra do comentário, personagens, voz e
 observações. Roteiro e prévia param no painel para aprovação, final só
 depois do pode, custo esperado zero. Skill na conta do back end com
 agente dedicado por perfil; não copiar instrução licenciada para cá.
+
+## Palito A1, A2, B3 e B5 (2026-12-22)
+
+Estilos ativos pedidos pelo back end: `palito-a1-preto-e-branco`
+(Palito A1 Preto e Branco, padrão perto de 40s),
+`palito-a2-pop-moderno` (Palito A2 Pop Moderno, perto de 35s),
+`palito-b3-tv-retro` (Palito B3 TV Retrô, perto de 40s) e
+`palito-b5-explicador` (Palito B5 Explicador, perto de 60s, campo
+tema para explicar). Só a ideia em uma frase é obrigatória; roteiro,
+palavra do comentário e observações são opcionais. Roteiro e prévia
+param no painel para aprovação, final só depois do pode, custo
+esperado zero. Descrição genérica a partir do nome, sem copiar
+instrução licenciada para cá; quem manda nos detalhes é a skill de
+cada estilo na conta do agente gerador, com agente dedicado por
+perfil. Cada estilo tem perfil de teste do Rafael.

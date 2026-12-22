@@ -2184,7 +2184,7 @@ pedido. Nada repete de vídeo anterior nem de modelo de perfil: quem manda
 bloco "Repetir de um vídeo já feito" abaixo.</p>
 <ul>{lista_perfis}</ul>
 <label>Em qual estilo é para montar?</label>
-<select name="estilo" id="estilo-pedido" onchange="document.getElementById('campos-roblox').style.display=(this.value==='roblox-e-se'||this.value==='animacao-pixel-art'||this.value==='sociedade-simulada'||this.value==='cidade-absurda'||this.value==='palito-a4-acolhedor'||this.value==='palito-b6-meme'||this.value==='conto-da-regra')?'block':'none'">{opcoes}</select>
+<select name="estilo" id="estilo-pedido" onchange="document.getElementById('campos-roblox').style.display=(this.value==='roblox-e-se'||this.value==='animacao-pixel-art'||this.value==='sociedade-simulada'||this.value==='cidade-absurda'||this.value==='palito-a4-acolhedor'||this.value==='palito-b6-meme'||this.value==='conto-da-regra'||this.value==='palito-a1-preto-e-branco'||this.value==='palito-a2-pop-moderno'||this.value==='palito-b3-tv-retro'||this.value==='palito-b5-explicador')?'block':'none'">{opcoes}</select>
 {linha_info_estilos()}
 <label>Título ou ideia do vídeo (obrigatória)</label>
 <textarea name="ideia" rows="3" maxlength="500" required

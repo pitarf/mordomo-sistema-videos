@@ -178,4 +178,76 @@ LEGENDA: palavra por palavra com destaque, dentro da tela, fora do rosto enorme 
 CAPA/TÍTULO/DESCRIÇÃO: capa com o rosto enorme diante do roteador apagado, título "Um dia sem Wi-Fi", descrição com palavra WIFI.
 EVITAR NESTE ESTILO: objeto herói duplicado ou primitiva juntada, cenário reciclado sem relação com a frase, personagem chibi ou 3D low-poly, legenda sobre o rosto e ação que não encena a narração.
 ANTES DE RENDERIZAR: still de cada beat, objeto citado no beat da fala, tabela objeto x frase x timestamp x frame.""",
+    "palito-a1-preto-e-branco": """IDEIA: Um palito em preto e branco procura a própria sombra que sumiu.
+DURAÇÃO: 40 segundos, vertical, pt-BR. Traço do estilo pelo nome: visual só em preto, branco e cinza, contraste forte, sem cor nenhuma na cena. Quem manda nos detalhes é a skill do estilo com este prompt.
+PERSONAGENS: um palito protagonista expressivo e um coadjuvante simples que reage a ele. O objeto marcante é a sombra do palito, único, sempre com lógica de mão, lugar e tamanho, nunca duplicado nem gigante atrás dos personagens. Nada repetir de vídeo anterior salvo marcação minha no bloco Repetir.
+CENÁRIO: começa em uma rua vazia de manhã e muda de bloco conforme a frase, sem misturar lugares sem lógica e sem fundo trocado sem a narração mandar.
+ROTEIRO BEAT A BEAT:
+0,0-1,7s | Plano aberto em uma rua vazia de manhã. O palito entra em cena e a sombra do palito aparece inteiro no quadro, no beat em que é citado, com o palito olhando para ele e reagindo. Narração: "Um palito em preto e branco tinha um problema bem visível."
+1,7-3,4s | Close no palito tentando o caminho mais simples, com contato de mão legível em a sombra do palito, expressão de confiança e cabeça inteira com respiro. Narração: "No começo, parecia fácil de resolver."
+3,4-5,1s | Plano médio com a consequência acontecendo na frente dele, outro personagem reagindo ao lado, objeto único sem duplicar e sem virar gigante de fundo. Narração: "Mas a primeira tentativa só piorou tudo."
+5,1-6,8s | Câmera lateral acompanhando o palito mudando de estratégia, cenário novo ligado à frase, ação clara do começo ao fim do shot. Narração: "Ele tentou de outro jeito, com mais calma."
+6,8-8,5s | Close de rosto e depois insert em a sombra do palito, com função nova na história, o palito apontando para o detalhe e a expressão mudando. Narração: "Foi aí que ele percebeu o detalhe que faltava."
+8,5-10,2s | Plano aberto mostrando o resultado da nova tentativa, personagens reagindo juntos e o objeto citado interagindo com o palito, não só aparecendo. Narração: "Com o detalhe no lugar, tudo começou a andar."
+10,2-11,9s | Plano médio de fechamento da ação, palito satisfeito, cenário coerente com o começo e nenhum elemento novo sem a narração mandar. Narração: "No fim, a solução era mais simples do que parecia."
+11.9-13.7s | Cartão final em 3 planos curtos: o palito reagindo, o objeto marcante inteiro no quadro e os dois personagens acenando. Narração: "Comenta SOMBRA se você já passou por isso."
+CÂMERA E TRANSIÇÃO: corte a cada 1,5s a 1,8s, close de reação depois de cada virada, nenhum shot acima de 1,8s planejado e teto duro de 2,0s medido, transição variada ligada ao beat e nunca repetida em sequência.
+LEGENDA: palavra por palavra, dentro da tela, faixa livre, fora de rosto, corpo, objeto marcante e mão em ação.
+CAPA/TÍTULO/DESCRIÇÃO: capa com o palito e o objeto marcante inteiros no quadro, título curto contando o problema da ideia, descrição curta com a palavra SOMBRA.
+EVITAR NESTE ESTILO: objeto duplicado ou gigante de fundo, cenário misturado sem lógica, personagem parado narrando sem agir, ação que não encena a narração, legenda sobre rosto ou objeto, cabeça cortada e shot longo esperando a história acontecer.
+ANTES DE RENDERIZAR: still de cada beat conferido em resolução cheia, objeto citado visível e interagindo no beat da fala, tabela objeto x frase x timestamp x frame na entrega, folha inteira do arquivo subido e custo separado por vídeo.""",
+    "palito-a2-pop-moderno": """IDEIA: Um palito tenta acompanhar as notificações do celular que não param.
+DURAÇÃO: 35 segundos, vertical, pt-BR. Traço do estilo pelo nome: visual pop moderno, cores vivas, formas gráficas simples e ritmo rápido. Quem manda nos detalhes é a skill do estilo com este prompt.
+PERSONAGENS: um palito protagonista expressivo e um coadjuvante simples que reage a ele. O objeto marcante é o celular do palito, único, sempre com lógica de mão, lugar e tamanho, nunca duplicado nem gigante atrás dos personagens. Nada repetir de vídeo anterior salvo marcação minha no bloco Repetir.
+CENÁRIO: começa em um quarto colorido e muda de bloco conforme a frase, sem misturar lugares sem lógica e sem fundo trocado sem a narração mandar.
+ROTEIRO BEAT A BEAT:
+0,0-1,7s | Plano aberto em um quarto colorido. O palito entra em cena e o celular do palito aparece inteiro no quadro, no beat em que é citado, com o palito olhando para ele e reagindo. Narração: "Um palito tinha um problema bem visível."
+1,7-3,4s | Close no palito tentando o caminho mais simples, com contato de mão legível em o celular do palito, expressão de confiança e cabeça inteira com respiro. Narração: "No começo, parecia fácil de resolver."
+3,4-5,1s | Plano médio com a consequência acontecendo na frente dele, outro personagem reagindo ao lado, objeto único sem duplicar e sem virar gigante de fundo. Narração: "Mas a primeira tentativa só piorou tudo."
+5,1-6,8s | Câmera lateral acompanhando o palito mudando de estratégia, cenário novo ligado à frase, ação clara do começo ao fim do shot. Narração: "Ele tentou de outro jeito, com mais calma."
+6,8-8,5s | Close de rosto e depois insert em o celular do palito, com função nova na história, o palito apontando para o detalhe e a expressão mudando. Narração: "Foi aí que ele percebeu o detalhe que faltava."
+8,5-10,2s | Plano aberto mostrando o resultado da nova tentativa, personagens reagindo juntos e o objeto citado interagindo com o palito, não só aparecendo. Narração: "Com o detalhe no lugar, tudo começou a andar."
+10,2-11,9s | Plano médio de fechamento da ação, palito satisfeito, cenário coerente com o começo e nenhum elemento novo sem a narração mandar. Narração: "No fim, a solução era mais simples do que parecia."
+11.9-13.7s | Cartão final em 3 planos curtos: o palito reagindo, o objeto marcante inteiro no quadro e os dois personagens acenando. Narração: "Comenta NOTIFICA se você já passou por isso."
+CÂMERA E TRANSIÇÃO: corte a cada 1,5s a 1,8s, close de reação depois de cada virada, nenhum shot acima de 1,8s planejado e teto duro de 2,0s medido, transição variada ligada ao beat e nunca repetida em sequência.
+LEGENDA: palavra por palavra, dentro da tela, faixa livre, fora de rosto, corpo, objeto marcante e mão em ação.
+CAPA/TÍTULO/DESCRIÇÃO: capa com o palito e o objeto marcante inteiros no quadro, título curto contando o problema da ideia, descrição curta com a palavra NOTIFICA.
+EVITAR NESTE ESTILO: objeto duplicado ou gigante de fundo, cenário misturado sem lógica, personagem parado narrando sem agir, ação que não encena a narração, legenda sobre rosto ou objeto, cabeça cortada e shot longo esperando a história acontecer.
+ANTES DE RENDERIZAR: still de cada beat conferido em resolução cheia, objeto citado visível e interagindo no beat da fala, tabela objeto x frase x timestamp x frame na entrega, folha inteira do arquivo subido e custo separado por vídeo.""",
+    "palito-b3-tv-retro": """IDEIA: Um palito apresenta o jornal da vila numa TV antiga que só pega um canal.
+DURAÇÃO: 40 segundos, vertical, pt-BR. Traço do estilo pelo nome: clima de TV retrô, como programa antigo de televisão, sem copiar programa nem marca de ninguém. Quem manda nos detalhes é a skill do estilo com este prompt.
+PERSONAGENS: um palito protagonista expressivo e um coadjuvante simples que reage a ele. O objeto marcante é a TV antiga da sala, único, sempre com lógica de mão, lugar e tamanho, nunca duplicado nem gigante atrás dos personagens. Nada repetir de vídeo anterior salvo marcação minha no bloco Repetir.
+CENÁRIO: começa em uma sala com TV antiga e muda de bloco conforme a frase, sem misturar lugares sem lógica e sem fundo trocado sem a narração mandar.
+ROTEIRO BEAT A BEAT:
+0,0-1,7s | Plano aberto em uma sala com TV antiga. O palito entra em cena e a TV antiga da sala aparece inteiro no quadro, no beat em que é citado, com o palito olhando para ele e reagindo. Narração: "Um palito tinha um problema bem visível."
+1,7-3,4s | Close no palito tentando o caminho mais simples, com contato de mão legível em a TV antiga da sala, expressão de confiança e cabeça inteira com respiro. Narração: "No começo, parecia fácil de resolver."
+3,4-5,1s | Plano médio com a consequência acontecendo na frente dele, outro personagem reagindo ao lado, objeto único sem duplicar e sem virar gigante de fundo. Narração: "Mas a primeira tentativa só piorou tudo."
+5,1-6,8s | Câmera lateral acompanhando o palito mudando de estratégia, cenário novo ligado à frase, ação clara do começo ao fim do shot. Narração: "Ele tentou de outro jeito, com mais calma."
+6,8-8,5s | Close de rosto e depois insert em a TV antiga da sala, com função nova na história, o palito apontando para o detalhe e a expressão mudando. Narração: "Foi aí que ele percebeu o detalhe que faltava."
+8,5-10,2s | Plano aberto mostrando o resultado da nova tentativa, personagens reagindo juntos e o objeto citado interagindo com o palito, não só aparecendo. Narração: "Com o detalhe no lugar, tudo começou a andar."
+10,2-11,9s | Plano médio de fechamento da ação, palito satisfeito, cenário coerente com o começo e nenhum elemento novo sem a narração mandar. Narração: "No fim, a solução era mais simples do que parecia."
+11.9-13.7s | Cartão final em 3 planos curtos: o palito reagindo, o objeto marcante inteiro no quadro e os dois personagens acenando. Narração: "Comenta CANAL se você já passou por isso."
+CÂMERA E TRANSIÇÃO: corte a cada 1,5s a 1,8s, close de reação depois de cada virada, nenhum shot acima de 1,8s planejado e teto duro de 2,0s medido, transição variada ligada ao beat e nunca repetida em sequência.
+LEGENDA: palavra por palavra, dentro da tela, faixa livre, fora de rosto, corpo, objeto marcante e mão em ação.
+CAPA/TÍTULO/DESCRIÇÃO: capa com o palito e o objeto marcante inteiros no quadro, título curto contando o problema da ideia, descrição curta com a palavra CANAL.
+EVITAR NESTE ESTILO: objeto duplicado ou gigante de fundo, cenário misturado sem lógica, personagem parado narrando sem agir, ação que não encena a narração, legenda sobre rosto ou objeto, cabeça cortada e shot longo esperando a história acontecer.
+ANTES DE RENDERIZAR: still de cada beat conferido em resolução cheia, objeto citado visível e interagindo no beat da fala, tabela objeto x frase x timestamp x frame na entrega, folha inteira do arquivo subido e custo separado por vídeo.""",
+    "palito-b5-explicador": """IDEIA: Um palito explica por que a lua muda de formato no céu.
+DURAÇÃO: 60 segundos, vertical, pt-BR. Traço do estilo pelo nome: explicação passo a passo com exemplo visual a cada etapa, sem texto longo parado na tela. Quem manda nos detalhes é a skill do estilo com este prompt.
+PERSONAGENS: um palito protagonista expressivo e um coadjuvante simples que reage a ele. O objeto marcante é a lua desenhada no quadro, único, sempre com lógica de mão, lugar e tamanho, nunca duplicado nem gigante atrás dos personagens. Nada repetir de vídeo anterior salvo marcação minha no bloco Repetir.
+CENÁRIO: começa em um quintal à noite e muda de bloco conforme a frase, sem misturar lugares sem lógica e sem fundo trocado sem a narração mandar.
+ROTEIRO BEAT A BEAT:
+0,0-1,7s | Plano aberto em um quintal à noite. O palito entra em cena e a lua desenhada no quadro aparece inteiro no quadro, no beat em que é citado, com o palito olhando para ele e reagindo. Narração: "Um palito tinha um problema bem visível."
+1,7-3,4s | Close no palito tentando o caminho mais simples, com contato de mão legível em a lua desenhada no quadro, expressão de confiança e cabeça inteira com respiro. Narração: "No começo, parecia fácil de resolver."
+3,4-5,1s | Plano médio com a consequência acontecendo na frente dele, outro personagem reagindo ao lado, objeto único sem duplicar e sem virar gigante de fundo. Narração: "Mas a primeira tentativa só piorou tudo."
+5,1-6,8s | Câmera lateral acompanhando o palito mudando de estratégia, cenário novo ligado à frase, ação clara do começo ao fim do shot. Narração: "Ele tentou de outro jeito, com mais calma."
+6,8-8,5s | Close de rosto e depois insert em a lua desenhada no quadro, com função nova na história, o palito apontando para o detalhe e a expressão mudando. Narração: "Foi aí que ele percebeu o detalhe que faltava."
+8,5-10,2s | Plano aberto mostrando o resultado da nova tentativa, personagens reagindo juntos e o objeto citado interagindo com o palito, não só aparecendo. Narração: "Com o detalhe no lugar, tudo começou a andar."
+10,2-11,9s | Plano médio de fechamento da ação, palito satisfeito, cenário coerente com o começo e nenhum elemento novo sem a narração mandar. Narração: "No fim, a solução era mais simples do que parecia."
+11.9-13.7s | Cartão final em 3 planos curtos: o palito reagindo, o objeto marcante inteiro no quadro e os dois personagens acenando. Narração: "Comenta LUA se você já passou por isso."
+CÂMERA E TRANSIÇÃO: corte a cada 1,5s a 1,8s, close de reação depois de cada virada, nenhum shot acima de 1,8s planejado e teto duro de 2,0s medido, transição variada ligada ao beat e nunca repetida em sequência.
+LEGENDA: palavra por palavra, dentro da tela, faixa livre, fora de rosto, corpo, objeto marcante e mão em ação.
+CAPA/TÍTULO/DESCRIÇÃO: capa com o palito e o objeto marcante inteiros no quadro, título curto contando o problema da ideia, descrição curta com a palavra LUA.
+EVITAR NESTE ESTILO: objeto duplicado ou gigante de fundo, cenário misturado sem lógica, personagem parado narrando sem agir, ação que não encena a narração, legenda sobre rosto ou objeto, cabeça cortada e shot longo esperando a história acontecer.
+ANTES DE RENDERIZAR: still de cada beat conferido em resolução cheia, objeto citado visível e interagindo no beat da fala, tabela objeto x frase x timestamp x frame na entrega, folha inteira do arquivo subido e custo separado por vídeo.""",
 }
