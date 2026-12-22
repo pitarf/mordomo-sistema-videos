@@ -1,3 +1,4 @@
+- Capas das outras skills incorporadas: Pixel história/anúncio com narração opcional, Sen 9:16, Roblox 30-55s com elenco do membro e ElevenLabs da própria skill, Sociedade longo 16:9 com 3 capas e 3 títulos, Conto 9:16 de 2 a 3 min por regra absurda, Cidade 9:16 de 1:50 a 2:30 por lei absurda; duração corrigida e formato fixo sem oferta (2026-12-22).
 - Restos do padrão antigo fora: Novo vídeo sem estilo pré-selecionado, formulário só ideia/roteiro opcional/duração/formato/vozes/render, campos cor/canal/elenco/ritmo/personagem/palavra/observações removidos e ignorados no claim, dono sem duplicar em Perfis, carregamento com texto da tela (2026-12-22).
 
 - Editor em lote: aba Subir do PC visível ao lado de Garimpo, Montar lote e Lotes (2026-12-22).

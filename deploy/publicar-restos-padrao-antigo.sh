@@ -42,7 +42,7 @@ rsync -az --relative -e "$SSH" \
   CHANGELOG.md premium/web/src/pages/Pedidos.tsx \
   sistema/estilos.py sistema/fila_agente.py \
   tests/test_conto_da_regra.py tests/test_estilos.py tests/test_fila_agente.py \
-  tests/test_galeria_skills.py tests/test_pixel_art.py \
+  tests/test_galeria_skills.py tests/test_info_estilos.py tests/test_pixel_art.py \
   tests/test_quatro_estilos.py tests/test_sociedade_simulada.py \
   tests/test_tres_estilos.py deploy/publicar-restos-padrao-antigo.sh \
   "$DESTINO:/opt/novo-sistema-videos-atual/" || exit 3

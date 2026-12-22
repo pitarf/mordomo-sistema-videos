@@ -39,8 +39,12 @@ class TestInstrucoesEstilos(unittest.TestCase):
                 self.assertNotIn(chave, ins, (estilo["id"], chave))
         self.assertFalse(info["rick-bean-head"]["ativo"])
         self.assertIn("pausado", info["rick-bean-head"]["instrucoes"]["resumo"])
-        self.assertIn("Ideia ou tema",
+        self.assertIn("Pergunta E se",
                       instrucoes_estilo("roblox-e-se")["mandar"][0])
+        self.assertIn("Lei absurda",
+                      instrucoes_estilo("cidade-absurda")["mandar"][0])
+        self.assertIn("Regra absurda",
+                      instrucoes_estilo("conto-da-regra")["mandar"][0])
         for ativo in listar_estilos():
             self.assertTrue(ativo["instrucoes"]["mandar"])
 

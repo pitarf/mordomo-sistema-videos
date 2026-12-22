@@ -44,9 +44,8 @@ ESTILOS = {
     "sen-yapardin-25d": {
         "id": "sen-yapardin-25d",
         "nome": "Sen Yapardın 2.5D pintado",
-        "descricao": "Cartoon 2.5D desenhado à mão em mundo 3D pintado, "
-                     "contorno de tinta marrom, brilho, névoa e desfoque "
-                     "de profundidade.",
+        "descricao": "Cartoon 2.5D vertical 9:16 a partir de uma ideia, "
+                     "do jeito da skill.",
         "skill": "sen-yapardin-blender-shorts-25d-cartoon",
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
@@ -56,9 +55,10 @@ ESTILOS = {
     "roblox-e-se": {
         "id": "roblox-e-se",
         "nome": "Short Roblox E se",
-        "descricao": "Short vertical estilo Roblox E se: pergunta curta, "
-                     "regra absurda, onde piora e virada, com aprovação "
-                     "do roteiro e da prévia antes do render final.",
+        "descricao": "Short vertical 9:16 de 30 a 55 segundos a partir "
+                     "de uma pergunta E se. O elenco é do membro, criado "
+                     "no primeiro vídeo, e a própria skill prevê "
+                     "ElevenLabs.",
         "skill": "short-roblox-e-se (skill separada do dono, na conta "
                  "do agente gerador)",
         "aprovacao": True,
@@ -71,9 +71,8 @@ ESTILOS = {
         "id": "animacao-pixel-art",
         "ativo": True,
         "nome": "Animação Pixel Art",
-        "descricao": "História curta em pixel art a partir de uma ideia "
-                     "em uma frase, com aprovação do roteiro e da "
-                     "prévia antes do render final.",
+        "descricao": "História ou anúncio em pixel art a partir de uma "
+                     "ideia, com narração opcional.",
         "skill": "animacao-pixel-art (skill separada do dono, na conta "
                  "do agente gerador)",
         "aprovacao": True,
@@ -86,24 +85,23 @@ ESTILOS = {
         "id": "sociedade-simulada",
         "ativo": True,
         "nome": "Sociedade Simulada",
-        "descricao": "Simulação de sociedade em vídeo 16:9 a partir de "
-                     "uma ideia, com capas, legendas e aprovação do "
-                     "roteiro e da prévia antes do final.",
+        "descricao": "Vídeo longo 16:9 para YouTube a partir de um tema, "
+                     "com entrega de 3 capas e 3 títulos.",
         "skill": "sociedade-simulada (skill separada do dono, na conta "
                  "do agente gerador)",
         "aprovacao": True,
         "campos": [
             {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)",
-             "tipo": "numero", "padrao": "", "minimo": 30, "maximo": 300},
+             "tipo": "numero", "padrao": "", "minimo": 60, "maximo": 3600},
         ],
     },
     "cidade-absurda": {
         "id": "cidade-absurda", "ativo": True, "nome": "Cidade Absurda",
-        "descricao": "Cidade com regra absurda em vídeo curto a partir de uma ideia, com aprovação do roteiro e da prévia.",
+        "descricao": "Vídeo vertical 9:16 de 1:50 a 2:30 a partir de uma lei absurda.",
         "skill": "cidade-absurda (skill separada do dono, na conta do agente gerador)",
         "aprovacao": True,
         "campos": [
-            {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 90},
+            {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 110, "maximo": 150},
         ],
     },
     "palito-a4-acolhedor": {
@@ -127,11 +125,11 @@ ESTILOS = {
     },
     "conto-da-regra": {
         "id": "conto-da-regra", "ativo": True, "nome": "Conto da Regra",
-        "descricao": "Conto em primeira pessoa de criança num mundo com regra absurda, bonecos 2D em cenários 3D, legenda de uma palavra e cartão de votação no fim.",
+        "descricao": "Conto vertical 9:16 de 2 a 3 minutos a partir de uma regra absurda.",
         "skill": "conto-da-regra (skill separada do dono, na conta do agente gerador)",
         "aprovacao": True,
         "campos": [
-            {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos, você escolhe)", "tipo": "numero", "padrao": "", "minimo": 20, "maximo": 180},
+            {"nome": "duracao_alvo_s", "rotulo": "Duração alvo (segundos)", "tipo": "numero", "padrao": "", "minimo": 120, "maximo": 180},
         ],
     },
     "palito-a1-preto-e-branco": {
@@ -188,10 +186,25 @@ def instrucoes_estilo(valor) -> dict:
             "aprovacao": "Sem aprovação nova enquanto pausado.",
             "custo": "Zero enquanto pausado, porque nada é gerado.",
         }
+    pedir = {
+        "roblox-e-se": "Pergunta E se em uma frase. Só isso é "
+                       "obrigatório; o elenco é do membro, criado no "
+                       "primeiro vídeo, quando ele quiser.",
+        "sociedade-simulada": "Tema do vídeo longo em uma frase. "
+                              "Só isso é obrigatório.",
+        "cidade-absurda": "Lei absurda da cidade em uma frase. "
+                          "Só isso é obrigatório.",
+        "conto-da-regra": "Regra absurda do conto em uma frase. "
+                          "Só isso é obrigatório.",
+        "animacao-pixel-art": "Ideia da história ou do anúncio em "
+                              "uma frase. Só isso é obrigatório; "
+                              "narração é opcional.",
+    }.get(estilo["id"],
+          "Ideia ou tema em uma frase. Só isso é obrigatório.")
     return {
         "resumo": estilo["descricao"],
         "mandar": [
-            "Ideia ou tema em uma frase. Só isso é obrigatório.",
+            pedir,
             "O agente segue a skill do jeito dela, sem adaptar ao "
             "nosso padrão.",
             "Duração e formato são opcionais: vazio, a skill decide.",
