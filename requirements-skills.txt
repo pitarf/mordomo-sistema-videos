@@ -12,3 +12,4 @@ playwright
 requests
 skia-python
 scipy
+soundfile

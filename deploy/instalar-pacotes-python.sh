@@ -26,7 +26,7 @@ echo "==> Prova de import no venv do serviço"
 import importlib
 for nome in ("moderngl", "numpy", "PIL", "edge_tts", "kokoro_onnx",
              "cv2", "faster_whisper", "playwright", "requests",
-             "skia", "scipy"):
+             "skia", "scipy", "soundfile"):
     modulo = importlib.import_module(nome)
     print(f"import ok: {nome} {getattr(modulo, '__version__', '')}".strip())
 
