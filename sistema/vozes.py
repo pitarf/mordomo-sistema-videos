@@ -194,18 +194,21 @@ def caracteres_estimados(roteiro: str = "", duracao_s=0) -> int:
 def normalizar_escolha(extras) -> dict:
     """Valida a escolha de voz vinda do formulário/perfil.
 
-    Padrão é Piper local gratuito. ElevenLabs exige voz escolhida
-    (id + nome congelados no pedido). Fallback para Piper só entra
-    se o usuário marcar: sem marca, ninguém troca a voz em silêncio.
+    Sem escolha, provedor vazio: vale a voz padrão da skill, sem o
+    sistema injetar Piper nem outra voz. ElevenLabs exige voz
+    escolhida (id + nome congelados no pedido). Fallback para Piper
+    só entra se o usuário marcar.
     """
     extras = dict(extras or {})
-    provedor = str(extras.get("voz_provedor") or "piper").strip().lower()
-    if provedor in ("", "piper", "local", "gratuita", "gratuito"):
+    provedor = str(extras.get("voz_provedor") or "").strip().lower()
+    if provedor in ("", "skill", "padrao", "padrão", "padrao-da-skill"):
+        provedor = ""
+    elif provedor in ("piper", "local", "gratuita", "gratuito"):
         provedor = "piper"
     elif provedor in ("elevenlabs", "eleven", "11labs"):
         provedor = "elevenlabs"
     else:
-        raise ValueError("Voz: escolha Piper local gratuito ou ElevenLabs.")
+        raise ValueError("Voz: deixe vazio para a padrão da skill, ou escolha Piper ou ElevenLabs.")
     voz_id = str(extras.get("voz_id") or "").strip()
     voz_nome = str(extras.get("voz_nome") or "").strip()
     if voz_id and not re.fullmatch(r"[A-Za-z0-9_-]{4,80}", voz_id):
@@ -220,7 +223,7 @@ def normalizar_escolha(extras) -> dict:
     if provedor == "elevenlabs" and not voz_id:
         raise ValueError(
             "ElevenLabs: escolha uma voz da lista antes de pedir. "
-            "Sem voz escolhida, use o Piper local gratuito.")
+            "Sem voz escolhida, deixe a voz padrão da skill.")
     return {
         "voz_provedor": provedor,
         "voz_id": voz_id if provedor == "elevenlabs" else "",
@@ -518,7 +521,8 @@ def normalizar_elenco(bruto, padrao=None) -> list:
     """Valida a atribuição papel -> voz congelada no pedido.
 
     A mesma voz pode ser reaproveitada em vários papéis. Papel sem
-    escolha própria herda o padrão (perfil ou campo geral do pedido).
+    escolha própria só herda o campo geral deste pedido, se o usuário
+    escolheu um; perfil não injeta voz.
     """
     if isinstance(bruto, str):
         try:

@@ -13,11 +13,10 @@ class TestSociedadeSimulada(unittest.TestCase):
         self.assertEqual(estilo["nome"], "Sociedade Simulada")
         self.assertTrue(estilo["aprovacao"])
         campos = {c["nome"]: c for c in estilo["campos"]}
-        self.assertEqual(campos["duracao_alvo_s"]["padrao"], 60)
+        self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
         self.assertIn("foco_simulacao", campos)
-        self.assertIn("16:9", regra_estilo("sociedade-simulada"))
-        self.assertIn("se reprova", regra_estilo("sociedade-simulada", "qa"))
-        self.assertIn("Roma", instrucoes_estilo("sociedade-simulada")["exemplo_bom"])
+        self.assertIn("Quem manda é a skill", regra_estilo("sociedade-simulada"))
+        self.assertEqual(regra_estilo("sociedade-simulada", "qa"), "")
 
     def test_perfil_e_pedido_roma(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -35,7 +34,7 @@ class TestSociedadeSimulada(unittest.TestCase):
                         "foco_simulacao": "estoque e preço do pão"})
             self.assertEqual(pedido["status"], "na_fila")
             self.assertEqual(pedido["estilo"], "sociedade-simulada")
-            self.assertEqual(pedido["extras"]["duracao_alvo_s"], 60)
+            self.assertNotIn("duracao_alvo_s", pedido["extras"])
             self.assertEqual(pedido["extras"]["palavra_comentario"], "ROMA")
 
 if __name__ == "__main__":

@@ -88,7 +88,7 @@ class TestVozes(unittest.TestCase):
         self.assertGreaterEqual(len(lista["vozes"]), 1)
         self.assertTrue(lista["vozes"][0]["preview_url"])
 
-    def test_pedido_congela_elenco_e_herda_perfil(self):
+    def test_pedido_sem_escolha_nao_herda_voz_de_perfil(self):
         pasta = tempfile.mkdtemp()
         fila = FilaAgente(os.path.join(pasta, "db.sqlite"), pasta)
         perfil = fila.criar_perfil(
@@ -98,10 +98,19 @@ class TestVozes(unittest.TestCase):
         pedido = fila.criar(
             "E se caísse?", "MARIA: oi\nJOAO: olá", "palito-b6-meme",
             {}, perfil_id=perfil["id"])
-        elenco = pedido["voz"]["elenco"]
-        self.assertEqual([i["papel"] for i in elenco], ["Maria", "Joao"])
-        self.assertTrue(all(i["voz_id"] == "abc12345" for i in elenco))
-        self.assertIn("ElevenLabs", pedido["instrucao_voz"])
+        self.assertEqual(pedido["voz"]["elenco"], [])
+        self.assertIn("voz padrão da skill", pedido["instrucao_voz"])
+        # Escolha feita no pedido congela por papel.
+        escolhido = fila.criar(
+            "E se caísse?", "MARIA: oi", "palito-b6-meme",
+            {"voz_elenco": [{"papel": "Maria",
+                             "voz_provedor": "elevenlabs",
+                             "voz_id": "abc12345", "voz_nome": "Ana",
+                             "caracteres": 10}]})
+        elenco = escolhido["voz"]["elenco"]
+        self.assertEqual([i["papel"] for i in elenco], ["Maria"])
+        self.assertEqual(elenco[0]["voz_id"], "abc12345")
+        self.assertIn("ElevenLabs", escolhido["instrucao_voz"])
 
     def test_custo_real_soma_no_resultado(self):
         pasta = tempfile.mkdtemp()

@@ -13,16 +13,14 @@ class TestContoDaRegra(unittest.TestCase):
         self.assertEqual(estilo["nome"], "Conto da Regra")
         self.assertTrue(estilo["aprovacao"])
         campos = {c["nome"]: c for c in estilo["campos"]}
-        self.assertEqual(campos["duracao_alvo_s"]["padrao"], 60)
+        self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
         for campo in ("personagens", "voz", "palavra_comentario", "observacoes"):
             self.assertIn(campo, campos)
         regra = regra_estilo("conto-da-regra")
-        for trecho in ("primeira pessoa", "Bonecos 2D", "cenários 3D",
-                       "uma palavra", "cartão de votação", "aguardando_roteiro"):
+        for trecho in ("Quem manda é a skill", "aguardando_roteiro"):
             self.assertIn(trecho, regra)
-        self.assertIn("se reprova", regra_estilo("conto-da-regra", "qa"))
+        self.assertEqual(regra_estilo("conto-da-regra", "qa"), "")
         self.assertTrue(instrucoes_estilo("conto-da-regra")["mandar"])
-        self.assertIn("100 palavras", instrucoes_estilo("conto-da-regra")["exemplo_bom"])
 
     def test_perfil_e_pedido_de_prova(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +39,7 @@ class TestContoDaRegra(unittest.TestCase):
                         "voz": "criança, primeira pessoa"})
             self.assertEqual(pedido["status"], "na_fila")
             self.assertEqual(pedido["estilo"], "conto-da-regra")
-            self.assertEqual(pedido["extras"]["duracao_alvo_s"], 60)
+            self.assertNotIn("duracao_alvo_s", pedido["extras"])
             self.assertEqual(pedido["extras"]["palavra_comentario"], "PALAVRAS")
             self.assertEqual(pedido["extras"]["personagens"], "criança narradora e avó")
             self.assertEqual(pedido["extras"]["voz"], "criança, primeira pessoa")

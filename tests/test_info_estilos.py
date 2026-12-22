@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("RENDER_MODO", "local-exemplo")
 
-from sistema.estilos import (INSTRUCOES_ESTILO, instrucoes_estilo,
+from sistema.estilos import (instrucoes_estilo,
                              listar_estilos, listar_estilos_info)
 from sistema.web import botao_info_estilo, linha_info_estilos, modal_info_estilo
 
@@ -31,32 +31,18 @@ class TestInstrucoesEstilos(unittest.TestCase):
              "palito-b5-explicador"})
         for estilo in info.values():
             ins = estilo["instrucoes"]
-            for chave in ("resumo", "mandar", "exemplo_bom",
-                          "exemplo_ruim", "agente", "aprovacao",
-                          "custo", "dicas", "exemplo_prompt"):
+            for chave in ("resumo", "mandar", "aprovacao", "custo"):
                 self.assertTrue(ins.get(chave), (estilo["id"], chave))
+            # Sem vício nosso: nada de exemplo megadetalhado.
+            for chave in ("exemplo_prompt", "exemplo_bom",
+                          "exemplo_ruim", "agente", "dicas"):
+                self.assertNotIn(chave, ins, (estilo["id"], chave))
         self.assertFalse(info["rick-bean-head"]["ativo"])
         self.assertIn("pausado", info["rick-bean-head"]["instrucoes"]["resumo"])
-        self.assertIn("MOCHILA", instrucoes_estilo("roblox-e-se")["exemplo_bom"])
-        self.assertIn("gato", instrucoes_estilo("animacao-pixel-art")["exemplo_bom"])
+        self.assertIn("Ideia ou tema",
+                      instrucoes_estilo("roblox-e-se")["mandar"][0])
         for ativo in listar_estilos():
             self.assertTrue(ativo["instrucoes"]["mandar"])
-        self.assertEqual(set(INSTRUCOES_ESTILO), set(info))
-        exemplos = [e["instrucoes"]["exemplo_prompt"]
-                    for e in info.values()]
-        self.assertEqual(len(set(exemplos)), len(exemplos))
-        for estilo in info.values():
-            exemplo = estilo["instrucoes"]["exemplo_prompt"]
-            self.assertGreater(len(exemplo), 1800, estilo["id"])
-            for trecho in ("ROTEIRO BEAT A BEAT", "CÂMERA",
-                           "LEGENDA", "CAPA/TÍTULO/DESCRIÇÃO",
-                           "EVITAR", "ANTES DE RENDERIZAR",
-                           "Nada repetir"):
-                self.assertIn(trecho, exemplo, (estilo["id"], trecho))
-        b6 = info["palito-b6-meme"]["instrucoes"]["exemplo_prompt"]
-        self.assertIn("UM SÓ", b6)
-        self.assertIn("gigante", b6)
-        self.assertIn("biblioteca", b6)
 
     def test_classico_botao_linha_e_modal(self):
         botao = botao_info_estilo("roblox-e-se")
@@ -77,10 +63,8 @@ class TestInstrucoesEstilos(unittest.TestCase):
         js = ler("static", "app.js")
         self.assertIn("data-info-estilo", js)
         self.assertIn("Escape", js)
-        self.assertIn("exemplo_prompt", js)
-        self.assertIn("Copiar exemplo", js)
-        self.assertIn("Usar como base no formulário", js)
-        self.assertIn("window.confirm", js)
+        self.assertNotIn("exemplo_prompt", js)
+        self.assertIn("Como pedir", js)
         css = ler("static", "style.css")
         self.assertIn(".info-estilo-modal", css)
 
@@ -94,11 +78,9 @@ class TestInstrucoesEstilos(unittest.TestCase):
         self.assertIn("BotaoInfoEstilo", pedidos)
         self.assertIn("LinhaEstilosInfo", pedidos)
         self.assertIn("estilos_info", pedidos)
-        self.assertIn("usarExemplo", pedidos)
-        self.assertIn("window.confirm", pedidos)
-        self.assertIn("Copiar exemplo", comp)
-        self.assertIn("Usar como base no formulário", comp)
-        self.assertIn("exemplo_prompt", comp)
+        self.assertNotIn("usarExemplo", pedidos)
+        self.assertNotIn("exemplo_prompt", comp)
+        self.assertIn("Como pedir", comp)
         app = ler("premium", "web", "src", "App.tsx")
         self.assertIn("LinhaEstilosInfo", app)
         web = ler("sistema", "web.py")

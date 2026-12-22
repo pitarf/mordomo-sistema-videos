@@ -42,7 +42,7 @@ class TestOpcaoGpu(unittest.TestCase):
         self.assertIn("sem GPU paga", p["instrucao_render"])
         antigo = self.fila.criar("ideia sem escolha",
                                  estilo="animacao-pixel-art", extras={})
-        self.assertEqual(antigo["extras"]["usar_gpu"], "sem")
+        self.assertNotIn("usar_gpu", antigo["extras"])
         self.assertFalse(antigo["usar_gpu"])
 
     def test_valor_invalido_nao_entra(self):

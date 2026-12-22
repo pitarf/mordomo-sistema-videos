@@ -29,8 +29,8 @@ class TestRegistroEstilos(unittest.TestCase):
         self.assertEqual(roblox["nome"], "Short Roblox E se")
         self.assertTrue(roblox["aprovacao"])
         campos = {c["nome"]: c for c in roblox["campos"]}
-        self.assertEqual(campos["duracao_alvo_s"]["padrao"], 40)
-        self.assertEqual(campos["cor_primaria"]["padrao"], "#7c3aed")
+        self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
+        self.assertEqual(campos["cor_primaria"]["padrao"], "")
 
     def test_sem_escolha_ou_desconhecido_cai_no_rick(self):
         for valor in (None, "", "  ", "estilo-que-nao-existe"):
@@ -40,8 +40,9 @@ class TestRegistroEstilos(unittest.TestCase):
 
     def test_regra_de_cada_estilo(self):
         self.assertIn("bean-head", regra_estilo("rick-bean-head"))
-        self.assertIn("Sen Yapardın", regra_estilo("sen-yapardin-25d"))
-        self.assertIn("tinta", regra_estilo("sen-yapardin-25d", "qa"))
+        self.assertIn("Quem manda é a skill",
+                      regra_estilo("sen-yapardin-25d"))
+        self.assertEqual(regra_estilo("sen-yapardin-25d", "qa"), "")
         self.assertEqual(obter_estilo(None)["nome"],
                          "Rick bean-head 2D no 3D")
 
@@ -124,7 +125,9 @@ class TestEstiloNosPrompts(unittest.TestCase):
         diretor.gerar_codigo(plano)
         self.assertIn("ESTILO DO VÍDEO: Sen Yapardın", diretor.prompts[1])
         diretor.conferir_stills(plano, [])
-        self.assertIn("Confira o estilo Sen Yapardın", diretor.prompts[2])
+        # Sem regra de QA nossa por cima da skill (2026-12-22).
+        self.assertNotIn("Confira o estilo Sen Yapardın",
+                         diretor.prompts[2])
 
     def test_sem_estilo_prompt_vai_de_rick(self):
         diretor = _DiretorMock([RESPOSTA_DIRECAO])

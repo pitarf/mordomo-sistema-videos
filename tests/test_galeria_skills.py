@@ -22,7 +22,7 @@ def ler(*partes):
 
 
 class TestGaleriaSkills(unittest.TestCase):
-    def test_treze_skills_com_instrucoes_e_prompt(self):
+    def test_treze_skills_com_info_simples(self):
         with tempfile.TemporaryDirectory() as dados:
             galeria = listar_galeria(dados)
         self.assertEqual(len(galeria), 13)
@@ -31,9 +31,9 @@ class TestGaleriaSkills(unittest.TestCase):
             self.assertTrue(skill["descricao"], skill["id"])
             self.assertTrue(skill["skill"], skill["id"])
             ins = skill["instrucoes"]
-            for chave in ("resumo", "mandar", "agente", "dicas",
-                          "exemplo_prompt"):
+            for chave in ("resumo", "mandar", "aprovacao", "custo"):
                 self.assertTrue(ins.get(chave), (skill["id"], chave))
+            self.assertNotIn("exemplo_prompt", ins, skill["id"])
             self.assertFalse(skill["tem_previa"], skill["id"])
             self.assertIsNone(skill["previa_url"], skill["id"])
         rick = next(s for s in galeria if s["id"] == "rick-bean-head")
@@ -193,9 +193,7 @@ class TestGaleriaSkills(unittest.TestCase):
         self.assertIn("Galeria de skills", app)
         self.assertIn("GaleriaSkills", app)
         for trecho in ("Gerar nessa skill", "Aguardando vídeo de instalação",
-                       "O que é a skill", "Como fazer o vídeo",
-                       "Prompt de referência", "Copiar exemplo",
-                       "Usar como base no formulário", "estilo pausado",
+                       "O que é a skill", "Como pedir", "estilo pausado",
                        "/api/galeria-skills",
                        "/api/admin/galeria-skills/"):
             self.assertIn(trecho, galeria)
@@ -213,7 +211,7 @@ class TestGaleriaSkills(unittest.TestCase):
         self.assertIn("Conte a ideia do vídeo neste estilo", pedidos)
         self.assertIn("inicial?.estilo", pedidos)
         self.assertIn("inicial?.perfilId", pedidos)
-        self.assertIn("usarExemplo", pedidos)
+        self.assertNotIn("usarExemplo", pedidos)
 
     def test_rotas_e_worker(self):
         web = ler("sistema", "web.py")

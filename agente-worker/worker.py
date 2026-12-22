@@ -83,7 +83,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-21.4"
+VERSAO_KIT = "2026-12-22.1"
 
 
 def token() -> str:

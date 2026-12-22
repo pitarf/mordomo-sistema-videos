@@ -421,55 +421,9 @@
     pausado.hidden = estilo.ativo !== false;
     corpo.textContent = "";
     if (ins.resumo) corpo.appendChild(el("p", ins.resumo));
-    secao("O que mandar", ins.mandar);
-    secao("Exemplo bom", ins.exemplo_bom, "exemplo-bom");
-    secao("Exemplo que rende mal", ins.exemplo_ruim, "exemplo-ruim");
-    secao("O que o agente faz", ins.agente);
+    secao("Como pedir", ins.mandar);
     secao("Aprovação", ins.aprovacao);
     secao("Custo esperado", ins.custo);
-    secao("Dicas para o melhor resultado", ins.dicas);
-    if (ins.exemplo_prompt) {
-      var sp = el("section", null, "info-estilo-secao exemplo-prompt");
-      sp.appendChild(el("h3", "Exemplo de prompt megadetalhado"));
-      sp.appendChild(el("p", "Copie e adapte: troque ideia, personagens e objetos, mantendo beat, tempo, ação ligada à narração e o que evitar.", "info-estilo-ajuda"));
-      var acoes = el("div", null, "info-estilo-acoes");
-      var btnCopiar = el("button", "Copiar exemplo", "info-estilo-acao");
-      btnCopiar.type = "button";
-      btnCopiar.addEventListener("click", function () {
-        function feito() { btnCopiar.textContent = "Copiado"; setTimeout(function () { btnCopiar.textContent = "Copiar exemplo"; }, 2500); }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(ins.exemplo_prompt).then(feito, function () { fallback(); });
-        } else { fallback(); }
-        function fallback() {
-          var ta = document.createElement("textarea");
-          ta.value = ins.exemplo_prompt;
-          document.body.appendChild(ta); ta.select();
-          try { document.execCommand("copy"); } catch (e) {}
-          ta.remove(); feito();
-        }
-      });
-      acoes.appendChild(btnCopiar);
-      var campoRoteiro = document.querySelector('textarea[name="roteiro"]');
-      if (campoRoteiro && estilo.ativo !== false) {
-        var btnUsar = el("button", "Usar como base no formulário", "info-estilo-acao");
-        btnUsar.type = "button";
-        btnUsar.addEventListener("click", function () {
-          if (campoRoteiro.value.trim() && !window.confirm("O campo de roteiro/prompt já tem texto. Substituir pelo exemplo deste estilo?")) return;
-          campoRoteiro.value = ins.exemplo_prompt;
-          var campoIdeia = document.querySelector('textarea[name="ideia"], input[name="ideia"]');
-          var m = ins.exemplo_prompt.match(/^(?:IDEIA(?:\/TÍTULO)?|TÍTULO):\s*(.+)$/m);
-          if (campoIdeia && !campoIdeia.value.trim() && m) campoIdeia.value = m[1].slice(0, 500);
-          var sel = document.querySelector('select[name="estilo"]');
-          if (sel) sel.value = estilo.id;
-          fecharModal();
-          campoRoteiro.focus();
-        });
-        acoes.appendChild(btnUsar);
-      }
-      sp.appendChild(acoes);
-      sp.appendChild(el("pre", ins.exemplo_prompt, "info-estilo-prompt"));
-      corpo.appendChild(sp);
-    }
     // Não deixa o refresh automático fechar o modal no meio da leitura.
     document.querySelectorAll('meta[http-equiv="refresh"]').forEach(function (m) { m.remove(); });
     fundo.hidden = false;

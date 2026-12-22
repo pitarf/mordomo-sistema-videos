@@ -91,7 +91,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  // rolagem interna herdada cortava o cabeçalho do primeiro evento.
  useEffect(()=>{if(detalheAberto&&timelineRef.current)timelineRef.current.scrollTop=0},[detalheAberto,selecionadoId])
  const [donoFiltro,setDonoFiltro]=useState('');const [logAdmin,setLogAdmin]=useState<LogAdmin[]>([])
- const [vozesLista,setVozesLista]=useState<Voz[]>([]);const [vozesAviso,setVozesAviso]=useState('');const [elencoVoz,setElencoVoz]=useState<PapelVoz[]>([{papel:'Narrador',tipo:'narrador',falas:0,caracteres:0,voz_provedor:'piper',voz_id:'',voz_nome:''}]);const [vozFallback,setVozFallback]=useState(false);const [elStatus,setElStatus]=useState<any>(null);const [elMsg,setElMsg]=useState('')
+ const [vozesLista,setVozesLista]=useState<Voz[]>([]);const [vozesAviso,setVozesAviso]=useState('');const [elencoVoz,setElencoVoz]=useState<PapelVoz[]>([{papel:'Narrador',tipo:'narrador',falas:0,caracteres:0,voz_provedor:'',voz_id:'',voz_nome:''}]);const [vozFallback,setVozFallback]=useState(false);const [elStatus,setElStatus]=useState<any>(null);const [elMsg,setElMsg]=useState('')
  const [atualizadoAs,setAtualizadoAs]=useState<Date|null>(null);const [agoraTick,setAgoraTick]=useState(Date.now());const [enviandoResposta,setEnviandoResposta]=useState('');const [busca,setBusca]=useState(()=>sessionStorage.getItem('mordomo-busca')||'')
  const [filtroStatus,setFiltroStatus]=useState(sessionStorage.getItem('mordomo-status')||'todos')
  const [estilosSel,setEstilosSel]=useState<string[]>(()=>lerRota().estilos??[])
@@ -111,16 +111,6 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
  useEffect(()=>{const t=setInterval(()=>setAgoraTick(Date.now()),1000);return()=>clearInterval(t)},[])
  const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();setIdeia('');setRoteiro('');setMsg('Pedido criado e já entrou na fila.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true);navegar({tela:'videos',videoId:d.pedido.id})}else ir('videos')}catch(x:any){setMsg(x.message)}}
- const usarExemplo=(e:EstiloInfo,exemplo:string)=>{
-  if((ideia.trim()||roteiro.trim())&&!window.confirm('Usar o prompt de referência como base? Isso substitui a ideia e o roteiro que você já digitou neste formulário.'))return
-  const linha=exemplo.split('\n').find(l=>/^(IDEIA(\/T[IÍ]TULO)?|T[IÍ]TULO)\s*:/i.test(l.trim()))
-  setEstilo(e.id)
-  const perfil=[...perfis].sort((a,b)=>Number(b.padrao)-Number(a.padrao)).find(p=>p.estilo===e.id&&p.estilo_ativo!==false)
-  if(perfil)setPerfilId(perfil.id)
-  setIdeia(linha?linha.replace(/^[^:]+:\s*/,'').trim().slice(0,500):'')
-  setRoteiro(exemplo)
-  setMsg('Prompt de referência aplicado como base. Troque o tema e os beats pelos do seu vídeo.')
- }
  const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
  const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
  const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
@@ -132,14 +122,14 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const carregarEl=async()=>{try{setElStatus(await api('/api/admin/elevenlabs'))}catch(x:any){setElMsg(x.message)}}
  useEffect(()=>{if(secao==='novo')carregarVozes();if(secao==='configuracoes')carregarEl()},[secao])
  useEffect(()=>{if(secao==='novo'&&inicial)window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})},[])
- const analisarVozes=async(form:HTMLFormElement)=>{const fd=new FormData(form);const a=new FormData();a.append('roteiro',String(fd.get('roteiro')||''));a.append('ideia',String(fd.get('ideia')||''));try{const d=await api('/api/vozes/analisar',{method:'POST',body:a});const papeis=(d.papeis||[]).map((x:any)=>({papel:x.papel,tipo:x.tipo,falas:x.falas||0,caracteres:x.caracteres||0,voz_provedor:'piper',voz_id:'',voz_nome:''}));if(papeis.length)setElencoVoz(papeis);setMsg(papeis.length?`Vozes: ${papeis.length} papel(is) detectado(s). Escolha a voz de cada um.`:'Nenhum papel detectado.');carregarVozes()}catch(x:any){setMsg(x.message)}}
+ const analisarVozes=async(form:HTMLFormElement)=>{const fd=new FormData(form);const a=new FormData();a.append('roteiro',String(fd.get('roteiro')||''));a.append('ideia',String(fd.get('ideia')||''));try{const d=await api('/api/vozes/analisar',{method:'POST',body:a});const papeis=(d.papeis||[]).map((x:any)=>{const antes=elencoVoz.find(y=>y.papel.toLowerCase()===String(x.papel).toLowerCase());return {papel:x.papel,tipo:x.tipo,falas:x.falas||0,caracteres:x.caracteres||0,voz_provedor:antes?.voz_provedor||'',voz_id:antes?.voz_id||'',voz_nome:antes?.voz_nome||''}});if(papeis.length)setElencoVoz(papeis);setMsg(papeis.length?`Vozes: ${papeis.length} papel(is) detectado(s). Sem escolha, vale a voz padrão da skill; para trocar, escolha ElevenLabs.`:'Nenhum papel detectado.');carregarVozes()}catch(x:any){setMsg(x.message)}}
  const custoVozes=elencoVoz.reduce((t,x)=>t+(x.voz_provedor==='elevenlabs'?(x.caracteres||0)*0.00008:0),0)
  const elAcao=async(acao:string,e?:any)=>{e?.preventDefault();const form=e?.currentTarget;try{const d=await api('/api/admin/elevenlabs/'+acao,{method:'POST',body:form?new FormData(form):new FormData()});form?.reset();setElMsg(acao==='testar'?(d.ok?`Conexão ok: ${d.total_vozes} voz(es) na conta.`:(d.aviso||'Teste não passou. Confira a chave inteira, com 51 caracteres.')):acao==='remover'?'Chave removida do servidor.':'Chave salva no servidor. Agora teste a conexão.');await carregarEl();carregarVozes()}catch(x:any){setElMsg(x.message)}}
  const mudarPrioridade=async(id:string,direcao:string)=>{const fd=new FormData();fd.append('direcao',direcao);try{const d=await api(`/api/pedidos/${id}/prioridade`,{method:'POST',body:fd});setMsg(direcao==='subir'?'Prioridade subida. Ele anda na frente no próximo da fila.':'Prioridade descida.');await carregar()}catch(x:any){setMsg(x.message)}}
  const responder=async(id:string,decisao:string)=>{const texto=ajuste;const ehAutorizacao=pedidos.find(p=>p.id===id)?.status==='aguardando_autorizacao';setEnviandoResposta(decisao);setMsg(ehAutorizacao?(decisao==='aprovar'?'Enviando: eu autorizo…':'Enviando: não autorizo…'):decisao==='pedir_ajuste'?'Enviando seu ajuste…':'Registrando sua resposta…');
   setPedidos(ps=>ps.map(p=>p.id===id?{...p,...(decisao==='nao_aprovar'?{}:{status:'na_fila',resposta_etapa:(p.status==='aguardando_autorizacao'?'aprovar':p.status.replace('aguardando_','')+':'+decisao),etapa_indice:p.status==='aguardando_roteiro'?(decisao==='aprovar'?3:1):p.status==='aguardando_previa'?(decisao==='aprovar'?5:3):3,status_exibicao:decisao==='aprovar'?(p.status==='aguardando_roteiro'?'Roteiro aprovado · aguardando agente':p.status==='aguardando_previa'?'Prévia aprovada · aguardando agente':'Autorizado · aguardando agente'):'Ajuste pedido · aguardando agente',proximo_passo:'Aguardando o agente retomar, com prioridade.'}),solicitacao_atual:{id:'local',criado_em:new Date().toISOString(),atualizado_em:new Date().toISOString(),etapa:p.status.replace('aguardando_',''),etapa_rotulo:'',decisao,decisao_rotulo:ehAutorizacao?(decisao==='aprovar'?'Eu autorizo':'Não autorizo'):decisao==='pedir_ajuste'?'Ajuste pedido':decisao==='aprovar'?'Aprovação':'Não aprovação',texto,estado:'enviada',estado_exibicao:'enviada',estado_rotulo:'Enviada',tempo_decorrido_min:0,proxima_acao:'Esperar o agente receber. A tela atualiza sozinha.',linha_do_tempo:[{estado:'enviada',rotulo:'Você enviou',em:new Date().toISOString()},{estado:'recebida',rotulo:'Agente recebeu',em:''},{estado:'lida',rotulo:'Agente leu',em:''},{estado:'em_execucao',rotulo:'Em execução',em:''},{estado:'concluida',rotulo:'Concluída',em:''}]}}:p))
   const fd=new FormData();fd.append('decisao',decisao);fd.append('texto',texto);try{await api(`/api/pedidos/${id}/responder`,{method:'POST',body:fd});setMsg(ehAutorizacao?(decisao==='aprovar'?'Eu autorizo registrado. Pedido de volta à fila e agente avisado.':'Não autorizo registrado. Pedido parado, sem gasto.'):decisao==='aprovar'?'Aprovado e registrado. Acompanhe o atendimento abaixo.':decisao==='pedir_ajuste'?'Ajuste enviado e registrado. Acompanhe o atendimento abaixo.':'Registrado: não aprovado.');setAjuste('');await carregar()}catch(x:any){setMsg('Não consegui registrar: '+x.message);await carregar()}finally{setEnviandoResposta('')}}
- const rotulos:Record<string,string>={duracao_alvo_s:'Duração alvo (s)',cor_primaria:'Cor principal',cor_secundaria:'Cor de apoio',nome_canal:'Canal',elenco:'Elenco',palavra_comentario:'Palavra do comentário',voz:'Voz',ritmo:'Ritmo',observacoes:'Observações',foco_simulacao:'Foco da simulação',regra_cidade:'Regra da cidade',personagem:'Personagem',titulo_entrega:'Título',descricao_entrega:'Descrição'}
+ const rotulos:Record<string,string>={duracao_alvo_s:'Duração alvo (s)',formato:'Formato',cor_primaria:'Cor principal',cor_secundaria:'Cor de apoio',nome_canal:'Canal',elenco:'Elenco',palavra_comentario:'Palavra do comentário',voz:'Voz',ritmo:'Ritmo',observacoes:'Observações',foco_simulacao:'Foco da simulação',regra_cidade:'Regra da cidade',personagem:'Personagem',titulo_entrega:'Título',descricao_entrega:'Descrição'}
  const etapas=['Na fila','Roteiro','Autorização','Gerando','Prévia','Final','Pronto']
  const etapaAtual=(p:Pedido)=>p.etapa_indice??({na_fila:0,aguardando_roteiro:1,aguardando_autorizacao:2,gerando:3,conferindo:3,aguardando_previa:4,renderizando_final:5,pronto:6,erro:3,cancelado:0} as any)[p.status]??0
  const SEM_PERFIL='__sem_perfil__'
@@ -357,16 +347,16 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
       <div id="tutorial-novo-video">
       <h2>Como funciona</h2>
       <ol className="tutorial-passos">
-        <li><strong>Escolha o estilo (obrigatório).</strong> O estilo define a skill que monta o vídeo: desenho, ritmo, legenda e jeito de contar.</li>
-        <li><strong>Conte a ideia</strong> em uma frase. Roteiro é opcional: vazio, o agente escreve a partir da ideia.</li>
-        <li><strong>Confira as vozes</strong> do narrador e dos personagens.</li>
+        <li><strong>Escolha o estilo (obrigatório).</strong> O agente segue a skill do jeito dela, sem adaptar ao nosso padrão.</li>
+        <li><strong>Conte a ideia ou tema</strong> em uma frase. Duração, formato e roteiro são opcionais: vazio, a skill decide.</li>
+        <li><strong>Vozes são opcionais:</strong> sem escolha vale a voz padrão da skill. Para trocar, escolha ElevenLabs com voz brasileira.</li>
         <li><strong>Aprove o roteiro</strong> quando ele aparecer aqui.</li>
         <li><strong>Aprove a prévia</strong> antes do render final.</li>
         <li><strong>Baixe o final</strong> pronto para postar.</li>
       </ol>
       <div className="tutorial-perfil">
         <p><strong>Sem perfil:</strong> vídeo novo, sem referência de vídeo anterior. Ele segue só a skill do estilo escolhido, do zero.</p>
-        <p><strong>Com perfil:</strong> o pedido vai para o agente daquele perfil e pode repetir elementos escolhidos de vídeos dele, como elenco, cores e voz. Nada repete sem você marcar.</p>
+        <p><strong>Com perfil:</strong> o pedido vai para o agente daquele perfil. Perfil é só roteamento: nada repete de vídeo anterior sem você marcar.</p>
       </div>
       </div>
     </Card>}
@@ -382,33 +372,34 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
             {perfis.filter(pf=>pf.estilo_ativo!==false).map(pf=><option key={pf.id} value={pf.id}>{pf.nome} · {pf.estilo_nome} · {pf.agente_nome}{pf.padrao?' (padrão)':''}</option>)}
           </select></Field>
         </div>
-        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={escolherEstilo} aoUsarExemplo={usarExemplo}/>
-        <p className="help">{perfilSel?`Com perfil: vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}, e pode repetir elementos escolhidos de vídeos desse perfil.`:'Sem perfil: vídeo novo, sem referência de vídeo anterior, seguindo só a skill do estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
+        <LinhaEstilosInfo estilos={estilosInfo} selecionado={estilo} aoEscolher={escolherEstilo}/>
+        <p className="help">{perfilSel?`Com perfil: vai para ${perfilSel.agente_nome}, agente do perfil ${perfilSel.nome}. Nada repete sem você marcar.`:'Sem perfil: vídeo novo, sem referência de vídeo anterior, seguindo só a skill do estilo escolhido.'}{estiloSel?.descricao?` ${estiloSel.descricao}`:''}</p>
         <Field label={estilo==='roblox-e-se'?'Título: pergunta curta':estilo==='animacao-pixel-art'?'Ideia em uma frase (obrigatória)':'Ideia do vídeo'}><textarea className="textarea" name="ideia" rows={3} maxLength={500} required value={ideia} onChange={e=>setIdeia(e.target.value)} placeholder={estilo==='animacao-pixel-art'?'Um gato que queria ser astronauta':estilo==='roblox-e-se'?'E se a vida tivesse lag?':'Conte a ideia do vídeo neste estilo em uma frase'}/></Field>
         <Field label={estilo==='roblox-e-se'?'Prompt: regra absurda, onde piora e a virada':'Roteiro (opcional, vazio o agente escreve)'}><textarea className="textarea" name="roteiro" rows={6} maxLength={20000} value={roteiro} onChange={e=>setRoteiro(e.target.value)} placeholder={estilo==='roblox-e-se'?'Conte a regra, como ela piora no dia a dia e qual é a virada no final.':'Pode ser corrido ou com marcações. Se deixar vazio, o agente monta a partir da ideia.'}/></Field>
         {estiloSel?.campos?.length?<>
           <div className="notice"><ShieldCheck size={19}/><span>{estilo==='roblox-e-se'?'Vertical 1080x1920, legenda palavra por palavra, capa, título e descrição. Você aprova o roteiro e a prévia antes do render final.':(estiloSel.descricao+' Só a ideia é obrigatória. Você aprova o roteiro e a prévia no painel, final só depois do seu pode. Custo esperado zero.')}</span></div>
           <div className="form-grid" key={estiloSel.id}>{estiloSel.campos.map(c=><Field key={c.nome} label={c.rotulo}>
             {c.tipo==='textarea'?<textarea className="textarea" name={c.nome} rows={3} defaultValue={String(c.padrao??'')}/>
-            :c.tipo==='selecao'?<select className="select" name={c.nome} defaultValue={String(c.padrao??'')}>{(c.opcoes||[]).map(o=><option key={o} value={o}>{o==='rapido'?'Rápido':'Normal'}</option>)}</select>
-            :<input className="input" name={c.nome} type={c.tipo==='numero'?'number':c.tipo==='cor'?'color':'text'} min={c.minimo} max={c.maximo} defaultValue={String(c.padrao??'')}/>}
+            :c.tipo==='selecao'?<select className="select" name={c.nome} defaultValue={String(c.padrao??'')}><option value="">A skill decide</option>{(c.opcoes||[]).map(o=><option key={o} value={o}>{o==='rapido'?'Rápido':o==='normal'?'Normal':o}</option>)}</select>
+            :<input className="input" name={c.nome} type={c.tipo==='numero'?'number':c.tipo==='cor'?'color':'text'} min={c.minimo} max={c.maximo} placeholder={c.tipo==='numero'?'A skill decide':undefined} defaultValue={String(c.padrao??'')}/>}
           </Field>)}</div>
         </>:null}
-        <div className="notice" style={{display:'block'}}><b>Vozes do vídeo</b><p className="help">Analise o roteiro para separar narrador e cada personagem com fala. Piper é local e gratuito. ElevenLabs cobra por caractere, teto de US$ 1 por vídeo. A mesma voz pode ser reaproveitada.</p>
+        <div className="notice" style={{display:'block'}}><b>Vozes do vídeo</b><p className="help">Sem escolha, vale a voz padrão da skill. Para trocar, analise o roteiro e escolha ElevenLabs com voz brasileira para o narrador e cada personagem. ElevenLabs cobra por caractere, teto de US$ 1 por vídeo. A mesma voz pode ser reaproveitada.</p>
         <Button type="button" size="sm" onClick={e=>analisarVozes((e.currentTarget as HTMLElement).closest('form') as HTMLFormElement)}>Analisar vozes do roteiro</Button>
         {vozesAviso&&<p className="help">{vozesAviso}</p>}<p className="help">Só aparecem aqui as vozes que estão na biblioteca da conta do ElevenLabs, em My Voices. Para usar uma voz nova, adicione ela lá primeiro, na conta do ElevenLabs; depois ela aparece nesta lista do painel.</p>{vozesLista.length<=1&&<p className="help"><b>Lista vazia ou curta?</b> Confira se as vozes foram adicionadas em My Voices na conta do ElevenLabs e se a chave inteira está salva em Configurações.</p>}
         {elencoVoz.map((x,i)=><div key={i} className="form-grid" style={{marginTop:10}}>
           <Field label={`Papel${x.falas?` · ${x.falas} fala(s) · ${x.caracteres||0} caracteres`:''}`}><input className="input" value={x.papel} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,papel:e.target.value}:y))}/></Field>
-          <Field label="Provedor"><select className="select" value={x.voz_provedor} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,voz_provedor:e.target.value}:y))}><option value="piper">Piper local gratuito</option><option value="elevenlabs">ElevenLabs</option></select></Field>
+          <Field label="Provedor"><select className="select" value={x.voz_provedor} onChange={e=>setElencoVoz(el=>el.map((y,j)=>j===i?{...y,voz_provedor:e.target.value}:y))}><option value="">A skill decide (voz padrão dela)</option><option value="elevenlabs">ElevenLabs</option><option value="piper">Piper local gratuito</option></select></Field>
           {x.voz_provedor==='elevenlabs'&&<Field label="Voz ElevenLabs"><select className="select" value={x.voz_id} onChange={e=>{const v=vozesLista.find(v=>v.id===e.target.value);setElencoVoz(el=>el.map((y,j)=>j===i?{...y,voz_id:e.target.value,voz_nome:v?.nome||''}:y))}}><option value="">Escolha uma voz</option>{vozesLista.map(v=><option key={v.id} value={v.id}>{v.nome}{v.idioma?` · ${v.idioma}`:''}</option>)}</select></Field>}
           {x.voz_provedor==='elevenlabs'&&vozesLista.find(v=>v.id===x.voz_id)?.preview_url&&<audio controls preload="none" src={vozesLista.find(v=>v.id===x.voz_id)?.preview_url} style={{width:'100%'}}/>}
         </div>)}
-        <div className="kpi-bar" style={{marginTop:10}}><Button type="button" size="sm" onClick={()=>setElencoVoz(el=>[...el,{papel:'Personagem '+(el.length),tipo:'personagem',falas:0,caracteres:0,voz_provedor:'piper',voz_id:'',voz_nome:''}])}>Adicionar papel</Button>
+        <div className="kpi-bar" style={{marginTop:10}}><Button type="button" size="sm" onClick={()=>setElencoVoz(el=>[...el,{papel:'Personagem '+(el.length),tipo:'personagem',falas:0,caracteres:0,voz_provedor:'',voz_id:'',voz_nome:''}])}>Adicionar papel</Button>
         <span className="badge">Custo estimado ElevenLabs: US$ {custoVozes.toFixed(4).replace('.',',')}</span>{custoVozes>1&&<span className="badge err">Acima do teto de US$ 1 por vídeo</span>}</div>
         <label className="help" style={{display:'block',marginTop:8}}><input type="checkbox" checked={vozFallback} onChange={e=>setVozFallback(e.target.checked)}/> Se a ElevenLabs falhar, pode usar Piper declarando no status</label>
         <input type="hidden" name="voz_elenco" value={JSON.stringify(elencoVoz.map(x=>({...x,voz_fallback_piper:vozFallback?'sim':''})))}/>
-        <input type="hidden" name="voz_provedor" value={elencoVoz[0]?.voz_provedor||'piper'}/><input type="hidden" name="voz_id" value={elencoVoz[0]?.voz_id||''}/><input type="hidden" name="voz_nome" value={elencoVoz[0]?.voz_nome||''}/><input type="hidden" name="voz_fallback_piper" value={vozFallback?'1':''}/>
+        <input type="hidden" name="voz_provedor" value={elencoVoz[0]?.voz_provedor||''}/><input type="hidden" name="voz_id" value={elencoVoz[0]?.voz_id||''}/><input type="hidden" name="voz_nome" value={elencoVoz[0]?.voz_nome||''}/><input type="hidden" name="voz_fallback_piper" value={vozFallback?'1':''}/>
         </div>
+        <Field label="Render"><select className="select" name="usar_gpu" defaultValue=""><option value="">Sem GPU (local, custo zero)</option><option value="com">Com GPU (mais rápido, custo controlado)</option></select></Field>
         <Button variant="primary" type="submit" className="main-action"><Sparkles size={17}/> Pedir vídeo</Button>
       </form>
     </Card>
@@ -416,14 +407,14 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
 
   {secao==='perfis'&&<>
     {cabecalho('Perfis e agentes','Cada usuário tem estilo próprio e cada perfil tem um agente dedicado, sem misturar contas.',<Button variant="primary" onClick={()=>document.getElementById('novo-perfil')?.scrollIntoView({behavior:'smooth'})}><Plus size={16}/> Novo perfil</Button>)}
-    {perfis.length===0?vazio('Nenhum perfil ainda','Crie um perfil para salvar estilo, elenco, cores e regras de uma conta.','Criar perfil','perfis')
+    {perfis.length===0?vazio('Nenhum perfil ainda','Crie um perfil para rotear pedidos de uma conta para o agente da skill.','Criar perfil','perfis')
     :<div className="profile-grid">{perfis.map(pf=><Card key={pf.id} className="section profile-card">
       <div className="profile-icon"><UserRound size={22}/></div><h2>{pf.nome}</h2>
       <p className="hint profile-style-row"><span>{pf.estilo_nome}{pf.estilo_ativo===false?' · estilo pausado':''}</span><BotaoInfoEstilo estilo={infoEstilo(pf.estilo)}/></p>
       <dl className="details-list"><div><dt>Usuário</dt><dd>{pf.usuario_id}</dd></div><div><dt>Agente</dt><dd>{pf.agente_nome}</dd></div>{pf.padrao&&<div><dt>Uso</dt><dd>Perfil padrão</dd></div>}</dl>
       <Button onClick={()=>{escolherPerfil(pf.id);ir('novo')}}>Criar vídeo neste perfil</Button>
     </Card>)}</div>}
-    <Card className="section form-card" ><div id="novo-perfil"><h2>Novo perfil com agente próprio</h2><p className="hint">Criar o perfil já cria o agente dedicado dele, com modelo e regras próprios.</p></div>
+    <Card className="section form-card" ><div id="novo-perfil"><h2>Novo perfil com agente próprio</h2><p className="hint">Perfil é só roteamento: nome, estilo e agente dedicado. Nada de modelo ou regra nossa por cima da skill.</p></div>
       <form onSubmit={criarPerfil}>
         {eu?.admin&&<Field label="Usuário dono do perfil"><select className="select" name="usuario_id" defaultValue={eu.login}>
           <option value={eu.login}>Admin ({eu.login})</option>{usuarios.map(u=><option key={u.login} value={u.login}>{u.nome} ({u.login})</option>)}
@@ -432,24 +423,8 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
           <Field label="Nome do perfil"><input className="input" name="nome" maxLength={120} required placeholder="Roblox conta 2"/></Field>
           <Field label="Nome do agente deste perfil"><input className="input" name="agente_nome" maxLength={120} placeholder="Agente Roblox conta 2"/></Field>
           <Field label="Estilo"><select className="select" name="estilo" key={estilos.length} defaultValue="roblox-e-se">{estilos.map(e=><option key={e.id} value={e.id}>{e.nome}</option>)}</select></Field>
-          <Field label="Duração alvo (30 a 55 segundos)"><input className="input" type="number" name="duracao_alvo_s" min={30} max={55} defaultValue={40}/></Field>
-          <Field label="Cor principal"><input className="input" type="color" name="cor_primaria" defaultValue="#7c3aed"/></Field>
-          <Field label="Cor de apoio"><input className="input" type="color" name="cor_secundaria" defaultValue="#22e58a"/></Field>
-          <Field label="Nome do canal"><input className="input" name="nome_canal" maxLength={120}/></Field>
-          <Field label="Palavra do comentário"><input className="input" name="palavra_comentario" maxLength={40}/></Field>
-          <Field label="Voz"><input className="input" name="voz" maxLength={120} defaultValue="gratuita aprovada"/></Field>
-          <Field label="Ritmo"><select className="select" name="ritmo" defaultValue="rapido"><option value="rapido">Rápido</option><option value="normal">Normal</option></select></Field>
         </div>
         <LinhaEstilosInfo estilos={estilosInfo}/>
-        <Field label="Instruções do agente"><textarea className="textarea" name="agente_instrucoes" rows={3} maxLength={5000} placeholder="Vazio: o sistema monta pelo perfil."/></Field>
-        <Field label="Elenco ou alterações"><textarea className="textarea" name="elenco" rows={3} maxLength={1000}/></Field>
-        <div className="form-grid">
-          <Field label="Legenda"><input className="input" name="legenda" maxLength={500} defaultValue="palavra por palavra dentro da tela"/></Field>
-          <Field label="Capa"><input className="input" name="capa" maxLength={500}/></Field>
-        </div>
-        <Field label="Descrição"><textarea className="textarea" name="descricao" rows={2} maxLength={2000}/></Field>
-        <Field label="Regras próprias do perfil"><textarea className="textarea" name="regras" rows={3} maxLength={2000}/></Field>
-        <Field label="Observações"><textarea className="textarea" name="observacoes" rows={2} maxLength={2000}/></Field>
         <Button variant="primary" type="submit" className="main-action"><Plus size={16}/> Criar perfil e agente</Button>
       </form>
     </Card>

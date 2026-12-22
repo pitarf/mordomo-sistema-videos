@@ -13,11 +13,11 @@ class TestPixelArt(unittest.TestCase):
         self.assertEqual(pixel["nome"], "Animação Pixel Art")
         self.assertTrue(pixel["aprovacao"])
         campos = {c["nome"]: c for c in pixel["campos"]}
-        self.assertEqual(campos["duracao_alvo_s"]["padrao"], 30)
+        self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
         self.assertIn("palavra_comentario", campos)
         self.assertIn("observacoes", campos)
         self.assertIn("Pixel Art", regra_estilo("animacao-pixel-art"))
-        self.assertIn("se reprova", regra_estilo("animacao-pixel-art", "qa"))
+        self.assertEqual(regra_estilo("animacao-pixel-art", "qa"), "")
 
     def test_perfil_e_pedido_so_ideia(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,7 +38,7 @@ class TestPixelArt(unittest.TestCase):
             self.assertEqual(pedido["perfil_nome"], "Pixel Art teste Rafael")
             self.assertEqual(pedido["agente_nome"],
                              "Agente Pixel Art teste Rafael")
-            self.assertEqual(pedido["extras"]["duracao_alvo_s"], 30)
+            self.assertNotIn("duracao_alvo_s", pedido["extras"])
             self.assertEqual(pedido["extras"]["palavra_comentario"], "LUA")
 
 if __name__ == "__main__":

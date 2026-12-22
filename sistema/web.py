@@ -61,7 +61,7 @@ def hora_brt(iso) -> str:
     return brt.strftime("%d/%m %H:%M BRT")
 
 
-CAMPOS_ROBLOX = ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
+CAMPOS_ROBLOX = ("duracao_alvo_s", "formato", "cor_primaria", "cor_secundaria",
                  "nome_canal", "elenco", "palavra_comentario", "voz",
                  "ritmo", "observacoes", "foco_simulacao", "regra_cidade",
                  "personagem", "usar_gpu", "voz_provedor", "voz_id",
@@ -1788,11 +1788,6 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         'por enquanto.</p>')
                     mandar = "".join(f"<li>{esc(x)}</li>"
                                      for x in ins.get("mandar") or [])
-                    agente = "".join(f"<li>{esc(x)}</li>"
-                                     for x in ins.get("agente") or [])
-                    dicas = "".join(f"<li>{esc(x)}</li>"
-                                    for x in ins.get("dicas") or [])
-                    prompt = esc(ins.get("exemplo_prompt") or "")
                     cartoes.append(f"""
 <article class="cartao" id="skill-{esc(s['id'])}">
 <h2>{esc(s['nome'])}{'' if s['ativo'] else ' (pausado)'}</h2>
@@ -1800,17 +1795,13 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
 {midia}
 {gerar}
 <h3>O que é a skill</h3><p>{esc(ins.get('resumo') or s['descricao'])}</p>
-<h3>Como fazer o vídeo</h3><ol>{mandar}</ol>
-<h3>O que o agente faz</h3><ul>{agente}</ul>
-<h3>Instruções e dicas</h3><ul>{dicas}</ul>
+<h3>Como pedir</h3><ol>{mandar}</ol>
 <p class="suave">{esc(ins.get('aprovacao') or '')} {esc(ins.get('custo') or '')}</p>
-<h3>Prompt de referência</h3>
-<pre class="info-estilo-prompt">{prompt}</pre>
 </article>""")
                 conteudo = f"""
 <h1>Galeria de skills</h1>
-<p class="suave">Cada skill com sua prévia em vídeo, o que ela é, como
-fazer o vídeo, instruções e prompt de referência. A prévia oficial é o
+<p class="suave">Cada skill com sua prévia em vídeo, o que ela é e como
+pedir: ideia, duração e formato opcionais. A prévia oficial é o
 vídeo gerado na instalação; enquanto não é confirmada, aparece a
 prova/teste registrada, dizendo isso. Gerar nessa skill já abre o pedido
 com o estilo escolhido.</p>

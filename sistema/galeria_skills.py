@@ -317,7 +317,7 @@ def salvar_previa(pasta_dados: str, estilo_id: str, dados: bytes,
 
 
 def listar_galeria(pasta_dados: str) -> list[dict]:
-    """As 13 skills com instruções, prompt de referência e prévia."""
+    """As skills com info simples de como pedir e prévia."""
     saida = []
     for estilo in listar_estilos_info():
         saida.append({**estilo, **info_previa(pasta_dados, estilo["id"])})

@@ -23,12 +23,11 @@ class TestTresEstilos(unittest.TestCase):
             self.assertEqual(estilo["nome"], nome)
             self.assertTrue(estilo["aprovacao"])
             campos = {c["nome"]: c for c in estilo["campos"]}
-            self.assertEqual(campos["duracao_alvo_s"]["padrao"], duracao)
+            self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
             self.assertIn(campo, campos)
             self.assertIn("aguardando_roteiro", regra_estilo(estilo_id))
-            self.assertIn("se reprova", regra_estilo(estilo_id, "qa"))
+            self.assertEqual(regra_estilo(estilo_id, "qa"), "")
             self.assertTrue(instrucoes_estilo(estilo_id)["mandar"])
-        self.assertIn("1,5s a 2s", regra_estilo("palito-a4-acolhedor"))
 
     def test_perfil_e_pedido_de_prova(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -45,7 +44,7 @@ class TestTresEstilos(unittest.TestCase):
                     admin=True, extras={"palavra_comentario": palavra})
                 self.assertEqual(pedido["status"], "na_fila")
                 self.assertEqual(pedido["estilo"], estilo_id)
-                self.assertEqual(pedido["extras"]["duracao_alvo_s"], duracao)
+                self.assertNotIn("duracao_alvo_s", pedido["extras"])
                 self.assertEqual(pedido["extras"]["palavra_comentario"], palavra)
 
 if __name__ == "__main__":

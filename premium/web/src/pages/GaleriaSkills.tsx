@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Clapperboard, Copy, Play, Sparkles, Upload } from 'lucide-react'
+import { Clapperboard, Play, Sparkles, Upload } from 'lucide-react'
 import { Button, Card } from '../components/ui'
 import type { EstiloInfo } from '../components/InfoEstilo'
 
@@ -34,12 +34,6 @@ async function api(path: string) {
   return d
 }
 
-const ideiaDoExemplo = (exemplo: string) => {
-  const linha = exemplo.split('\n').find((l) =>
-    /^(IDEIA(\/T[IÍ]TULO)?|T[IÍ]TULO)\s*:/i.test(l.trim()))
-  return linha ? linha.replace(/^[^:]+:\s*/, '').trim().slice(0, 500) : ''
-}
-
 export default function GaleriaSkills({ aoGerar }: {
   aoGerar: (inicial: NovoPedidoInicial) => void
 }) {
@@ -48,7 +42,6 @@ export default function GaleriaSkills({ aoGerar }: {
   const [admin, setAdmin] = useState(false)
   const [aberta, setAberta] = useState<string>('')
   const [erro, setErro] = useState('')
-  const [copiado, setCopiado] = useState(false)
   const [origem, setOrigem] = useState(
     'Vídeo gerado na instalação da skill')
   const [enviando, setEnviando] = useState(false)
@@ -78,19 +71,18 @@ export default function GaleriaSkills({ aoGerar }: {
       .sort((a, b) => Number(b.padrao || false) - Number(a.padrao || false))
       .find((p) => p.estilo === estiloId && p.estilo_ativo !== false)
 
-  const gerar = (skill: SkillGaleria, exemplo?: string) => {
+  const gerar = (skill: SkillGaleria) => {
     if (skill.ativo === false) return
     aoGerar({
       estilo: skill.id,
       perfilId: perfilDaSkill(skill.id)?.id || '',
-      ideia: exemplo ? ideiaDoExemplo(exemplo) : '',
-      roteiro: exemplo || '',
+      ideia: '',
+      roteiro: '',
     })
   }
 
   const abrir = (id: string) => {
     setAberta(id)
-    setCopiado(false)
     requestAnimationFrame(() =>
       detalheRef.current?.scrollIntoView({ behavior: 'smooth' }))
   }
@@ -125,8 +117,8 @@ export default function GaleriaSkills({ aoGerar }: {
       <div className="page-head">
         <div>
           <h1>Galeria de skills</h1>
-          <p>Cada skill com sua prévia em vídeo, o que ela é, como
-            fazer o vídeo, instruções e prompt de referência. A prévia
+          <p>Cada skill com sua prévia em vídeo, o que ela é e como
+            pedir: ideia, duração e formato opcionais. O agente segue cada skill do jeito dela. A prévia
             oficial é o vídeo gerado na instalação da skill; enquanto
             ela não é confirmada, a galeria mostra a prova/teste
             registrada, dizendo isso. Gerar nessa skill já abre o
@@ -260,44 +252,15 @@ export default function GaleriaSkills({ aoGerar }: {
                 <p>{ins.resumo || detalhe.descricao}</p>
               </section>
               <section>
-                <h3>Como fazer o vídeo</h3>
+                <h3>Como pedir</h3>
                 <ol>{(ins.mandar || []).map((x) =>
                   <li key={x}>{x}</li>)}</ol>
               </section>
               <section>
-                <h3>O que o agente faz</h3>
-                <ul>{(ins.agente || []).map((x) =>
-                  <li key={x}>{x}</li>)}</ul>
-              </section>
-              <section>
-                <h3>Instruções e dicas</h3>
-                <ul>{(ins.dicas || []).map((x) =>
-                  <li key={x}>{x}</li>)}</ul>
+                <h3>Aprovação e custo</h3>
                 {ins.aprovacao && <p>{ins.aprovacao}</p>}
                 {ins.custo && <p>{ins.custo}</p>}
               </section>
-              {ins.exemplo_prompt && (
-                <section>
-                  <h3>Prompt de referência (copiar e adaptar)</h3>
-                  <div className="galeria-acoes">
-                    <Button variant="ghost" onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(
-                          ins.exemplo_prompt!)
-                        setCopiado(true)
-                      } catch { setCopiado(false) }
-                    }}>
-                      <Copy size={16} aria-hidden="true" />
-                      {copiado ? 'Copiado' : 'Copiar exemplo'}</Button>
-                    <Button variant="ghost"
-                      disabled={detalhe.ativo === false}
-                      onClick={() => gerar(detalhe, ins.exemplo_prompt)}>
-                      Usar como base no formulário</Button>
-                  </div>
-                  <pre className="info-estilo-prompt">
-                    {ins.exemplo_prompt}</pre>
-                </section>
-              )}
             </div>
           </div>
         </Card>

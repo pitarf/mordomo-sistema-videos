@@ -66,7 +66,8 @@ class TestFilaAgente(unittest.TestCase):
             "na_fila": 1, "ativos": 0, "agentes_gerando": 0, "aguardando": 0,
             "precisa_atencao": 0,
             "recados_nao_lidos": {"muse-rafael": 0, "muse-matheus": 0,
-                                  "rafael": 0, "matheus": 0}})
+                                  "rafael": 0, "matheus": 0},
+            "recados_atrasados": []})
         self.assertEqual(self.fila.cancelar(p["id"])["status"], "cancelado")
         q = self.fila.criar("pedido ativo")
         self.fila.claim_proximo()
@@ -74,15 +75,14 @@ class TestFilaAgente(unittest.TestCase):
             self.fila.cancelar(q["id"])
 
     def test_roblox_extras_padrao_e_validacao(self):
+        # Sem escolha, nada é injetado: a skill decide.
         p = self.fila.criar("E se a vida tivesse lag?",
                             "regra absurda, piora e virada",
                             estilo="roblox-e-se", extras={})
         self.assertEqual(p["estilo"], "roblox-e-se")
-        self.assertEqual(p["extras"]["duracao_alvo_s"], 40)
-        self.assertEqual(p["extras"]["cor_primaria"], "#7c3aed")
-        self.assertEqual(p["extras"]["cor_secundaria"], "#22e58a")
-        self.assertEqual(p["extras"]["ritmo"], "rapido")
-        self.assertIn("Mamis_Lag", p["extras"]["elenco"])
+        for chave in ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
+                      "ritmo", "elenco", "voz_provedor", "voz_elenco"):
+            self.assertNotIn(chave, p["extras"])
         with self.assertRaises(ValueError):
             self.fila.criar("E se?", estilo="roblox-e-se",
                             extras={"duracao_alvo_s": 90})
@@ -131,7 +131,7 @@ class TestFilaAgente(unittest.TestCase):
                             perfil_id="roblox-conta-1")
         self.assertEqual(p["estilo"], "roblox-e-se")
         self.assertEqual(p["perfil_nome"], "Roblox conta 1")
-        self.assertIn("regras", p["perfil"]["modelo"])
+        self.assertEqual(p["perfil"]["modelo"], {})
         conta2 = self.fila.criar_perfil(
             "Roblox conta 2", "roblox-e-se",
             {"cor_primaria": "#ff0000", "elenco": "elenco da conta dois",
@@ -139,10 +139,10 @@ class TestFilaAgente(unittest.TestCase):
         q = self.fila.criar("E se o Wi-Fi caísse?",
                             perfil_id=conta2["id"])
         self.assertEqual(q["perfil_nome"], "Roblox conta 2")
-        self.assertEqual(q["extras"]["cor_primaria"], "#ff0000")
-        self.assertEqual(q["extras"]["elenco"], "elenco da conta dois")
-        self.assertEqual(q["perfil"]["modelo"]["regras"],
-                         "modelo próprio da conta dois")
+        # Perfil é só roteamento: modelo não entra no pedido.
+        self.assertNotIn("cor_primaria", q["extras"])
+        self.assertNotIn("elenco", q["extras"])
+        self.assertEqual(q["perfil"]["modelo"], {})
         with self.assertRaises(ValueError):
             self.fila.criar("E se?", perfil_id="nao-existe")
 
@@ -235,7 +235,7 @@ class TestMultiUsuarioAgentePorPerfil(unittest.TestCase):
                                  perfil_id=p1["id"], usuario_id="conta1")
         self.assertEqual(pedido["usuario_id"], "conta1")
         self.assertEqual(pedido["agente_nome"], p1["agente_nome"])
-        self.assertIn("conta um", pedido["agente_instrucoes"])
+        self.assertIn("Roblox conta 1 do usuário", pedido["agente_instrucoes"])
         claim = self.fila.claim_proximo()
         self.assertEqual(claim["agente_nome"], p1["agente_nome"])
         self.assertEqual(claim["perfil"]["agente_nome"], p1["agente_nome"])
