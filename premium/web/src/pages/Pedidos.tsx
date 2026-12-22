@@ -97,6 +97,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const [estilosSel,setEstilosSel]=useState<string[]>(()=>lerRota().estilos??[])
  const [perfisSel,setPerfisSel]=useState<string[]>(()=>lerRota().perfis??[])
  const [pastasAbertas,setPastasAbertas]=useState(false)
+ const [tutorialAberto,setTutorialAberto]=useState(false)
  const pastasRef=useRef<HTMLDivElement>(null)
  const [filtroAtencao,setFiltroAtencao]=useState(sessionStorage.getItem('mordomo-atencao')||'todos')
  const [filtroPrioridade,setFiltroPrioridade]=useState(sessionStorage.getItem('mordomo-prioridade')||'todas')
@@ -346,7 +347,14 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
   {secao==='novo'&&<>
     {cabecalho('Novo vídeo','Primeiro o estilo, que é obrigatório. Depois a ideia. Perfil é opcional.')}
     <div className="guided"><span className="current">1. Estilo (obrigatório)</span><span>2. Ideia</span><span>3. Vozes</span><span>4. Aprovar roteiro</span><span>5. Aprovar prévia</span><span>6. Baixar final</span></div>
-    <Card className="section tutorial" aria-label="Como funciona">
+    <div className="tutorial-linha">
+      <p className="help">Estilo é obrigatório. Sem perfil = vídeo novo, sem referência anterior.</p>
+      <button type="button" className="tutorial-botao" aria-expanded={tutorialAberto} aria-controls="tutorial-novo-video" onClick={()=>setTutorialAberto(!tutorialAberto)}>
+        {tutorialAberto?'Fechar tutorial':'Tutorial: como funciona'}
+      </button>
+    </div>
+    {tutorialAberto&&<Card className="section tutorial" aria-label="Como funciona">
+      <div id="tutorial-novo-video">
       <h2>Como funciona</h2>
       <ol className="tutorial-passos">
         <li><strong>Escolha o estilo (obrigatório).</strong> O estilo define a skill que monta o vídeo: desenho, ritmo, legenda e jeito de contar.</li>
@@ -360,7 +368,8 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
         <p><strong>Sem perfil:</strong> vídeo novo, sem referência de vídeo anterior. Ele segue só a skill do estilo escolhido, do zero.</p>
         <p><strong>Com perfil:</strong> o pedido vai para o agente daquele perfil e pode repetir elementos escolhidos de vídeos dele, como elenco, cores e voz. Nada repete sem você marcar.</p>
       </div>
-    </Card>
+      </div>
+    </Card>}
     <Card className="section form-card">
       <form onSubmit={enviar}>
         <div className="form-grid">

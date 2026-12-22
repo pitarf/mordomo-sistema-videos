@@ -489,3 +489,10 @@ input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold);vertical-
 .tutorial-perfil p{margin:0;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;color:var(--muted);line-height:1.55}
 .tutorial-perfil strong{color:var(--gold2)}
 @media(max-width:640px){.tutorial-perfil{grid-template-columns:1fr}}
+
+/* Tutorial recolhível: fechado por padrão, mobile primeiro */
+.tutorial-linha{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.tutorial-linha .help{margin:0;flex:1;min-width:220px}
+.tutorial-botao{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(217,169,79,.5);background:var(--gold-dim);color:var(--gold2);font-weight:750;cursor:pointer;white-space:nowrap}
+.tutorial-botao:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:640px){.tutorial-botao{width:100%}}
