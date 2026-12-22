@@ -47,7 +47,7 @@ export default function App(){
   <nav className="main-nav" aria-label="Abas principais">{nav.map(({id,rotulo,Icon})=><button key={id} className={`navitem ${tela===id||(id==='novo'&&tela==='gerador')?'active':''}`} onClick={()=>{if(id==='novo')setNovoInicial(undefined);ir(id)}} aria-current={tela===id?'page':undefined}><Icon size={19}/><span>{rotulo}</span></button>)}</nav>
   <div className="spacer"/><div className="foot"><div className="rowflex" style={{justifyContent:'space-between'}}><span>{dados.nome||dados.usuario} ({dados.usuario}){dados.admin?' · admin':''}<br/>mordomo.digital</span>
   <Button variant="ghost" size="sm" aria-label="Sair" onClick={async()=>{await post('/api/logout',new FormData());setDados(null)}}><LogOut size={16}/></Button></div>
-  <p style={{margin:'10px 0 0'}}><a href="/classico">Painel clássico</a></p></div></aside>
+</div></aside>
   <main className="main">
   {['visao','videos','perfis','usuarios','configuracoes','recados'].includes(tela)&&<Pedidos secao={tela as any} ir={ir}/>}
   {tela==='galeria'&&<GaleriaSkills aoGerar={(inicial)=>{setNovoInicial(inicial);setNovoChave(c=>c+1);setCriacao('agente');setTela('novo');navegar({tela:'novo',criacao:'agente'});window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})}}/>}

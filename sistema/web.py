@@ -419,21 +419,39 @@ class Painel:
                 return valor
 
             def _premium(self, rota):
+                # Layout antigo não é fallback (Rafael, 2026-12-22):
+                # dist ilegível é erro específico, nunca tela clássica.
                 dist = os.path.join(RAIZ, "premium", "web", "dist")
                 if rota.startswith("/assets/"):
                     nome = os.path.basename(rota)
                     caminho = os.path.join(dist, "assets", nome)
-                    if os.path.exists(caminho):
-                        tipo = ("text/css" if nome.endswith(".css") else
-                                "text/javascript")
+                    try:
                         with open(caminho, "rb") as f:
-                            return self._enviar(f.read(), tipo)
-                    return self._enviar("não encontrado", codigo=404)
+                            dados = f.read()
+                    except FileNotFoundError:
+                        return self._enviar(
+                            "arquivo do painel novo não encontrado: "
+                            + nome, codigo=404)
+                    except OSError as e:
+                        return self._enviar(
+                            "painel novo ilegível para o serviço "
+                            f"({nome}: {e.strerror or e}); confira a "
+                            "permissão de premium/, premium/web/ e dist/",
+                            codigo=503)
+                    tipo = ("text/css" if nome.endswith(".css") else
+                            "text/javascript")
+                    return self._enviar(dados, tipo)
                 indice = os.path.join(dist, "index.html")
-                if os.path.exists(indice):
+                try:
                     with open(indice, "rb") as f:
                         return self._enviar(f.read())
-                return None
+                except OSError as e:
+                    return self._enviar(
+                        "painel novo indisponível: não consegui ler "
+                        "premium/web/dist/index.html "
+                        f"({e.strerror or e}); confira a permissão de "
+                        "premium/, premium/web/ e dist/ para o usuário "
+                        "do serviço.", codigo=503)
 
             def _api_dashboard(self):
                 levas = painel.banco.listar_levas()
@@ -576,17 +594,31 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     with open(caminho, "rb") as f:
                         return self._enviar(f.read(), tipo)
                 if rota.startswith("/assets/") or rota in ("/", "/login"):
-                    premium = self._premium(rota)
-                    if premium is not None:
-                        return premium
-                if rota == "/login":
-                    return self._enviar(self._pagina("Entrar", """
-<div class="cartao" style="max-width:420px;margin:60px auto">
-<h2>Entrar</h2><form method="post" action="/login">
-<label>Usuário</label><input name="usuario" autocomplete="username">
-<label>Senha</label><input name="senha" type="password" autocomplete="current-password">
-<button>Entrar</button></form>
-<p><a href="/recuperar-senha">Esqueci minha senha</a></p></div>"""))
+                    return self._premium(rota)
+                # Rotas do layout antigo redirecionam pro equivalente
+                # novo (Rafael, 2026-12-22). Arquivo/API seguem abaixo.
+                redireciona = {
+                    "/classico": "/#/visao",
+                    "/pedidos": "/#/novo/agente",
+                    "/galeria-skills": "/#/galeria",
+                    "/recados": "/#/recados",
+                    "/conector": "/#/configuracoes",
+                    "/editor-lote": "/#/lote",
+                    "/biblioteca": "/#/videos",
+                    "/usuarios": "/#/usuarios",
+                }
+                if rota in redireciona:
+                    return self._redir(redireciona[rota])
+                m = re.fullmatch(r"/leva/[\w-]+", rota)
+                if m:
+                    return self._redir("/#/videos")
+                m = re.fullmatch(r"/video/([\w-]+)", rota)
+                if m:
+                    return self._redir(f"/#/videos/{m.group(1)}")
+                m = re.fullmatch(r"/editor-lote/[\w-]+", rota)
+                if m and rota not in ("/editor-lote/instagram",
+                                      "/editor-lote/garimpo"):
+                    return self._redir("/#/lote")
                 if rota == "/recuperar-senha":
                     token = (parse_qs(urlparse(self.path).query)
                              .get("token") or [""])[0]
@@ -694,59 +726,31 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                 if not self._logado():
                     return self._redir("/login")
                 if not self._admin() and not (
-                        rota in ("/pedidos", "/galeria-skills") or
                         rota.startswith("/pedido-arquivo/") or
                         rota.startswith("/galeria-skill/")):
-                    return self._redir("/pedidos")
-                if rota == "/usuarios":
-                    return self._usuarios()
-                if rota in ("/", "/classico"):
-                    return self._levas()
-                if rota == "/biblioteca":
-                    return self._biblioteca()
-                if rota == "/galeria-skills":
-                    return self._galeria_skills()
+                    return self._redir("/#/novo/agente")
                 m = re.fullmatch(r"/galeria-skill/([\w-]+)/video", rota)
                 if m:
                     return self._video_galeria(m.group(1))
                 m = re.fullmatch(r"/galeria-skill/([\w-]+)/poster", rota)
                 if m:
                     return self._poster_galeria(m.group(1))
-                if rota == "/pedidos":
-                    return self._pedidos()
-                if rota == "/recados":
-                    return self._recados()
-                if rota == "/conector":
-                    if not self._admin():
-                        return self._redir("/pedidos")
-                    return self._conector()
                 m = re.fullmatch(r"/pedido-arquivo/([\w-]+)/(video|folha|previa|capa)", rota)
                 if m:
                     return self._arquivo_pedido(m.group(1), m.group(2))
-                m = re.fullmatch(r"/leva/([\w-]+)", rota)
-                if m:
-                    return self._leva(m.group(1))
                 m = re.fullmatch(r"/leva/([\w-]+)/zip", rota)
                 if m:
                     return self._zip_leva(m.group(1))
-                if rota == "/editor-lote":
-                    return self._editor_lote()
                 if rota == "/editor-lote/instagram":
                     return self._instagram()
                 if rota == "/editor-lote/garimpo":
                     return self._garimpo()
-                m = re.fullmatch(r"/editor-lote/([\w-]+)", rota)
-                if m:
-                    return self._lote(m.group(1))
                 m = re.fullmatch(r"/editor-lote/([\w-]+)/zip", rota)
                 if m:
                     return self._zip_lote(m.group(1))
                 m = re.fullmatch(r"/lote-arquivo/([\w-]+)/(antes|depois|final|descricao|variante-\d+)", rota)
                 if m:
                     return self._arquivo_lote(m.group(1), m.group(2))
-                m = re.fullmatch(r"/video/([\w-]+)", rota)
-                if m:
-                    return self._video(m.group(1))
                 m = re.fullmatch(r"/arquivo/([\w-]+)/(\d+)", rota)
                 if m:
                     return self._arquivo(m.group(1), int(m.group(2)))

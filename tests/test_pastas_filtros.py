@@ -63,37 +63,54 @@ class TestPastasFiltros(unittest.TestCase):
         self.assertEqual(resp.status, 200)
         return corpo
 
-    def test_classico_pastas_e_contagem(self):
-        html = self._get("/pedidos")
-        self.assertIn("Pedidos por pasta", html)
-        self.assertIn("Todos os vídeos <b>2</b>", html)
-        self.assertIn("Short Roblox E se", html)
-        self.assertIn("Animação Pixel Art", html)
-        self.assertIn("Buscar por título ou palavra", html)
-        self.assertIn("Precisa de atenção", html)
-        self.assertIn("Prioridade", html)
-        self.assertIn("Data de criação", html)
-        self.assertIn("<b>2</b> de 2 vídeo(s)", html)
+    def _redir(self, rota):
+        conn = http.client.HTTPConnection("127.0.0.1", self.porta)
+        conn.request("GET", rota, headers={"Cookie": self.cookie})
+        resp = conn.getresponse(); resp.read()
+        destino = resp.getheader("Location")
+        conn.close()
+        self.assertEqual(resp.status, 303)
+        return destino
 
-    def test_classico_filtros_combinam(self):
-        html = self._get("/pedidos?q=PATINETE&estilo=roblox-e-se"
-                         f"&perfil={self.pf1['id']}&etapa=na_fila"
-                         "&data=hoje&prioridade=normal&atencao=ok")
-        self.assertIn("patinete voasse", html)
-        self.assertNotIn("gato astronauta</h3>", html)
-        self.assertIn("<b>1</b> de 2 vídeo(s)", html)
-        self.assertIn("Limpar filtros", html)
+    def test_layout_antigo_redireciona_pro_novo(self):
+        # Rafael 2026-12-22: layout antigo não continua.
+        esperado = {
+            "/classico": "/#/visao",
+            "/pedidos": "/#/novo/agente",
+            "/galeria-skills": "/#/galeria",
+            "/recados": "/#/recados",
+            "/conector": "/#/configuracoes",
+            "/editor-lote": "/#/lote",
+            "/biblioteca": "/#/videos",
+            "/usuarios": "/#/usuarios",
+            "/leva/abc": "/#/videos",
+            "/video/abc123": "/#/videos/abc123",
+        }
+        for rota, destino in esperado.items():
+            self.assertEqual(self._redir(rota), destino, rota)
+        html = self._get("/")
+        self.assertIn("Mordomo", html)
+        self.assertNotIn("Levas de vídeos", html)
 
     def test_premium_pastas_filtros(self):
         tsx = (RAIZ / "premium/web/src/pages/Pedidos.tsx").read_text()
         css = (RAIZ / "premium/web/src/styles.css").read_text()
-        for trecho in ("Pastas por estilo e perfil", "pastasEstilo",
-                       "pastasPerfil", "Limpar filtros",
+        rota = (RAIZ / "premium/web/src/rota.ts").read_text()
+        app = (RAIZ / "premium/web/src/App.tsx").read_text()
+        for trecho in ("pastas-painel", "pastasEstilo", "pastasPerfil",
+                       'type="checkbox"', "Todos os vídeos",
+                       "precisa atenção", "Limpar filtro",
                        "Só precisa de atenção", "Só prioridade alta",
-                       "Últimos 7 dias", "folder-group", "breadcrumb"):
+                       "Últimos 7 dias", "folder-group"):
             self.assertIn(trecho, tsx)
-        self.assertIn(".folder-grid", css)
-        self.assertIn("@media(max-width:640px){.folder-grid", css)
+        self.assertNotIn("folder-grid", tsx)
+        self.assertNotIn("Painel clássico", app)
+        self.assertIn(".pastas-painel", css)
+        self.assertIn("min-height:44px", css)
+        # URL do filtro multi e link antigo de pasta.
+        self.assertIn("estilos", rota)
+        self.assertIn("perfis", rota)
+        self.assertIn("pasta", rota)
 
 
 if __name__ == "__main__":
