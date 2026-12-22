@@ -87,7 +87,7 @@ BASE = os.environ.get("MORDOMO_URL", "https://mordomo.digital").rstrip("/")
 
 # Versão do kit. Sobe junto com KIT_VERSAO em sistema/kit_backend.py no
 # servidor. O painel admin mostra publicada x reportada e avisa atraso.
-VERSAO_KIT = "2026-12-22.4"
+VERSAO_KIT = "2026-12-22.5"
 
 
 def token() -> str:
@@ -279,17 +279,31 @@ def _via_relay(caminho, dados, arquivos):
                                   "/api/worker/kit/manifest") else "POST"
     corpo = json.dumps({"caminho": caminho, "dados": dados,
                         "metodo": metodo}).encode()
-    pedido = urllib.request.Request(url, data=corpo, headers={
-        "Content-Type": "application/json",
-        "X-Worker-Token": token(),
-        "X-Mordomo-Identidade": identidade_opcional(),
-    })
-    try:
-        with urllib.request.urlopen(pedido, timeout=45) as resp:
-            return json.loads(resp.read().decode() or "{}")
-    except urllib.error.HTTPError as erro:
-        detalhe = erro.read().decode(errors="replace")[:300]
-        raise SystemExit(f"Relay respondeu {erro.code}: {detalhe}")
+    # Relay também atravessa o túnel da conta: uma tentativa só cai na
+    # mesma janela TLS. Retry espaçado com jitter, sem duplicar (mesma
+    # chave de idempotência nos dados). Erro de rede/5xx devolve None
+    # para o chamador seguir no direto; 4xx é erro limpo e sobe.
+    espera = 2
+    for tentativa in range(1, 4):
+        try:
+            pedido = urllib.request.Request(url, data=corpo, headers={
+                "Content-Type": "application/json",
+                "X-Worker-Token": token(),
+                "X-Mordomo-Identidade": identidade_opcional(),
+            })
+            with urllib.request.urlopen(pedido, timeout=45) as resp:
+                return json.loads(resp.read().decode() or "{}")
+        except urllib.error.HTTPError as erro:
+            detalhe = erro.read().decode(errors="replace")[:300]
+            if erro.code < 500:
+                raise SystemExit(f"Relay respondeu {erro.code}: {detalhe}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                http.client.HTTPException, ssl.SSLError, OSError):
+            pass
+        if tentativa < 3:
+            time.sleep(espera_com_jitter(espera))
+            espera = min(30, espera * 2)
+    return None
 
 
 def assinar_caixa_emergencia(mensagem):
@@ -315,6 +329,12 @@ def chamar(caminho, dados=None, arquivos=None, com_token=True,
            tentativas=None, timeout=None, antes_de_repetir=None):
     restante = _circuito_bloqueia()
     if restante:
+        # Circuito aberto era o furo: despacho desistia sem nem tentar o
+        # relay, e a fila ficava sem leitura na janela TLS. Relay primeiro.
+        via = _via_relay(caminho, dados, arquivos)
+        if via is not None:
+            _circuito_registrar(True)
+            return via
         sys.exit(
             f"Circuito aberto: a saída para o mordomo caiu várias vezes "
             f"seguidas. Esperando {restante:.0f}s antes de sondar de "
@@ -384,6 +404,13 @@ def chamar(caminho, dados=None, arquivos=None, com_token=True,
         except (urllib.error.URLError, TimeoutError, ConnectionError,
                 http.client.HTTPException, ssl.SSLError, OSError) as e:
             ultimo_motivo = _motivo_erro(e)
+        if tentativa == 2 and tentativas > 2:
+            # Direto caindo em janela TLS: não espera esgotar 8 tentativas
+            # para trocar de caminho. Relay cedo, mesma idempotência.
+            via = _via_relay(caminho, dados, arquivos)
+            if via is not None:
+                _circuito_registrar(True)
+                return via
         if tentativa >= tentativas:
             break
         if antes_de_repetir is not None:

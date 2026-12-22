@@ -11,10 +11,13 @@ const ROTAS_POST = [
   /^\/api\/worker\/claim$/,
   /^\/api\/worker\/recados$/,
   /^\/api\/worker\/recados\/listar$/,
-  /^\/api\/worker\/recados\/[a-z0-9]+\/responder$/,
+  /^\/api\/worker\/recados\/[a-z0-9]+\/(responder|ler)$/,
+  /^\/api\/worker\/grade$/,
+  /^\/api\/worker\/vozes\/listar$/,
+  /^\/api\/worker\/kit\/versao$/,
   /^\/api\/worker\/comandos$/,
   /^\/api\/worker\/comandos\/listar$/,
-  /^\/api\/worker\/pedidos\/[a-z0-9]+\/(status|erro|solicitacao)$/,
+  /^\/api\/worker\/pedidos\/[a-z0-9]+\/(status|erro|solicitacao|evento|voz|vozes-papeis)$/,
 ];
 const ROTAS_GET = [/^\/api\/worker\/kit\/manifest$/, /^\/api\/fila-agente\/resumo$/];
 const MAX_BYTES = 256 * 1024;
