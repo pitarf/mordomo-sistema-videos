@@ -513,6 +513,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
     <form onSubmit={e=>elAcao('salvar',e)}><Field label="Chave da ElevenLabs (campo de senha, write-only)"><input className="input" name="chave" type="password" required autoComplete="off" placeholder="Cole a chave inteira, 51 caracteres"/></Field>
     <Button variant="primary" type="submit">Salvar chave no servidor</Button></form>
     <div className="kpi-bar" style={{marginTop:12}}><Button type="button" onClick={()=>elAcao('testar')}>Testar conexão (lista vozes, sem gerar áudio)</Button>
+    <Button type="button" onClick={async()=>{setElMsg('Buscando vozes no ElevenLabs…');try{const r=await fetch('/api/vozes',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.erro||'Erro ao listar vozes');const lista=d.vozes||d.elevenlabs||[];setElMsg(`${lista.length} voz(es) encontrada(s): ${lista.map((v:any)=>v.nome||v.name).join(', ')}`)}catch(e:any){setElMsg(e.message)}}}>Listar vozes do ElevenLabs</Button>
     <Button type="button" variant="ghost" onClick={()=>{if(confirm('Remover a chave do servidor?'))elAcao('remover')}}>Remover chave</Button></div>
     {elMsg&&<p className="help" role="status">{elMsg}</p>}
     </Card>
