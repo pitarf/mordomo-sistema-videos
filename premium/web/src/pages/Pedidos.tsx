@@ -78,7 +78,7 @@ function separarIdeia(ideia:string,roteiro=''):{titulo:string;partes:ParteIdeia[
 const tituloCurto=(ideia:string)=>separarIdeia(ideia).titulo
 const tituloCard=(ideia:string)=>resumoEvento(tituloCurto(ideia),52)
 
-export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any)=>void;inicial?:NovoPedidoInicial}){
+export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any,videoId?:string)=>void;inicial?:NovoPedidoInicial}){
  const [pedidos,setPedidos]=useState<Pedido[]>([]);const [recados,setRecados]=useState<Recado[]>([])
  const [estilos,setEstilos]=useState<Estilo[]>([]);const [estilosInfo,setEstilosInfo]=useState<EstiloInfo[]>([]);const [perfis,setPerfis]=useState<Perfil[]>([])
  const [usuarios,setUsuarios]=useState<Usuario[]>([]);const [eu,setEu]=useState<Usuario|null>(null);const [monitor,setMonitor]=useState<Monitoramento|null>(null)
@@ -114,7 +114,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  useEffect(()=>{const t=setInterval(()=>carregarRef.current(),5000);return()=>clearInterval(t)},[])
  useEffect(()=>{const t=setInterval(()=>setAgoraTick(Date.now()),1000);return()=>clearInterval(t)},[])
  const limparFormulario=()=>{setEstilo('');setPerfilId('');setIdeia('');setRoteiro('');setPapeisVoz([{papel:'Narrador',tipo:'narrador',falas:0,caracteres:0,voz_provedor:'',voz_id:'',voz_nome:''}]);setVozFallback(false);setTutorialAberto(false)}
- const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();limparFormulario();setMsg('Pedido criado e já entrou na fila. Formulário limpo para o próximo.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true);navegar({tela:'videos',videoId:d.pedido.id})}else ir('videos')}catch(x:any){setMsg(x.message)}}
+ const enviar=async(e:any)=>{e.preventDefault();const form=e.currentTarget;setMsg('Enviando seu pedido…');try{const d=await api('/api/pedidos',{method:'POST',body:new FormData(form)});form.reset();limparFormulario();setMsg('Pedido criado e já entrou na fila. Formulário limpo para o próximo.');await carregar();if(d.pedido?.id){setSelecionadoId(d.pedido.id);setDetalheAberto(true);ir('videos',d.pedido.id);window.scrollTo({top:0,behavior:'instant' as ScrollBehavior})}else ir('videos')}catch(x:any){setMsg(x.message)}}
  const estiloSel=estilos.find(e=>e.id===estilo);const perfilSel=perfis.find(p=>p.id===perfilId)
  const infoEstilo=(id?:string)=>estilosInfo.find(e=>e.id===id)||estilos.find(e=>e.id===id)
  const escolherPerfil=(id:string)=>{setPerfilId(id);const pf=perfis.find(p=>p.id===id);if(pf)setEstilo(pf.estilo)}
@@ -167,7 +167,7 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
  const visiveis=filtrados
  const selecionado=detalheAberto?pedidos.find(p=>p.id===selecionadoId):(pedidos.find(p=>p.id===selecionadoId)||pedidos.find(esperando)||visiveis[0])
  const aguardando=pedidos.filter(esperando);const prontos=pedidos.filter(p=>p.status==='pronto')
- const abrir=(p:Pedido)=>{setSelecionadoId(p.id);setDetalheAberto(true);navegar({tela:'videos',videoId:p.id});if(secao!=='videos')ir('videos');window.scrollTo({top:0,behavior:'smooth'})}
+ const abrir=(p:Pedido)=>{setSelecionadoId(p.id);setDetalheAberto(true);if(secao!=='videos')ir('videos',p.id);else navegar({tela:'videos',videoId:p.id});window.scrollTo({top:0,behavior:'smooth'})}
  const voltarGrade=()=>{setDetalheAberto(false);navegar({tela:'videos',estilos:estilosSel,perfis:perfisSel})}
  const cabecalho=(titulo:string,sub:string,acao?:any)=><div className="topbar"><div><h1>{titulo}</h1><p className="sub">{sub}</p></div>{acao}</div>
  const vazio=(titulo:string,texto:string,botao:string,destino:any)=><Card className="empty"><Inbox size={34}/><h2>{titulo}</h2><p>{texto}</p><Button variant="primary" onClick={()=>ir(destino)}><Plus size={16}/>{botao}</Button></Card>

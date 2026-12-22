@@ -23,7 +23,7 @@ export default function App(){
  const trocarCriacao=(aba:'agente'|'automatico')=>{setCriacao(aba);navegar({tela:'novo',criacao:aba})}
  // URL é a fonte do lugar: recarregar, colar link e voltar/avançar
  // do navegador caem na mesma tela, pasta ou vídeo.
- const ir=(t:Tela)=>{setTela(t);navegar(t==='novo'?{tela:t,criacao}:{tela:t})}
+ const ir=(t:Tela,videoId?:string)=>{setTela(t);navegar(t==='novo'?{tela:t,criacao}:videoId?{tela:t,videoId}:{tela:t})}
  useEffect(()=>{const aoMudar=()=>{const r=lerRota();setTela(r.tela as Tela);if(r.criacao)setCriacao(r.criacao)};addEventListener('hashchange',aoMudar);return()=>removeEventListener('hashchange',aoMudar)},[])
  const carregar=async()=>{try{const d=await api('/api/dashboard');setDados(d);if(!sel&&d.videos[0])setSel(d.videos[d.videos.length-1].id)}catch{setDados(null)}finally{setCarregando(false)}}
  useEffect(()=>{carregar()},[])
