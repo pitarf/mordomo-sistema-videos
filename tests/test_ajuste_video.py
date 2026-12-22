@@ -44,6 +44,25 @@ class TestAjusteVideo(unittest.TestCase):
         self.assertIn("última cena mais lenta",
                       claim["instrucao_ajuste"])
 
+    def test_ajuste_pendente_e_historico_no_publico(self):
+        p = self.fila.criar("porta de giz",
+                            estilo="palito-a1-preto-e-branco")
+        self.fila.atualizar(p["id"], status="na_fila", previa="previa.mp4",
+                            resposta_etapa="previa:aprovar")
+        atualizado = self.fila.pedir_ajuste_video(
+            p["id"], "mostrar o semáforo", "admin", True)
+        self.assertTrue(atualizado["ajuste_video"]["pendente"])
+        self.assertEqual(atualizado["ajuste_video"]["estado"], "enviada")
+        self.assertEqual(
+            atualizado["ajuste_video"]["historico"][0]["texto"],
+            "mostrar o semáforo")
+        self.fila.atualizar_solicitacao(p["id"], "concluida")
+        concluido = self.fila.publico(self.fila.obter(p["id"]))
+        self.assertFalse(concluido["ajuste_video"]["pendente"])
+        self.assertEqual(
+            concluido["ajuste_video"]["historico"][0]["texto"],
+            "mostrar o semáforo")
+
     def test_ajuste_final_pronto_etapa_final(self):
         p = self.fila.criar("vídeo pronto",
                             estilo="palito-a1-preto-e-branco")

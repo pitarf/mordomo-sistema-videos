@@ -1593,6 +1593,29 @@ class FilaAgente:
         saida["solicitacoes"] = self.listar_solicitacoes(pedido["id"])
         saida["solicitacao_atual"] = (saida["solicitacoes"][0]
                                       if saida["solicitacoes"] else None)
+        # Estado visível do ajuste deste vídeo: enquanto a solicitação
+        # estiver aberta, o front mostra o texto enviado e não reabre
+        # a caixa vazia. Histórico fica nas solicitações, sem apagar.
+        ajustes = [s for s in saida["solicitacoes"]
+                   if s.get("decisao") == "pedir_ajuste"]
+        ultimo_ajuste = ajustes[0] if ajustes else None
+        ajuste_pendente = bool(
+            ultimo_ajuste and ultimo_ajuste.get("estado") in
+            ("enviada", "recebida", "lida", "em_execucao"))
+        if saida.get("ajuste_video"):
+            saida["ajuste_video"].update({
+                "pendente": ajuste_pendente,
+                "estado": (ultimo_ajuste or {}).get("estado") or "",
+                "estado_rotulo": (ultimo_ajuste or {}).get(
+                    "estado_rotulo") or "",
+                "historico": [{
+                    "texto": s.get("texto") or "",
+                    "pedido_em": s.get("criado_em") or "",
+                    "pedido_por": s.get("quem") or "",
+                    "estado": s.get("estado") or "",
+                    "estado_rotulo": s.get("estado_rotulo") or "",
+                } for s in ajustes],
+            })
         sol = saida["solicitacao_atual"]
         if sol and pedido.get("status") == "na_fila" and sol.get("etapa"):
             # Resposta antiga gravou só a decisão; a solicitação sabe a
