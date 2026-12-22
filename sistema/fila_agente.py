@@ -177,6 +177,11 @@ def etapa_exibicao(pedido: dict) -> dict:
             indice = 3
             rotulo = "Ajuste de prévia · aguardando agente"
             proximo = "O agente corrige a prévia e sobe de novo."
+        elif resposta == "final:pedir_ajuste":
+            indice = 5
+            rotulo = "Ajuste do final · aguardando agente"
+            proximo = ("O agente corrige só este vídeo, passa pelo QA "
+                       "e sobe a nova versão.")
         elif decisao == "aprovar" and etapa_resp == "autorizacao":
             indice = 3
             rotulo = "Autorizado · aguardando agente"
@@ -1457,6 +1462,29 @@ class FilaAgente:
             "seguida do jeito dela, sem adaptar ao nosso padrão. "
             "Duração, formato e vozes só valem se estiverem "
             "escolhidos nos extras deste pedido.")
+        # Ajuste pedido neste vídeo: escopo só deste pedido, nunca
+        # aprendizado ou regra nova da skill.
+        etapa_resp, _, decisao_resp = (pedido.get("resposta_etapa")
+                                       or "").partition(":")
+        if decisao_resp == "pedir_ajuste" and \
+                (pedido.get("resposta_texto") or "").strip():
+            saida["ajuste_video"] = {
+                "etapa": etapa_resp,
+                "texto": pedido["resposta_texto"],
+                "pedido_em": pedido.get("resposta_em") or "",
+                "pedido_por": pedido.get("resposta_por") or "",
+            }
+            saida["instrucao_ajuste"] = (
+                "Ajuste pedido só para este vídeo, sem mudar a skill "
+                "nem os próximos vídeos e sem virar aprendizado ou "
+                f"regra: {pedido['resposta_texto']}. "
+                "Corrija só o que foi pedido, seguindo a skill do "
+                "jeito dela. A nova versão passa pelo Agente QA "
+                "Vídeos antes de subir; nada publicar sem o dono "
+                "ouvir. Custo separado por vídeo.")
+        else:
+            saida["ajuste_video"] = None
+            saida["instrucao_ajuste"] = ""
         saida["usuario_id"] = pedido.get("usuario_id") or "admin"
         saida["agente_nome"] = pedido.get("agente_nome") or \
             (perfil or {}).get("agente_nome", "")
@@ -2104,6 +2132,66 @@ class FilaAgente:
               "da fila, na frente de pedido novo, sem interromper o "
               "que já está gerando. Retome conforme a resposta "
               "registrada, sem pular QA.",
+            tipo="status", referencia=pedido_id)
+        return atualizado
+
+    def pedir_ajuste_video(self, pedido_id: str, texto: str,
+                           usuario_id: str, admin: bool = False):
+        """Ajuste só deste vídeo, com prévia ou final já existente.
+
+        Vale para prévia aguardando resposta, prévia aprovada na fila
+        do final e final pronto. Não muda a skill nem os próximos:
+        o texto vai escopado neste pedido, na solicitação, no evento
+        da linha do tempo e na instrução do claim.
+        """
+        texto = (texto or "").strip()
+        if not texto:
+            raise ValueError("Escreva o ajuste pedido neste vídeo.")
+        if len(texto) > 2000:
+            raise ValueError("Ajuste até 2000 caracteres.")
+        pedido = self.obter(pedido_id)
+        if not pedido or (not admin and
+                          (pedido.get("usuario_id") or "admin")
+                          != usuario_id):
+            return None
+        if not pedido.get("previa") and not pedido.get("arquivo"):
+            raise ValueError(
+                "Ainda não há prévia nem final neste vídeo para ajustar.")
+        if pedido["status"] in STATUS_ATIVOS:
+            raise ValueError(
+                "O agente está gerando agora. Espere esta etapa "
+                "terminar para pedir ajuste neste vídeo.")
+        if pedido["status"] in ("cancelado", "aguardando_roteiro",
+                                "aguardando_autorizacao"):
+            raise ValueError(
+                "Este vídeo não está em etapa de ajuste de prévia/final.")
+        etapa = "final" if pedido.get("arquivo") else "previa"
+        self.registrar_solicitacao(pedido_id, etapa, "pedir_ajuste",
+                                   texto, usuario_id)
+        atualizado = self.atualizar(
+            pedido_id, status="na_fila",
+            mensagem=(f"Ajuste pedido neste vídeo ({etapa}): "
+                      f"{texto[:500]}"),
+            prioridade=PRIORIDADE_RETORNO, fila_desde=agora(),
+            prioridade_motivo="ajuste",
+            resposta_etapa=f"{etapa}:pedir_ajuste",
+            resposta_texto=texto, resposta_em=agora(),
+            resposta_por=usuario_id)
+        self.registrar_evento(
+            pedido_id, "resposta_usuario",
+            f"Ajuste pedido neste vídeo, só nele: {texto}",
+            quem=usuario_id, atualizar_sinal=False)
+        self.enviar_recado(
+            "rafael", "muse-matheus",
+            f"Ajuste neste vídeo ({etapa}): {pedido_id}",
+            f"O usuário {usuario_id} pediu ajuste só neste vídeo "
+            f"{pedido_id}, etapa {etapa}: {texto} "
+            "Escopo fechado: vale só para este pedido, não muda a "
+            "skill, não vira aprendizado nem regra para os próximos. "
+            "Pedido de volta à fila com prioridade para o agente "
+            "dedicado. Nova versão só sobe com APROVADO do Agente "
+            "QA Vídeos, nada publicar sem o dono ouvir, custo "
+            "separado por vídeo.",
             tipo="status", referencia=pedido_id)
         return atualizado
 

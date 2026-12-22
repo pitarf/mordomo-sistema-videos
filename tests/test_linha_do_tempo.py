@@ -125,8 +125,8 @@ class TestLinhaDoTempo(unittest.TestCase):
         worker = ler("agente-worker", "worker.py")
         self.assertIn('"evento"', worker)
         self.assertIn("qa_reprovou", worker)
-        self.assertIn("2026-12-22.2", worker)
-        self.assertIn("2026-12-22.2",
+        self.assertIn("2026-12-22.3", worker)
+        self.assertIn("2026-12-22.3",
                       ler("sistema", "kit_backend.py"))
 
     def test_descricao_sem_hora_a_mao_e_corte_limpo(self):

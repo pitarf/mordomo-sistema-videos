@@ -136,3 +136,16 @@ retry dele trabalhar, sem loop manual por fora.
 
 Rick está pausado e intocado: não gerar, não testar, não reativar e
 não mexer em `kit/agente-rick/AGENTE.md` sem decisão nova do dono.
+
+## Ajuste só deste vídeo
+
+No detalhe do pedido, com prévia ou final, o usuário pode pedir ajuste
+na caixa "Pedir ajuste neste vídeo". O pedido volta à fila com
+prioridade e o claim traz `ajuste_video` e `instrucao_ajuste` com o
+texto exato dele.
+
+Escopo fechado: o ajuste vale só para aquele pedido. Não muda a skill,
+não vira aprendizado nem regra para os próximos vídeos. Corrija só o
+que foi pedido, seguindo a skill do jeito dela. A nova versão passa
+pelo Agente QA Vídeos antes de subir, nada publicar sem o dono ouvir e
+custo separado por vídeo continua.

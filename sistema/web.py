@@ -822,7 +822,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     if not self._admin() and rota not in (
                             "/api/pedidos", "/api/perfis", "/api/dashboard",
                             "/api/me", "/api/vozes/analisar") and not re.fullmatch(
-                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder)", rota):
+                            r"/api/pedidos/[\w-]+/(cancelar|autorizacao|responder|ajuste)", rota):
                         return self._json({"erro": "só o admin"}, 403)
                     if rota == "/api/pedidos":
                         usuario = self._usuario()
@@ -1001,6 +1001,20 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             return self._json({"erro": str(e)}, 400)
                         if not pedido:
                             return self._json({"erro": "pedido não encontrado"}, 404)
+                        return self._json({"pedido": pedido})
+
+                    m = re.fullmatch(r"/api/pedidos/([\w-]+)/ajuste", rota)
+                    if m:
+                        usuario = self._usuario()
+                        try:
+                            pedido = painel.pedidos.pedir_ajuste_video(
+                                m.group(1), form.get("texto", ""),
+                                usuario["login"], usuario["admin"])
+                        except ValueError as e:
+                            return self._json({"erro": str(e)}, 400)
+                        if not pedido:
+                            return self._json(
+                                {"erro": "pedido não encontrado"}, 404)
                         return self._json({"pedido": pedido})
                     m = re.fullmatch(r"/api/pedidos/([\w-]+)/prioridade",
                                      rota)
