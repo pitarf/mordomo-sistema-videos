@@ -340,15 +340,15 @@ def caixa_video(cfg: dict, largura_fonte: int, altura_fonte: int) -> dict:
     topo = int(H * 0.225) if (cfg["perfil"] or cfg["headline"]) \
         else int(H * 0.04)
     caixa_h = H - topo - int(H * 0.03)
-    escala = min(W / max(2, largura_fonte), caixa_h / max(2, altura_fonte))
-    escala *= cfg["zoom"] / 100.0
+    escala = (W / max(2, largura_fonte)) * (cfg["zoom"] / 100.0)
     escala_w = max(2, int(largura_fonte * escala) // 2 * 2)
     escala_h = max(2, int(altura_fonte * escala) // 2 * 2)
     w = min(escala_w, W)
     h = min(escala_h, caixa_h)
     corte_x = int((escala_w - w) * cfg["pos_x"] / 100) // 2 * 2
     corte_y = int((escala_h - h) * cfg["pos_y"] / 100) // 2 * 2
-    return {"x": (W - w) // 2, "y": topo, "w": w, "h": h, "topo": topo,
+    y_centro = topo + max(0, (caixa_h - h) // 2)
+    return {"x": (W - w) // 2, "y": y_centro, "w": w, "h": h, "topo": topo,
             "escala_w": escala_w, "escala_h": escala_h,
             "corte_x": corte_x, "corte_y": corte_y}
 
