@@ -370,6 +370,38 @@ class GarimpoOficial:
             "status": "disponível" if disponivel else "sem url de vídeo na RapidAPI",
         }
 
+    def buscar_por_links(self, links_texto):
+        self._exigir_config()
+        if len(self.rapidapi_key or "") < 20:
+            raise ErroGarimpo("Importação por links exige GARIMPO_RAPIDAPI_KEY configurada.", 503)
+        codigos = []
+        for linha in (links_texto or "").splitlines():
+            m = re.search(r"instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", linha.strip())
+            if m and m.group(1) not in codigos:
+                codigos.append(m.group(1))
+        if not codigos:
+            raise ErroGarimpo("Nenhum link válido do Instagram encontrado (/reel/ ou /p/).")
+        headers = {
+            "x-rapidapi-key": self.rapidapi_key,
+            "x-rapidapi-host": RAPIDAPI_HOST,
+            "User-Agent": "Mozilla/5.0",
+        }
+        videos = []
+        for code in codigos[:MAX_RESULTADOS]:
+            q = urllib.parse.urlencode({"code_or_id": code})
+            url = f"https://{RAPIDAPI_HOST}/postinfo/?{q}"
+            try:
+                st, _h, br = self._abrir(url, headers, 10)
+                dados = self._json_rapidapi(br, st)
+                item = (dados.get("data") or {}).get("items")
+                alvo = item[0] if isinstance(item, list) and item else (dados.get("data") or dados)
+                res = self._extrair_reel_rapidapi(alvo, "links")
+                if res:
+                    videos.append(res)
+            except Exception:
+                continue
+        return {"perfil": "links", "nome": "Links importados", "videos": videos}
+
     @staticmethod
     def _resultados_do_item(item, usuario):
         filhos = ((item.get("children") or {}).get("data") or [])

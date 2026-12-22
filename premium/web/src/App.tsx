@@ -137,6 +137,8 @@ function Gerador({dados,video,setSel,recarregar}:any){
 }
 function Garimpo({recarregar,abrir,irUpload}:any){
  const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
+ const [linksTexto,setLinksTexto]=useState('')
+ const importarLinks=async()=>{if(!linksTexto.trim())return;setOcupado(true);setEstado('Baixando vídeos dos links…');setResumo(null);try{const fd=new FormData();fd.append('links',linksTexto);const d=await post('/api/garimpo/links',fd);setResumo({importados:d.importados||0,falhas:d.falhas||[]});setEstado(`${d.importados} vídeo(s) importado(s) dos links.`);await recarregar();if(!d.falhas?.length)abrir(d.lote_id)}catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
  const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])
   try{const fd=new FormData();fd.append('perfil',perfil);const d=await post('/api/garimpo/buscar',fd);setBusca(d);setSel(d.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id));setEstado(`${d.videos.length} vídeo(s) encontrado(s) para @${d.perfil}.`)}
   catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
@@ -149,6 +151,10 @@ function Garimpo({recarregar,abrir,irUpload}:any){
  <p className="hint">API oficial da Meta (Business Discovery): só conta profissional pública. Conta pessoal ou privada não aparece; vídeo sem arquivo na API fica indisponível. Sem scraping nem senha.</p>
  <form onSubmit={buscar}><Field label="@perfil ou URL do perfil"><input className="input" value={perfil} onChange={e=>setPerfil(e.target.value)} placeholder="@perfil" required/></Field>
  <Button variant="primary" type="submit" disabled={ocupado} style={{marginTop:12}}>Buscar vídeos</Button></form>
+ <div style={{marginTop:14,paddingTop:12,borderTop:'1px solid var(--line)'}}>
+  <Field label="Ou cole links do Instagram (1 por linha)"><textarea className="textarea" rows={3} value={linksTexto} onChange={e=>setLinksTexto(e.target.value)} placeholder="https://www.instagram.com/reel/..."/></Field>
+  <Button type="button" disabled={ocupado||!linksTexto.trim()} onClick={importarLinks} style={{marginTop:8}}>{ocupado?'Importando…':'Importar links'}</Button>
+ </div>
  {estado&&<p className="small muted" role="status">{estado}</p>}
  {busca&&<><h3 style={{marginTop:18}}>Vídeos encontrados</h3>
  <div className="kpi-bar"><Button size="sm" type="button" onClick={()=>setSel(busca.videos.filter((v:any)=>v.disponivel).map((v:any)=>v.id))}>Selecionar todos</Button>
@@ -172,7 +178,8 @@ function EditorLote({dados,recarregar}:any){
  const [aba,setAba]=useState('Overlay');const [msg,setMsg]=useState('');const [loteId,setLoteId]=useState(dados.lotes[0]?.id||'');const [detalhe,setDetalhe]=useState<any>(null)
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [corTexto,setCorTexto]=useState('#000000');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
  const ultimoLoteSync=useRef('')
- const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff')
+ const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff');const [marcaFundo,setMarcaFundo]=useState('')
+ const [fonte,setFonte]=useState('padrao');const [espelhar,setEspelhar]=useState(false);const [modoLimpo,setModoLimpo]=useState(false)
  const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('');const [qtdArquivos,setQtdArquivos]=useState(0)
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
@@ -290,6 +297,7 @@ function EditorLote({dados,recarregar}:any){
  <Field label="Cor do texto"><input className="input" type="color" name="cor_texto" value={corTexto} onChange={e=>setCorTexto(e.target.value)}/></Field></div>
  <input type="hidden" name="remover_bordas" value="1"/></div>
  <div style={{marginTop:18,display:aba==='Título'?'block':'none'}}><Field label="Headlines · 1 linha por foto ou vídeo"><textarea className="textarea" name="headlines" rows={4} value={headline} onChange={e=>setHeadline(e.target.value)}/></Field>
+ <Field label="Fonte da headline"><select className="select" name="fonte" value={fonte} onChange={e=>setFonte(e.target.value)}><option value="padrao">Padrão (negrito)</option><option value="leve">Fina (clean)</option></select></Field>
  <input type="hidden" name="headline" value="1"/><input type="hidden" name="titulo_tamanho" value="35"/><input type="hidden" name="titulo_pos_x" value="50"/><input type="hidden" name="titulo_pos_y" value="13"/></div>
  <div style={{marginTop:18,display:aba==='Inferior'?'block':'none'}}><Field label="Texto padrão em todos"><input className="input" name="rodape" value={rodape} onChange={e=>setRodape(e.target.value)}/></Field>
  <input type="hidden" name="inferior_tamanho" value="35"/><input type="hidden" name="inferior_pos_x" value="50"/><input type="hidden" name="inferior_pos_y" value="0"/><input type="hidden" name="inferior_contorno" value="1"/></div>
@@ -304,7 +312,8 @@ function EditorLote({dados,recarregar}:any){
  <div className="grid cols2"><Field label={`Posição do @ horizontal ${marcaX}%`}><input className="input" type="range" name="marca_pos_x" min="0" max="96" value={marcaX} onChange={e=>prenderMarca(+e.target.value,marcaY)}/></Field>
  <Field label={`Posição do @ vertical ${marcaY}%`}><input className="input" type="range" name="marca_pos_y" min="0" max="96" value={marcaY} onChange={e=>prenderMarca(marcaX,+e.target.value)}/></Field></div>
  <div className="grid cols2"><Field label={`Tamanho do @ ${marcaTamanho}`}><input className="input" type="range" name="marca_tamanho" min="18" max="72" value={marcaTamanho} onChange={e=>setMarcaTamanho(+e.target.value)}/></Field>
- <Field label="Cor do @"><input className="input" type="color" name="marca_cor" value={marcaCor} onChange={e=>setMarcaCor(e.target.value)}/></Field></div>
+ <Field label="Cor do @"><input className="input" type="color" name="marca_cor" value={marcaCor} onChange={e=>setMarcaCor(e.target.value)}/></Field>
+ <Field label="Fundo do @ (opcional)"><div style={{display:'flex',gap:6}}><input className="input" type="color" name="marca_fundo" value={marcaFundo||'#000000'} onChange={e=>setMarcaFundo(e.target.value)}/><Button size="sm" type="button" onClick={()=>setMarcaFundo('')}>Limpar</Button></div></Field></div>
  <p className="small muted">Pré-definições ({dados.presets.length}/7)</p>{dados.presets.map((p:Preset)=><p key={p.id} className="rowflex"><Button size="sm" type="button" onClick={()=>{setNome(p.config.nome_perfil||nome);setArroba(p.config.arroba||arroba);setCor(p.config.cor_fundo||cor);setRodape(p.config.rodape||rodape);if(p.config.marca_dagua!==undefined)setMarcaLigada(!!p.config.marca_dagua);if(p.config.marca_pos_x!==undefined)setMarcaX(+p.config.marca_pos_x);if(p.config.marca_pos_y!==undefined)setMarcaY(+p.config.marca_pos_y);if(p.config.marca_tamanho!==undefined)setMarcaTamanho(+p.config.marca_tamanho);if(p.config.marca_cor)setMarcaCor(p.config.marca_cor)}}>{p.nome}</Button>
  <Button size="sm" variant="ghost" type="button" onClick={async()=>{await post(`/api/presets/${p.id}/apagar`,new FormData());recarregar()}}><Trash2 size={14}/></Button></p>)}
  <Button size="sm" type="button" onClick={salvarPreset}>Salvar pré-definição</Button></div>
@@ -313,6 +322,8 @@ function EditorLote({dados,recarregar}:any){
  <p className="small muted">Ao processar, o sistema transcreve o áudio real localmente, gera a descrição pelo conteúdo e queima a legenda sincronizada.</p></div>
  <div style={{marginTop:18,display:aba==='Extras'?'block':'none'}}><Field label="Canais de destino · Nome | @ | #cor | rodapé | nome"><textarea className="textarea" name="canais_destino" rows={3}/></Field>
  <Field label="Velocidade"><select className="select" name="velocidade"><option value="1.0">Normal</option><option value="1.02">1.02x</option><option value="1.05">1.05x</option></select></Field>
+ <Field label="Espelhar vídeo (inverter)"><select className="select" name="espelhar" value={espelhar?'1':'0'} onChange={e=>setEspelhar(e.target.value==='1')}><option value="0">Não</option><option value="1">Sim (inverter horizontalmente)</option></select></Field>
+ <Field label="Modo sem canvas (só limpar metadados)"><select className="select" name="modo_limpo" value={modoLimpo?'1':'0'} onChange={e=>setModoLimpo(e.target.value==='1')}><option value="0">Não (montar canvas)</option><option value="1">Sim (só limpar metadados)</option></select></Field>
  <input type="hidden" name="limpar_metadados" value="1"/></div>
  </div><Button variant="primary" type="submit" style={{marginTop:18}}><Upload size={16}/> Enviar lote e detectar bordas</Button>{msg&&<p className="small muted">{msg}</p>}
  </Card></form></div>
@@ -351,7 +362,7 @@ function EditorLote({dados,recarregar}:any){
  {!i.variantes?.length&&i.descricao_post&&<Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(i.descricao_post)}><Copy size={14}/> Copiar descrição</Button>}</div>
  {i.descricao_post&&<textarea className="textarea" readOnly rows={5} value={i.descricao_post} style={{marginTop:10}}/>}</div>)}
  <Field label="Legenda sincronizada da transcrição"><select className="select" name="legenda_sincronizada" value={legendaLigada?'1':'0'} onChange={e=>setLegendaLigada(e.target.value==='1')}><option value="1">Ligada, queimada no vídeo</option><option value="0">Desligada</option></select></Field>
- <input type="hidden" name="nome_perfil" value={nome}/><input type="hidden" name="arroba" value={arroba}/><input type="hidden" name="cor_fundo" value={cor}/><input type="hidden" name="cor_texto" value={corTexto}/><input type="hidden" name="rodape" value={rodape}/>
+ <input type="hidden" name="nome_perfil" value={nome}/><input type="hidden" name="arroba" value={arroba}/><input type="hidden" name="cor_fundo" value={cor}/><input type="hidden" name="cor_texto" value={corTexto}/><input type="hidden" name="rodape" value={rodape}/><input type="hidden" name="marca_fundo" value={marcaFundo}/><input type="hidden" name="fonte" value={fonte}/><input type="hidden" name="espelhar" value={espelhar?'1':'0'}/><input type="hidden" name="modo_limpo" value={modoLimpo?'1':'0'}/>
  <input type="hidden" name="marca_dagua" value={marcaLigada?'1':'0'}/><input type="hidden" name="marca_pos_x" value={marcaX}/><input type="hidden" name="marca_pos_y" value={marcaY}/><input type="hidden" name="marca_tamanho" value={marcaTamanho}/><input type="hidden" name="marca_cor" value={marcaCor}/>
  <input type="hidden" name="zoom" value={zoom}/><input type="hidden" name="pos_x" value={posX}/><input type="hidden" name="pos_y" value={posY}/>
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>

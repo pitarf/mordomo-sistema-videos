@@ -214,7 +214,7 @@ def _config_transcricao_do_form(banco, lote, form):
         if campo in form:
             mudancas[campo] = form.get(campo) == "1"
     for campo in ("nome_perfil", "arroba", "cor_fundo", "cor_texto",
-                  "rodape", "marca_cor", "fundo"):
+                  "rodape", "marca_cor", "marca_fundo", "fundo", "fonte"):
         if campo in form:
             mudancas[campo] = form.get(campo) or ""
     for campo in ("zoom", "pos_x", "pos_y", "marca_pos_x", "marca_pos_y",
@@ -841,7 +841,7 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                 if rota.startswith("/api/"):
                     if not self._logado():
                         return self._json({"erro":"não autenticado"}, 401)
-                    if rota in ("/api/garimpo/buscar", "/api/garimpo/importar"):
+                    if rota in ("/api/garimpo/buscar", "/api/garimpo/importar", "/api/garimpo/links"):
                         if not self._admin():
                             return self._json({"erro": "só o admin"}, 403)
                         return self._api_garimpo(rota, form)
@@ -3119,6 +3119,35 @@ de alcance ou de detecção de plataforma.</p>
 
             def _api_garimpo(self, rota, form):
                 try:
+                    if rota.endswith("/links"):
+                        busca = painel.garimpo.buscar_por_links(form.get("links", ""))
+                        cfg = normalizar_config({"arroba": "@links", "nome_perfil": "Links"})
+                        lote = painel.banco.criar_lote(cfg, usuario_id=(self._usuario() or {}).get("login", ""))
+                        pasta_lote = os.path.join(painel.pasta_dados, "lotes", lote["id"])
+                        os.makedirs(pasta_lote, exist_ok=True)
+                        importados, falhas = 0, []
+                        for v in busca["videos"]:
+                            if not v.get("disponivel"):
+                                falhas.append({"id": v["id"], "erro": v.get("status", "indisponível")})
+                                continue
+                            pasta_item = os.path.join(pasta_lote, f"item-{importados + 1:02d}")
+                            os.makedirs(pasta_item, exist_ok=True)
+                            nome = "garimpo-" + nome_seguro(v["id"], "video") + ".mp4"
+                            caminho = os.path.join(pasta_item, nome)
+                            try:
+                                painel.garimpo.baixar(v, caminho)
+                                legenda = (v["caption"] or "").strip()
+                                item = painel.banco.criar_lote_item(lote["id"], importados + 1, nome, caminho, headline=(legenda.splitlines()[0][:120] if legenda else ""), transcricao=legenda)
+                                preparar_item(painel.banco, item, cfg)
+                                importados += 1
+                            except ErroGarimpo as exc:
+                                falhas.append({"id": v["id"], "erro": str(exc)})
+                                shutil.rmtree(pasta_item, ignore_errors=True)
+                        if not importados:
+                            shutil.rmtree(pasta_lote, ignore_errors=True)
+                            painel.banco.apagar_lote(lote["id"])
+                            raise ErroGarimpo("Nenhum vídeo dos links pôde ser baixado.", 422)
+                        return self._json({"lote_id": lote["id"], "importados": importados, "falhas": falhas})
                     if rota.endswith("/buscar"):
                         busca = painel.garimpo.buscar(form.get("perfil", ""),
                                                       MAX_VIDEOS_LOTE)

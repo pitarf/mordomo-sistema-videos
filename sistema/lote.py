@@ -167,6 +167,9 @@ def config_padrao() -> dict:
         "marca_pos_y": 88,         # % da altura (arrastável no preview)
         "marca_tamanho": 34,       # referência em 1000px de largura
         "marca_cor": "#ffffff",    # cor do @ sobre foto ou vídeo
+        "marca_fundo": "",         # cor da caixa de fundo do @ (vazio = sem fundo)
+        "espelhar": False,         # inverter vídeo horizontalmente (hflip)
+        "modo_limpo": False,       # pular canvas/bordas e só limpar metadados
         "logo": "",                # caminho local da logo própria
         "logo_pos_x": 84,          # % (centro da logo)
         "logo_pos_y": 8,           # % (centro da logo)
@@ -203,7 +206,7 @@ def normalizar_config(bruto: dict | None) -> dict:
     if cfg["fundo"] not in ("cor", "imagem", "desfocado", "preencher"):
         cfg["fundo"] = "cor"
     for cor in ("cor_fundo", "cor_texto", "cor_nome", "cor_arroba",
-                "inferior_cor", "marca_cor"):
+                "inferior_cor", "marca_cor", "marca_fundo"):
         if cfg[cor] and not re.fullmatch(
                 r"[a-zA-Z]{3,20}|#[0-9a-fA-F]{6}", str(cfg[cor])):
             cfg[cor] = config_padrao()[cor]
@@ -638,10 +641,13 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
         cor_marca = cfg.get("marca_cor") or "#ffffff"
         if cor_marca.startswith("#"):
             cor_marca += "@0.92"
-        filtros.append(_drawtext(
+        dt = _drawtext(
             cfg["arroba"], tamanho, str(marca_x), str(marca_y),
             cor_marca, nome_fonte=fonte, contorno=True,
-            fundo_texto=True))
+            fundo_texto=True)
+        if cfg.get("marca_fundo"):
+            dt = dt.replace("boxcolor=black@0.55", f"boxcolor={cfg['marca_fundo']}@0.92")
+        filtros.append(dt)
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-f", "lavfi", "-i", f"color=c=black@0.0:s={W}x{H}:r=1"]
     grafos = ["[0:v]" + ",".join(filtros) + "[base0]"]
@@ -849,11 +855,23 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
     """
     cfg = normalizar_config(cfg)
     info = sondar(origem)
+    if cfg.get("modo_limpo"):
+        os.makedirs(os.path.dirname(destino) or ".", exist_ok=True)
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", origem, "-map_metadata", "-1"]
+        if cfg.get("espelhar"):
+            cmd += ["-vf", "hflip", "-c:a", "copy"]
+        else:
+            cmd += ["-c", "copy"]
+        cmd.append(destino)
+        _rodar(cmd, timeout=300)
+        return {"arquivo": destino, "caixa": {"x": 0, "y": 0, "w": info["largura"], "h": info["altura"]}}
     if crop is None and cfg["remover_bordas"]:
         crop = detectar_bordas(origem, info)
     pasta_tmp = pasta_tmp or os.path.dirname(destino)
     os.makedirs(pasta_tmp, exist_ok=True)
     grafo_base, caixa, usa_imagem = _filtro_base(cfg, crop, info)
+    if cfg.get("espelhar"):
+        grafo_base = grafo_base.replace("[base]", ",hflip[base]")
     velocidade = cfg["velocidade"]
     eh_video = info.get("tipo_midia") != "foto"
     ass_legenda = ""
