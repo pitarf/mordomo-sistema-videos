@@ -1,0 +1,10 @@
+# Pacotes Python que as skills de vídeo exigem no servidor.
+# Autorizados por Rafael em 2026-12-22. Instalados no venv
+# /var/lib/novo-sistema-videos/venv-skills pelo deploy do conector.
+moderngl
+numpy
+Pillow
+edge-tts
+kokoro-onnx
+opencv-python-headless
+faster-whisper

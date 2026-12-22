@@ -65,6 +65,12 @@ fi
 echo "backup antes do deploy:"
 bash "$ANTERIOR/deploy/conector-backup.sh" || bash "$RELEASE/deploy/conector-backup.sh"
 
+# Pacotes Python das skills (moderngl, numpy, Pillow, edge-tts,
+# kokoro-onnx, opencv-python-headless, faster-whisper) no venv
+# persistente do serviço, com prova de import. Se falhar, para aqui
+# e a release atual continua no ar.
+bash "$RELEASE/deploy/instalar-pacotes-python.sh" "$RELEASE"
+
 printf '{"atual":"%s","anterior":"%s","commit":"%s"}\n' \
   "$RELEASE" "$ANTERIOR" "$COMMIT" > "$ESTADO_DIR/deploy.json"
 ln -sfn "$RELEASE" "$ATUAL_LINK"
