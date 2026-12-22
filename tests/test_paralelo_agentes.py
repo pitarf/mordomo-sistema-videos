@@ -8,7 +8,7 @@ class TestParalelo(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.fila=FilaAgente(os.path.join(self.tmp.name,"sistema.db"),self.tmp.name)
-        self.conta2=self.fila.criar_perfil("Roblox conta 2","roblox-e-se",{"regras":"conta dois"})
+        self.conta2=self.fila.criar_perfil("Roblox conta 2","roblox-e-se")
     def tearDown(self): self.tmp.cleanup()
     def test_agentes_diferentes_em_paralelo_mesmo_agente_trava(self):
         a=self.fila.criar("conta1 primeiro",perfil_id="roblox-conta-1")
@@ -42,7 +42,7 @@ class TestParalelo(unittest.TestCase):
         self.assertTrue(publico["agente_chave"].startswith("perfil:"))
     def test_monitoramento_usuario_so_ve_os_dele(self):
         self.fila.criar_usuario("Outra","outra","senha123")
-        perfil=self.fila.criar_perfil("Roblox outra","roblox-e-se",{},usuario_id="outra")
+        perfil=self.fila.criar_perfil("Roblox outra","roblox-e-se",usuario_id="outra")
         meu=self.fila.criar("meu",perfil_id="roblox-conta-1")
         dela=self.fila.criar("dela",perfil_id=perfil["id"],usuario_id="outra")
         self.fila.claim_proximo(perfil_id="roblox-conta-1")

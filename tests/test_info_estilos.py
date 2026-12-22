@@ -33,10 +33,9 @@ class TestInstrucoesEstilos(unittest.TestCase):
             ins = estilo["instrucoes"]
             for chave in ("resumo", "mandar", "aprovacao", "custo"):
                 self.assertTrue(ins.get(chave), (estilo["id"], chave))
-            # Sem vício nosso: nada de exemplo megadetalhado.
-            for chave in ("exemplo_prompt", "exemplo_bom",
-                          "exemplo_ruim", "agente", "dicas"):
-                self.assertNotIn(chave, ins, (estilo["id"], chave))
+            # Info simples: só resumo, como pedir, aprovação e custo.
+            self.assertEqual(set(ins),
+                             {"resumo", "mandar", "aprovacao", "custo"})
         self.assertFalse(info["rick-bean-head"]["ativo"])
         self.assertIn("pausado", info["rick-bean-head"]["instrucoes"]["resumo"])
         self.assertIn("Pergunta E se",

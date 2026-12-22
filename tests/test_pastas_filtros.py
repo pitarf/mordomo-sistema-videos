@@ -21,17 +21,17 @@ class TestPastasFiltros(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp()
         cls.painel = Painel(cls.tmp)
         fila = cls.painel.pedidos
-        pf1 = fila.criar_perfil("Roblox conta 1", "roblox-e-se", {},
+        pf1 = fila.criar_perfil("Roblox conta 1", "roblox-e-se",
                                 usuario_id="rafael",
                                 agente_nome="Agente Roblox conta 1")
-        pf2 = fila.criar_perfil("Pixel teste", "animacao-pixel-art", {},
+        pf2 = fila.criar_perfil("Pixel teste", "animacao-pixel-art",
                                 usuario_id="rafael",
                                 agente_nome="Agente Pixel teste")
         fila.criar("E se o patinete voasse?", estilo="roblox-e-se",
-                   extras={"palavra_comentario": "PATINETE"},
+                   extras={},
                    perfil_id=pf1["id"], usuario_id="rafael", admin=True)
         fila.criar("Um gato astronauta", estilo="animacao-pixel-art",
-                   extras={"palavra_comentario": "LUA"},
+                   extras={},
                    perfil_id=pf2["id"], usuario_id="rafael", admin=True)
         cls.pf1 = pf1
         cls.servidor = cls.painel.servir("127.0.0.1", 0)

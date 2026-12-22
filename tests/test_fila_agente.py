@@ -80,19 +80,15 @@ class TestFilaAgente(unittest.TestCase):
                             "regra absurda, piora e virada",
                             estilo="roblox-e-se", extras={})
         self.assertEqual(p["estilo"], "roblox-e-se")
-        for chave in ("duracao_alvo_s", "cor_primaria", "cor_secundaria",
-                      "ritmo", "elenco", "voz_provedor", "voz_elenco"):
-            self.assertNotIn(chave, p["extras"])
+        self.assertEqual(p["extras"], {})
         with self.assertRaises(ValueError):
             self.fila.criar("E se?", estilo="roblox-e-se",
                             extras={"duracao_alvo_s": 90})
-        # Campo antigo nosso é ignorado, não viaja no claim.
-        antigo = self.fila.criar("E se?", estilo="roblox-e-se",
-                                 extras={"cor_primaria": "roxo",
-                                         "ritmo": "rapido",
-                                         "observacoes": "x"})
-        for chave in ("cor_primaria", "ritmo", "observacoes"):
-            self.assertNotIn(chave, antigo["extras"])
+        # Campo desconhecido não entra no pedido nem no claim.
+        desconhecido = self.fila.criar(
+            "E se?", estilo="roblox-e-se",
+            extras={"campo_que_nao_existe": "x"})
+        self.assertEqual(desconhecido["extras"], {})
 
     def test_roblox_aprovacao_previa_e_final(self):
         p = self.fila.criar("E se a vida tivesse lag?",
@@ -127,7 +123,7 @@ class TestFilaAgente(unittest.TestCase):
         self.assertIn("Roblox Corporation",
                       final["extras"]["descricao_entrega"])
 
-    def test_perfis_modelo_fixo_por_conta(self):
+    def test_perfis_roteamento_por_conta(self):
         perfis = self.fila.listar_perfis()
         self.assertEqual(perfis[0]["id"], "roblox-conta-1")
         self.assertTrue(perfis[0]["padrao"])
@@ -135,18 +131,13 @@ class TestFilaAgente(unittest.TestCase):
                             perfil_id="roblox-conta-1")
         self.assertEqual(p["estilo"], "roblox-e-se")
         self.assertEqual(p["perfil_nome"], "Roblox conta 1")
-        self.assertEqual(p["perfil"]["modelo"], {})
-        conta2 = self.fila.criar_perfil(
-            "Roblox conta 2", "roblox-e-se",
-            {"cor_primaria": "#ff0000", "elenco": "elenco da conta dois",
-             "regras": "modelo próprio da conta dois"})
+        self.assertEqual(set(p["perfil"]), {"id", "nome", "estilo", "usuario_id", "agente_nome"})
+        conta2 = self.fila.criar_perfil("Roblox conta 2", "roblox-e-se")
         q = self.fila.criar("E se o Wi-Fi caísse?",
                             perfil_id=conta2["id"])
         self.assertEqual(q["perfil_nome"], "Roblox conta 2")
-        # Perfil é só roteamento: modelo não entra no pedido.
-        self.assertNotIn("cor_primaria", q["extras"])
-        self.assertNotIn("elenco", q["extras"])
-        self.assertEqual(q["perfil"]["modelo"], {})
+        # Perfil é só roteamento: nada além da ideia entra no pedido.
+        self.assertEqual(q["extras"], {})
         with self.assertRaises(ValueError):
             self.fila.criar("E se?", perfil_id="nao-existe")
 
@@ -220,15 +211,12 @@ class TestMultiUsuarioAgentePorPerfil(unittest.TestCase):
         self.fila.criar_usuario("Conta Um", "conta1", "senha-teste-1")
         self.fila.criar_usuario("Conta Dois", "conta2", "senha-teste-2")
         p1 = self.fila.criar_perfil(
-            "Roblox conta 1 do usuário", "roblox-e-se",
-            {"regras": "modelo da conta um"}, usuario_id="conta1")
+            "Roblox conta 1 do usuário", "roblox-e-se", usuario_id="conta1")
         p2 = self.fila.criar_perfil(
-            "Outro modelo conta 2", "sen-yapardin-25d",
-            {"regras": "modelo da conta dois"}, usuario_id="conta2",
+            "Sen conta 2", "sen-yapardin-25d", usuario_id="conta2",
             agente_nome="Agente Sen conta 2")
         self.assertEqual(p1["agente_nome"],
                          "Agente Roblox conta 1 do usuário")
-        self.assertIn("nunca misture", p1["agente_instrucoes"])
         self.assertEqual(p2["agente_nome"], "Agente Sen conta 2")
         # Cada usuário vê só os perfis dele; admin vê todos.
         self.assertEqual([p["id"] for p in
@@ -276,7 +264,7 @@ class TestAutorizacaoFrontEnd(unittest.TestCase):
     def test_pergunta_para_sem_travar_e_resposta_avisa(self):
         self.fila.criar_usuario("Conta Um", "conta1", "senha-teste-1")
         perfil = self.fila.criar_perfil("Roblox conta 1 do usuário",
-                                        "roblox-e-se", {},
+                                        "roblox-e-se",
                                         usuario_id="conta1")
         p = self.fila.criar("E se a escola tivesse respawn?",
                             perfil_id=perfil["id"], usuario_id="conta1")
@@ -357,7 +345,7 @@ class TestAdministracaoUsuarios(unittest.TestCase):
 
     def _pedido(self, dono):
         perfil = self.fila.criar_perfil(
-            f"Roblox {dono}", "roblox-e-se", {}, usuario_id=dono)
+            f"Roblox {dono}", "roblox-e-se", usuario_id=dono)
         return self.fila.criar("E se teste?", perfil_id=perfil["id"],
                                usuario_id=dono)
 

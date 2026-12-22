@@ -55,8 +55,8 @@ class TestVozes(unittest.TestCase):
         self.assertEqual(papeis["Maria"]["falas"], 2)
         self.assertEqual(papeis["Vovó"]["falas"], 1)
 
-    def test_elenco_mesma_voz_e_custo_somado(self):
-        elenco = vozes.normalizar_elenco([
+    def test_papeis_mesma_voz_e_custo_somado(self):
+        papeis = vozes.normalizar_papeis([
             {"papel": "Maria", "caracteres": 1000,
              "voz_provedor": "elevenlabs", "voz_id": "abc12345",
              "voz_nome": "Ana"},
@@ -64,7 +64,7 @@ class TestVozes(unittest.TestCase):
              "voz_provedor": "elevenlabs", "voz_id": "abc12345",
              "voz_nome": "Ana"},
             {"papel": "Narrador", "caracteres": 500}])
-        est = vozes.estimativa_elenco(elenco)
+        est = vozes.estimativa_papeis(papeis)
         self.assertEqual(est["caracteres"], 2500)
         self.assertAlmostEqual(est["custo_usd"], 0.16)
 
@@ -88,28 +88,25 @@ class TestVozes(unittest.TestCase):
         self.assertGreaterEqual(len(lista["vozes"]), 1)
         self.assertTrue(lista["vozes"][0]["preview_url"])
 
-    def test_pedido_sem_escolha_nao_herda_voz_de_perfil(self):
+    def test_pedido_sem_escolha_voz_padrao_da_skill(self):
         pasta = tempfile.mkdtemp()
         fila = FilaAgente(os.path.join(pasta, "db.sqlite"), pasta)
-        perfil = fila.criar_perfil(
-            "Conta voz", "palito-b6-meme",
-            {"voz_provedor": "elevenlabs", "voz_id": "abc12345",
-             "voz_nome": "Ana"})
+        perfil = fila.criar_perfil("Conta voz", "palito-b6-meme")
         pedido = fila.criar(
             "E se caísse?", "MARIA: oi\nJOAO: olá", "palito-b6-meme",
             {}, perfil_id=perfil["id"])
-        self.assertEqual(pedido["voz"]["elenco"], [])
+        self.assertEqual(pedido["voz"]["papeis"], [])
         self.assertIn("voz padrão da skill", pedido["instrucao_voz"])
         # Escolha feita no pedido congela por papel.
         escolhido = fila.criar(
             "E se caísse?", "MARIA: oi", "palito-b6-meme",
-            {"voz_elenco": [{"papel": "Maria",
+            {"voz_papeis": [{"papel": "Maria",
                              "voz_provedor": "elevenlabs",
                              "voz_id": "abc12345", "voz_nome": "Ana",
                              "caracteres": 10}]})
-        elenco = escolhido["voz"]["elenco"]
-        self.assertEqual([i["papel"] for i in elenco], ["Maria"])
-        self.assertEqual(elenco[0]["voz_id"], "abc12345")
+        papeis = escolhido["voz"]["papeis"]
+        self.assertEqual([i["papel"] for i in papeis], ["Maria"])
+        self.assertEqual(papeis[0]["voz_id"], "abc12345")
         self.assertIn("ElevenLabs", escolhido["instrucao_voz"])
 
     def test_custo_real_soma_no_resultado(self):

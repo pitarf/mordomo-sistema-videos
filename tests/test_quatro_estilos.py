@@ -6,30 +6,23 @@ from sistema.estilos import listar_estilos, regra_estilo, instrucoes_estilo
 from sistema.fila_agente import FilaAgente
 
 CASOS = [
-    ("palito-a1-preto-e-branco", "Palito A1 Preto e Branco", 40,
-     "personagem", "Um palito procura a própria sombra que sumiu",
-     "SOMBRA"),
-    ("palito-a2-pop-moderno", "Palito A2 Pop Moderno", 35,
-     "personagem", "Um palito tenta acompanhar as notificações",
-     "NOTIFICA"),
-    ("palito-b3-tv-retro", "Palito B3 TV Retrô", 40,
-     "personagem", "Um palito apresenta o jornal da vila na TV antiga",
-     "CANAL"),
-    ("palito-b5-explicador", "Palito B5 Explicador", 60,
-     "tema", "Um palito explica por que a lua muda de formato", "LUA"),
+    ("palito-a1-preto-e-branco", "Palito A1 Preto e Branco", 40, "Um palito procura a própria sombra que sumiu"),
+    ("palito-a2-pop-moderno", "Palito A2 Pop Moderno", 35, "Um palito tenta acompanhar as notificações"),
+    ("palito-b3-tv-retro", "Palito B3 TV Retrô", 40, "Um palito apresenta o jornal da vila na TV antiga"),
+    ("palito-b5-explicador", "Palito B5 Explicador", 60, "Um palito explica por que a lua muda de formato"),
 ]
 
 class TestQuatroEstilos(unittest.TestCase):
     def test_seletor_campos_e_info(self):
         opcoes = {e["id"]: e for e in listar_estilos()}
-        for estilo_id, nome, duracao, campo, ideia, palavra in CASOS:
+        for estilo_id, nome, duracao, ideia in CASOS:
             self.assertIn(estilo_id, opcoes)
             estilo = opcoes[estilo_id]
             self.assertEqual(estilo["nome"], nome)
             self.assertTrue(estilo["aprovacao"])
             campos = {c["nome"]: c for c in estilo["campos"]}
             self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-            self.assertNotIn(campo, campos)
+            self.assertTrue(set(campos) <= {"duracao_alvo_s", "formato"})
             self.assertIn("aguardando_roteiro", regra_estilo(estilo_id))
             self.assertEqual(regra_estilo(estilo_id, "qa"), "")
             self.assertTrue(instrucoes_estilo(estilo_id)["mandar"])
@@ -38,23 +31,19 @@ class TestQuatroEstilos(unittest.TestCase):
     def test_perfil_e_pedido_de_prova(self):
         with tempfile.TemporaryDirectory() as tmp:
             fila = FilaAgente(os.path.join(tmp, "sistema.db"), tmp)
-            for estilo_id, nome, duracao, campo, ideia, palavra in CASOS:
+            for estilo_id, nome, duracao, ideia in CASOS:
                 perfil = fila.criar_perfil(
                     f"{nome} teste Rafael", estilo_id,
-                    {"duracao_alvo_s": duracao,
-                     "palavra_comentario": palavra},
                     usuario_id="admin",
-                    agente_nome=f"Agente {nome} teste Rafael",
-                    agente_instrucoes="Feeling e QA antes de subir.")
+                    agente_nome=f"Agente {nome} teste Rafael",)
                 self.assertEqual(perfil["estilo"], estilo_id)
                 pedido = fila.criar(
                     ideia, "", perfil_id=perfil["id"],
                     usuario_id="admin", admin=True,
-                    extras={"palavra_comentario": palavra})
+                    extras={})
                 self.assertEqual(pedido["status"], "na_fila")
                 self.assertEqual(pedido["estilo"], estilo_id)
-                self.assertNotIn("duracao_alvo_s", pedido["extras"])
-                self.assertNotIn("palavra_comentario", pedido["extras"])
+                self.assertEqual(pedido["extras"], {})
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,8 +14,7 @@ class TestPixelArt(unittest.TestCase):
         self.assertTrue(pixel["aprovacao"])
         campos = {c["nome"]: c for c in pixel["campos"]}
         self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-        self.assertNotIn("palavra_comentario", campos)
-        self.assertNotIn("observacoes", campos)
+        self.assertEqual(set(campos), {"duracao_alvo_s"})
         self.assertIn("Pixel Art", regra_estilo("animacao-pixel-art"))
         self.assertEqual(regra_estilo("animacao-pixel-art", "qa"), "")
 
@@ -24,22 +23,19 @@ class TestPixelArt(unittest.TestCase):
             fila = FilaAgente(os.path.join(tmp, "sistema.db"), tmp)
             perfil = fila.criar_perfil(
                 "Pixel Art teste Rafael", "animacao-pixel-art",
-                {"duracao_alvo_s": 30, "palavra_comentario": "LUA"},
                 usuario_id="admin",
-                agente_nome="Agente Pixel Art teste Rafael",
-                agente_instrucoes="Feeling e QA antes de subir.")
+                agente_nome="Agente Pixel Art teste Rafael",)
             self.assertEqual(perfil["estilo"], "animacao-pixel-art")
             pedido = fila.criar(
                 "Um gato que queria ser astronauta", "",
                 perfil_id=perfil["id"], usuario_id="admin", admin=True,
-                extras={"palavra_comentario": "LUA"})
+                extras={})
             self.assertEqual(pedido["status"], "na_fila")
             self.assertEqual(pedido["estilo"], "animacao-pixel-art")
             self.assertEqual(pedido["perfil_nome"], "Pixel Art teste Rafael")
             self.assertEqual(pedido["agente_nome"],
                              "Agente Pixel Art teste Rafael")
-            self.assertNotIn("duracao_alvo_s", pedido["extras"])
-            self.assertNotIn("palavra_comentario", pedido["extras"])
+            self.assertEqual(pedido["extras"], {})
 
 if __name__ == "__main__":
     unittest.main()

@@ -362,11 +362,6 @@ h1{font-size:32px}.sub{font-size:15px;max-width:760px;line-height:1.55}
 .path-link{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--gold2);font-weight:700;cursor:pointer;padding:4px 2px;min-height:36px}
 .result-count strong{color:var(--text)}
 @media(max-width:640px){.folder-grid{grid-template-columns:1fr}.folders{padding:13px}.breadcrumb button,.breadcrumb .atual{padding:0 9px}}
-.repetir-box{border:1px solid var(--line2);border-radius:14px;padding:14px;margin:8px 0 18px}
-.repetir-box legend{font-weight:700;padding:0 6px}
-.repetir-itens{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}
-.repetir-itens .check{display:flex;align-items:center;gap:8px;color:var(--muted)}
-.repetir-itens input{width:18px;height:18px;accent-color:var(--gold2)}
 
 /* Galeria de skills */
 .galeria-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:16px}
@@ -540,7 +535,6 @@ h1{font-size:25px}.sub{font-size:14px;margin-top:3px}
 .tutorial-linha{margin-bottom:11px}
 .tutorial-botao{min-height:38px;padding:0 14px}
 .tutorial{padding:15px;margin-bottom:11px}
-.repetir-box{padding:12px;margin:6px 0 14px}
 .toolbar{gap:10px;padding:11px;margin-bottom:14px}
 .search{min-height:40px;padding:0 12px}
 .search input{min-height:38px;font-size:14px}

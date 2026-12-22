@@ -14,7 +14,7 @@ class TestSociedadeSimulada(unittest.TestCase):
         self.assertTrue(estilo["aprovacao"])
         campos = {c["nome"]: c for c in estilo["campos"]}
         self.assertEqual(campos["duracao_alvo_s"]["padrao"], "")
-        self.assertNotIn("foco_simulacao", campos)
+        self.assertEqual(set(campos), {"duracao_alvo_s"})
         self.assertIn("Quem manda é a skill", regra_estilo("sociedade-simulada"))
         self.assertEqual(regra_estilo("sociedade-simulada", "qa"), "")
 
@@ -23,19 +23,15 @@ class TestSociedadeSimulada(unittest.TestCase):
             fila = FilaAgente(os.path.join(tmp, "sistema.db"), tmp)
             perfil = fila.criar_perfil(
                 "Sociedade Simulada teste Rafael", "sociedade-simulada",
-                {"duracao_alvo_s": 60, "palavra_comentario": "ROMA"},
                 usuario_id="admin",
-                agente_nome="Agente Sociedade Simulada teste Rafael",
-                agente_instrucoes="Feeling e QA antes de subir.")
+                agente_nome="Agente Sociedade Simulada teste Rafael",)
             pedido = fila.criar(
                 "E se Roma ficasse sem trigo por um ano?", "",
                 perfil_id=perfil["id"], usuario_id="admin", admin=True,
-                extras={"palavra_comentario": "ROMA",
-                        "foco_simulacao": "estoque e preço do pão"})
+                extras={})
             self.assertEqual(pedido["status"], "na_fila")
             self.assertEqual(pedido["estilo"], "sociedade-simulada")
-            self.assertNotIn("duracao_alvo_s", pedido["extras"])
-            self.assertNotIn("palavra_comentario", pedido["extras"])
+            self.assertEqual(pedido["extras"], {})
 
 if __name__ == "__main__":
     unittest.main()

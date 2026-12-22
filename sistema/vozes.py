@@ -370,7 +370,7 @@ def sintetizar(texto: str, voz_id: str, modelo: str = "") -> tuple:
     }
 
 
-# --- Elenco de vozes: narrador + cada personagem com fala ---
+# --- Papéis de voz: narrador + cada personagem com fala ---
 
 _RE_FALA = re.compile(
     r"^\s*(?:[-*]\s*)?([A-ZÀ-Ú][\wÀ-ú' -]{0,29}?)\s*:\s*(.+)$")
@@ -517,7 +517,7 @@ def analisar_roteiro(roteiro: str = "", ideia: str = "",
             "fonte": "roteiro"}
 
 
-def normalizar_elenco(bruto, padrao=None) -> list:
+def normalizar_papeis(bruto, padrao=None) -> list:
     """Valida a atribuição papel -> voz congelada no pedido.
 
     A mesma voz pode ser reaproveitada em vários papéis. Papel sem
@@ -530,7 +530,7 @@ def normalizar_elenco(bruto, padrao=None) -> list:
         except ValueError:
             raise ValueError("Elenco de vozes precisa ser JSON válido.")
     padrao = normalizar_escolha(padrao or {})
-    elenco = []
+    papeis = []
     vistos = set()
     for item in list(bruto or [])[:20]:
         if not isinstance(item, dict):
@@ -554,21 +554,21 @@ def normalizar_elenco(bruto, padrao=None) -> list:
             falas = max(0, int(item.get("falas") or 0))
         except (TypeError, ValueError):
             caracteres, falas = 0, 0
-        elenco.append({
+        papeis.append({
             "papel": papel,
             "tipo": "narrador" if papel.lower() == "narrador"
                     else str(item.get("tipo") or "personagem")[:20],
             **escolha, "caracteres": caracteres, "falas": falas})
-    return elenco
+    return papeis
 
 
-def estimativa_elenco(elenco) -> dict:
+def estimativa_papeis(papeis) -> dict:
     """Custo somando todas as falas; Piper entra zerado."""
     total_chars = 0
     total_usd = 0.0
     total_creditos = 0.0
     por_papel = []
-    for item in elenco or []:
+    for item in papeis or []:
         chars = int(item.get("caracteres") or 0)
         if item.get("voz_provedor") == "elevenlabs":
             est = estimativa(chars, item.get("voz_modelo") or "")

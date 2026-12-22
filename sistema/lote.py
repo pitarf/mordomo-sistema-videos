@@ -1182,9 +1182,9 @@ def processar_lote(banco, lote_id):
             variantes = []
             for canal in canais:
                 cfg_canal = config_canal(cfg, canal)
-                nome_canal = (canal or {}).get("nome") or "principal"
+                nome_da_pasta = (canal or {}).get("nome") or "principal"
                 pasta_canal = os.path.join(
-                    pasta, nome_seguro(nome_canal, "principal"))
+                    pasta, nome_seguro(nome_da_pasta, "principal"))
                 os.makedirs(pasta_canal, exist_ok=True)
                 headline = item.get("headline") or ""
                 if canal and canal.get("headline"):
@@ -1221,7 +1221,7 @@ def processar_lote(banco, lote_id):
                               "w", encoding="utf-8") as f:
                         f.write(srt)
                 variantes.append({
-                    "canal": nome_canal,
+                    "canal": nome_da_pasta,
                     "arroba": cfg_canal.get("arroba", ""),
                     "arquivo": destino,
                     "depois": depois_canal,

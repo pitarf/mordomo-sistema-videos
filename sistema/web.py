@@ -61,23 +61,14 @@ def hora_brt(iso) -> str:
     return brt.strftime("%d/%m %H:%M BRT")
 
 
-CAMPOS_ROBLOX = ("duracao_alvo_s", "formato", "cor_primaria", "cor_secundaria",
-                 "nome_canal", "elenco", "palavra_comentario", "voz",
-                 "ritmo", "observacoes", "foco_simulacao", "regra_cidade",
-                 "personagem", "usar_gpu", "voz_provedor", "voz_id",
-                 "voz_nome", "voz_modelo", "voz_fallback_piper",
-                 "voz_elenco")
-
-
-CAMPOS_REPETIR = ("repetir_fonte", "repetir_fonte_id", "repetir_elenco",
-                  "repetir_cores", "repetir_voz", "repetir_ritmo",
-                  "repetir_legenda", "repetir_capa", "repetir_cenario",
-                  "repetir_estrutura")
+CAMPOS_PEDIDO = ("duracao_alvo_s", "formato", "usar_gpu",
+                 "voz_provedor", "voz_id", "voz_nome", "voz_modelo",
+                 "voz_fallback_piper", "voz_papeis")
 
 
 def extras_do_form(form) -> dict:
-    nomes = CAMPOS_ROBLOX + CAMPOS_REPETIR
-    return {n: form.get(n, "") for n in nomes if form.get(n, "") != ""}
+    return {n: form.get(n, "") for n in CAMPOS_PEDIDO
+            if form.get(n, "") != ""}
 
 
 def _params_comando(form) -> dict:
@@ -667,9 +658,6 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             "estilos_info": listar_estilos_info(),
                             "perfis": painel.pedidos.listar_perfis(
                                 usuario["login"], usuario["admin"]),
-                            "fontes_repetir": painel.pedidos
-                            .listar_fontes_repetir(
-                                usuario["login"], usuario["admin"]),
                             "usuarios": (self._usuarios_admin()
                                          if usuario["admin"] else []),
                             "log_admin": (painel.pedidos.listar_log_admin()
@@ -961,10 +949,6 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                             return self._json({"erro": str(e)}, 400)
                         return self._json({"recado": recado})
                     if rota == "/api/perfis":
-                        modelo = extras_do_form(form)
-                        for campo in ("legenda", "capa", "descricao", "regras"):
-                            if form.get(campo):
-                                modelo[campo] = form[campo]
                         try:
                             usuario = self._usuario()
                             dono = (form.get("usuario_id", "")
@@ -972,11 +956,8 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                                     else usuario["login"])
                             perfil = painel.pedidos.criar_perfil(
                                 form.get("nome", ""), form.get("estilo", ""),
-                                modelo,
                                 usuario_id=dono or usuario["login"],
-                                agente_nome=form.get("agente_nome", ""),
-                                agente_instrucoes=form.get(
-                                    "agente_instrucoes", ""))
+                                agente_nome=form.get("agente_nome", ""))
                         except ValueError as e:
                             return self._json({"erro": str(e)}, 400)
                         return self._json({"perfil": perfil})
@@ -1190,19 +1171,13 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         pass
                     return self._redir("/pedidos")
                 if rota == "/perfis/novo":
-                    modelo = extras_do_form(form)
-                    for campo in ("legenda", "capa", "descricao", "regras"):
-                        if form.get(campo):
-                            modelo[campo] = form[campo]
                     try:
                         dono = (form.get("usuario_id", "")
                                 if usuario["admin"] else usuario["login"])
                         painel.pedidos.criar_perfil(
                             form.get("nome", ""), form.get("estilo", ""),
-                            modelo, usuario_id=dono or usuario["login"],
-                            agente_nome=form.get("agente_nome", ""),
-                            agente_instrucoes=form.get(
-                                "agente_instrucoes", ""))
+                            usuario_id=dono or usuario["login"],
+                            agente_nome=form.get("agente_nome", ""))
                     except ValueError as e:
                         return self._enviar(self._pagina("Pedir vídeo",
                             f'<div class="erro-msg">{esc(e)}</div>'
@@ -1406,11 +1381,11 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                     publico = painel.pedidos.publico(pedido)
                     papel = (form.get("papel") or "Narrador").strip()
                     item = next(
-                        (i for i in publico["voz"]["elenco"]
+                        (i for i in publico["voz"]["papeis"]
                          if i["papel"].lower() == papel.lower()), None)
                     if not item:
                         return self._json({"erro":
-                            f"Papel {papel} não está no elenco de "
+                            f"Papel {papel} não está nos papéis de "
                             "vozes deste pedido."}, 400)
                     if item["voz_provedor"] != "elevenlabs":
                         return self._json({"erro":
@@ -1842,12 +1817,6 @@ com o estilo escolhido.</p>
                     f'{" · estilo pausado" if not pf.get("estilo_ativo", True) else ""} '
                     f'{botao_info_estilo(pf["estilo"])}</li>'
                     for pf in perfis)
-                fontes_repetir = painel.pedidos.listar_fontes_repetir(
-                    usuario["login"], usuario["admin"])
-                opcoes_fonte = "".join(
-                    f'<option value="{esc(f["id"])}">'
-                    f'{esc(f["estilo_nome"])} · {esc(f["ideia"][:80])}'
-                    f'</option>' for f in fontes_repetir)
                 opcoes_dono = ""
                 if usuario["admin"]:
                     donos = [{"login": painel.auth.usuario,
@@ -2104,13 +2073,8 @@ com o estilo escolhido.</p>
                     detalhes = ""
                     if extras:
                         rotulos = {"duracao_alvo_s": "Duração alvo (s)",
-                                   "cor_primaria": "Cor principal",
-                                   "cor_secundaria": "Cor de apoio",
-                                   "nome_canal": "Canal", "elenco": "Elenco",
-                                   "palavra_comentario": "Palavra do comentário",
-                                   "voz": "Voz", "ritmo": "Ritmo",
+                                   "formato": "Formato",
                                    "usar_gpu": "Render (com ou sem GPU)",
-                                   "observacoes": "Observações",
                                    "titulo_entrega": "Título",
                                    "descricao_entrega": "Descrição"}
                         itens = "".join(
@@ -2245,12 +2209,10 @@ e leva mais alguns para gerar e conferir. Um vídeo por vez, na ordem da fila.</
 <label>Perfil da conta ou canal</label>
 <select name="perfil_id">{opcoes_perfil}</select>
 <p class="suave">O perfil só diz qual skill roda e qual agente pega o
-pedido. Nada repete de vídeo anterior nem de modelo de perfil: quem manda
-é a skill com o prompt novo. Repetir algum elemento é escolha sua, no
-bloco "Repetir de um vídeo já feito" abaixo.</p>
+pedido. Quem manda é a skill com a ideia deste pedido.</p>
 <ul>{lista_perfis}</ul>
 <label>Em qual estilo é para montar?</label>
-<select name="estilo" id="estilo-pedido" onchange="document.getElementById('campos-roblox').style.display=(this.value==='roblox-e-se'||this.value==='animacao-pixel-art'||this.value==='sociedade-simulada'||this.value==='cidade-absurda'||this.value==='palito-a4-acolhedor'||this.value==='palito-b6-meme'||this.value==='conto-da-regra'||this.value==='palito-a1-preto-e-branco'||this.value==='palito-a2-pop-moderno'||this.value==='palito-b3-tv-retro'||this.value==='palito-b5-explicador')?'block':'none'">{opcoes}</select>
+<select name="estilo" id="estilo-pedido" onchange="document.getElementById('campos-estilo').style.display=(this.value==='roblox-e-se'||this.value==='animacao-pixel-art'||this.value==='sociedade-simulada'||this.value==='cidade-absurda'||this.value==='palito-a4-acolhedor'||this.value==='palito-b6-meme'||this.value==='conto-da-regra'||this.value==='palito-a1-preto-e-branco'||this.value==='palito-a2-pop-moderno'||this.value==='palito-b3-tv-retro'||this.value==='palito-b5-explicador')?'block':'none'">{opcoes}</select>
 {linha_info_estilos()}
 <label>Título ou ideia do vídeo (obrigatória)</label>
 <textarea name="ideia" rows="3" maxlength="500" required
@@ -2259,8 +2221,8 @@ bloco "Repetir de um vídeo já feito" abaixo.</p>
 <textarea name="roteiro" rows="6" maxlength="20000"></textarea>
 <label>Render do vídeo</label>
 <select name="usar_gpu">
-<option value="com" selected>Com GPU (mais rápido, custo controlado por vídeo)</option>
-<option value="sem">Sem GPU (local, custo zero)</option>
+<option value="sem" selected>Sem GPU (local, custo zero)</option>
+<option value="com">Com GPU (mais rápido, custo controlado por vídeo)</option>
 </select>
 <p class="suave">Com GPU: só o render pesado/final usa GPU de verdade, com teste curto medido antes e custo separado deste vídeo. Sem GPU: nada de GPU paga neste pedido.</p>
 <fieldset><legend>Vozes do vídeo</legend>
@@ -2270,63 +2232,27 @@ papel com prévia; aqui vale a voz geral abaixo para todos os papéis.
 Piper é local e gratuito. ElevenLabs cobra por caractere, com custo
 estimado no pedido e custo real registrado por fala.</p>
 <label>Provedor da voz</label><select name="voz_provedor">
-<option value="piper" selected>Piper local (gratuito)</option>
+<option value="" selected>A skill decide (voz padrão dela)</option>
+<option value="piper">Piper local (gratuito)</option>
 <option value="elevenlabs">ElevenLabs (pago por caractere)</option></select>
 <label>Nome da voz ElevenLabs</label><input name="voz_nome" maxlength="120">
 <label>ID da voz ElevenLabs</label><input name="voz_id" maxlength="80">
 <label><input type="checkbox" name="voz_fallback_piper" value="1">
 Se a ElevenLabs falhar, pode usar Piper declarando no status</label>
 </fieldset>
-<fieldset><legend>Repetir de um vídeo já feito (opcional)</legend>
-<p class="suave">Padrão: nada repete, a skill decide tudo a partir do
-prompt. Se quiser repetir algum elemento de um vídeo já feito pela mesma
-skill, escolha a fonte e marque só o que deve repetir.</p>
-<label>Fonte</label><select name="repetir_fonte">
-<option value="nenhum" selected>Nenhum, nada repete</option>
-<option value="ultimo">Último vídeo desta skill</option>
-<option value="especifico">Um vídeo específico já feito</option>
-</select>
-<label>Vídeo específico (se escolheu acima)</label>
-<select name="repetir_fonte_id"><option value="">Escolher vídeo pronto</option>{opcoes_fonte}</select>
-<label><input type="checkbox" name="repetir_elenco" value="1"> Elenco/personagens</label>
-<label><input type="checkbox" name="repetir_cores" value="1"> Cores e figurino</label>
-<label><input type="checkbox" name="repetir_voz" value="1"> Voz</label>
-<label><input type="checkbox" name="repetir_ritmo" value="1"> Ritmo e cortes</label>
-<label><input type="checkbox" name="repetir_legenda" value="1"> Legenda</label>
-<label><input type="checkbox" name="repetir_capa" value="1"> Capa e título</label>
-<label><input type="checkbox" name="repetir_cenario" value="1"> Cenário e assets</label>
-<label><input type="checkbox" name="repetir_estrutura" value="1"> Estrutura do roteiro</label>
-</fieldset>
-<div id="campos-roblox" style="display:none">
-<p class="suave">Estilos com aprovação: só a ideia em
-uma frase é obrigatória, roteiro é opcional. Tem aprovação do roteiro e da
-prévia no painel antes do render final. Pixel Art: duração padrão perto de
-30s, ajuste o campo abaixo, palavra do comentário e observações opcionais,
-custo esperado zero. Sociedade Simulada: saída 16:9, capas e legendas, duração padrão perto de 60s, custo esperado zero.</p>
-<label>Duração alvo (Roblox 30 a 55s, Pixel Art 15 a 60s, padrão 30s)</label>
-<input type="number" name="duracao_alvo_s" min="15" max="300" value="40">
-<label>Cor primária (opcional, vazio a skill decide)</label><input name="cor_primaria" placeholder="#7c3aed">
-<label>Cor secundária (opcional)</label><input name="cor_secundaria" placeholder="#22e58a">
-<label>Nome do canal (opcional)</label><input name="nome_canal" maxlength="120">
-<label>Elenco ou alterações</label>
-<textarea name="elenco" rows="3" maxlength="1000" placeholder="Vazio: a skill cria o elenco a partir do prompt"></textarea>
-<label>Palavra do comentário (vazia, o agente escolhe)</label>
-<input name="palavra_comentario" maxlength="40">
-<label>Voz (opcional)</label><input name="voz" maxlength="120" placeholder="Vazio: a skill decide">
-<label>Ritmo</label><select name="ritmo">
-<option value="" selected>A skill decide</option>
-<option value="rapido">Rápido</option>
-<option value="normal">Normal</option></select>
-<label>O que muda na simulação (opcional)</label><textarea name="foco_simulacao" rows="2" maxlength="1000"></textarea>
-<label>Regra absurda da cidade (opcional)</label><textarea name="regra_cidade" rows="2" maxlength="1000"></textarea>
-<label>Personagem ou alterações (opcional)</label><textarea name="personagem" rows="2" maxlength="1000"></textarea>
-<label>Observações</label><textarea name="observacoes" rows="3" maxlength="2000"></textarea>
+<div id="campos-estilo">
+<p class="suave">Só a ideia é obrigatória. Duração e formato são
+opcionais: vazio, a skill decide.</p>
+<label>Duração alvo em segundos (opcional)</label>
+<input type="number" name="duracao_alvo_s" min="5" max="3600" placeholder="A skill decide">
+<label>Formato (opcional, só onde a skill aceita)</label>
+<select name="formato"><option value="" selected>A skill decide</option>
+<option value="9:16">9:16</option><option value="16:9">16:9</option></select>
 </div>
 <button>Pedir vídeo</button></form></div>
 <div class="cartao"><h2>Novo perfil com agente próprio</h2>
-<p class="suave">Criar o perfil já cria o agente dedicado dele. Exemplo:
-Roblox conta 2 ganha o Agente Roblox conta 2, com elenco, cores e regras
-próprias; os pedidos dela vão só para esse agente.</p>
+<p class="suave">Perfil é só nome, estilo e agente dedicado. Quem
+decide o resto é a skill.</p>
 <form method="post" action="/perfis/novo">
 {opcoes_dono}
 <label>Nome do perfil</label><input name="nome" maxlength="120" required
@@ -2334,25 +2260,8 @@ próprias; os pedidos dela vão só para esse agente.</p>
 <label>Nome do agente deste perfil</label>
 <input name="agente_nome" maxlength="120"
  placeholder="Agente Roblox conta 2">
-<label>Instruções do agente (vazio, o sistema monta pelo perfil)</label>
-<textarea name="agente_instrucoes" rows="3" maxlength="5000"></textarea>
 <label>Estilo</label><select name="estilo">{opcoes}</select>
 {linha_info_estilos()}
-<label>Duração alvo (30 a 55 segundos)</label>
-<input type="number" name="duracao_alvo_s" min="30" max="55" value="40">
-<label>Cor primária (opcional, vazio a skill decide)</label><input name="cor_primaria" placeholder="#7c3aed">
-<label>Cor secundária (opcional)</label><input name="cor_secundaria" placeholder="#22e58a">
-<label>Nome do canal</label><input name="nome_canal" maxlength="120">
-<label>Elenco ou alterações</label><textarea name="elenco" rows="3" maxlength="1000"></textarea>
-<label>Palavra do comentário</label><input name="palavra_comentario" maxlength="40">
-<label>Voz (opcional)</label><input name="voz" maxlength="120" placeholder="Vazio: a skill decide">
-<label>Ritmo</label><select name="ritmo">
-<option value="rapido" selected>Rápido</option><option value="normal">Normal</option></select>
-<label>Legenda</label><input name="legenda" value="palavra por palavra dentro da tela" maxlength="500">
-<label>Capa</label><input name="capa" maxlength="500">
-<label>Descrição</label><textarea name="descricao" rows="2" maxlength="2000"></textarea>
-<label>Regras próprias do perfil</label><textarea name="regras" rows="3" maxlength="2000"></textarea>
-<label>Observações</label><textarea name="observacoes" rows="2" maxlength="2000"></textarea>
 <button>Criar perfil e agente</button></form></div>
 <h2>Pedidos por pasta</h2>
 {pastas_html}
