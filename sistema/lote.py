@@ -942,7 +942,7 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
                 "altura": cfg["altura"],
             }, fp, ensure_ascii=False)
         try:
-            proc = subprocess.run(["node", render_mjs, f"--props={props_path}", f"--out={destino}"], capture_output=True, text=True, timeout=600)
+            proc = subprocess.run(["node", render_mjs, f"--props={props_path}", f"--out={destino}"], cwd=os.path.dirname(render_mjs), capture_output=True, text=True, timeout=600)
             if proc.returncode == 0 and os.path.exists(destino):
                 return {"arquivo": destino, "caixa": {"x": 0, "y": int(cfg["altura"] * 0.17), "w": cfg["largura"], "h": int(cfg["altura"] * 0.80)}}
         except (OSError, subprocess.SubprocessError):
