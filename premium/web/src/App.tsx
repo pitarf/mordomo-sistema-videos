@@ -389,7 +389,7 @@ function EditorLote({dados,recarregar}:any){
  <input type="hidden" name="marca_dagua" value={marcaLigada?'1':'0'}/><input type="hidden" name="marca_pos_x" value={marcaX}/><input type="hidden" name="marca_pos_y" value={marcaY}/><input type="hidden" name="marca_tamanho" value={marcaTamanho}/><input type="hidden" name="marca_cor" value={marcaCor}/>
  <input type="hidden" name="zoom" value={zoom}/><input type="hidden" name="pos_x" value={posX}/><input type="hidden" name="pos_y" value={posY}/>
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
- <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
+ <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div>{msg&&<p className="small muted" role="status" style={{marginTop:8}}>{msg}</p>}</form></>}
  </Card></div></div>
  <Card className="section" style={{position:'sticky',top:16,alignSelf:'start'}}><h2>Preview do canvas</h2><p className="hint">É assim que o vídeo sai. Toda alteração do item selecionado aparece aqui na hora.</p>
  {(()=>{const itens=detalhe?.itens||[];const idx=Math.min(previewIdx,Math.max(0,itens.length-1));const it=modoLote==='individual'?itens[itemIdx]:itens[idx];const src=arquivoPreview||it?.antes_url;const cr=it?crops[it.id]:null
