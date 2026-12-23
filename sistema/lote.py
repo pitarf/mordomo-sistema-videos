@@ -540,8 +540,53 @@ def posicao_marca(cfg, largura=None, altura=None):
     return x, y, tamanho
 
 
+def _gerar_overlay_html(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
+                        caixa=None, logo="", legenda_sincronizada_ativa=False):
+    import base64, html as _html, shutil
+    navegador = shutil.which("chromium-browser") or shutil.which("chromium") or "/snap/bin/chromium"
+    if not navegador or not os.path.exists(navegador):
+        return False
+    W, H = cfg["largura"], cfg["altura"]
+    cor_texto = cfg.get("cor_texto") or "#000000"
+    cor_nome = cfg.get("cor_nome") or cor_texto
+    cor_arroba = cfg.get("cor_arroba") or cor_texto
+    peso = "400" if cfg.get("fonte") == "leve" else "700"
+    tam_tit = max(24, int((cfg.get("titulo_tamanho") or 22) * W / 380))
+    avatar_html = ""
+    if foto_perfil and os.path.exists(foto_perfil):
+        with open(foto_perfil, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("ascii")
+        avatar_html = f'<img src="data:image/jpeg;base64,{b64}" style="width:100%;height:100%;object-fit:cover;border-radius:50%"/>'
+    else:
+        letra = _html.escape((cfg.get("nome_perfil") or cfg.get("arroba") or "M").lstrip("@")[:1].upper())
+        avatar_html = f'<div style="width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:{int(W*0.07)}px">{letra}</div>'
+    selo_svg = '<svg viewBox="0 0 24 24" style="width:1em;height:1em;vertical-align:-0.15em;margin-left:6px;display:inline-block"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>' if cfg.get("selo") else ""
+    perfil_html = ""
+    if cfg.get("perfil") and (cfg.get("nome_perfil") or cfg.get("arroba")):
+        nome_esc = _html.escape(cfg.get("nome_perfil") or "")
+        arr_esc = _html.escape(cfg.get("arroba") or "")
+        perfil_html = f'<div style="display:flex;align-items:center;gap:{int(W*0.03)}px"><div style="width:{int(W*0.14)}px;height:{int(W*0.14)}px;flex-shrink:0">{avatar_html}</div><div><div style="font-size:{int(W*0.042)}px;font-weight:700;color:{cor_nome};line-height:1.15">{nome_esc}{selo_svg}</div><div style="font-size:{int(W*0.034)}px;color:{cor_arroba};opacity:0.75">{arr_esc}</div></div></div>'
+    hl_html = f'<div style="margin-top:{int(H*0.012)}px;font-size:{tam_tit}px;font-weight:{peso};color:{cor_texto};line-height:1.25;word-wrap:break-word">{_html.escape(headline or "")}</div>' if cfg.get("headline") and headline else ""
+    rodape_html = f'<div style="position:absolute;bottom:{int(H*0.03)}px;left:0;right:0;text-align:center;font-size:{int(W*0.045)}px;font-weight:800;color:{cfg.get("inferior_cor") or "#ffffff"};text-shadow:0 2px 6px rgba(0,0,0,0.8)">{_html.escape(cfg.get("rodape") or "")}</div>' if cfg.get("rodape") else ""
+    marca_html = ""
+    if cfg.get("marca_dagua") and cfg.get("arroba"):
+        mf = cfg.get("marca_fundo") or "rgba(0,0,0,0.55)"
+        mc = cfg.get("marca_cor") or "#ffffff"
+        mx, my = cfg.get("marca_pos_x", 6), cfg.get("marca_pos_y", 88)
+        mt = max(20, int((cfg.get("marca_tamanho") or 34) * W / 620))
+        marca_html = f'<div style="position:absolute;left:{mx}%;top:{my}%;font-size:{mt}px;font-weight:700;color:{mc};background:{mf};padding:4px 12px;border-radius:8px">{_html.escape(cfg["arroba"])}</div>'
+    doc = f'<!doctype html><html><meta charset="utf-8"><body style="margin:0;width:{W}px;height:{H}px;background:transparent;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;position:relative"><div style="height:{int(H*0.17)}px;padding:{int(H*0.018)}px {int(W*0.05)}px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center">{perfil_html}{hl_html}</div>{rodape_html}{marca_html}</body></html>'
+    html_path = os.path.join(pasta_tmp, "overlay.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(doc)
+    proc = subprocess.run([navegador, "--headless", "--no-sandbox", "--disable-gpu", f"--screenshot={destino_png}", f"--window-size={W},{H}", "--default-background-color=00000000", f"file://{html_path}"], capture_output=True, timeout=30)
+    return proc.returncode == 0 and os.path.exists(destino_png)
+
+
 def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
                   caixa=None, logo="", legenda_sincronizada_ativa=False):
+    if _gerar_overlay_html(destino_png, cfg, headline, pasta_tmp, foto_perfil, caixa, logo, legenda_sincronizada_ativa):
+        return destino_png
     """PNG transparente do canvas: perfil no topo, headline abaixo,
     rodapé sobre a parte baixa do vídeo (layout dos prints)."""
     W, H = cfg["largura"], cfg["altura"]
