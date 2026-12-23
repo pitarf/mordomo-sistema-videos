@@ -63,7 +63,7 @@ export const LoteVideo = ({
           </div>
         )}
         {headline && (
-          <div style={{marginTop: 18, fontSize: tamTit, fontWeight: fontePeso, lineHeight: 1.25}}>
+          <div style={{marginTop: 18, width: '100%', textAlign: 'left', fontSize: tamTit, fontWeight: fontePeso, lineHeight: 1.25}}>
             {headline}
           </div>
         )}
