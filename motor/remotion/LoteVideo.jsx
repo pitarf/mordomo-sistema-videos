@@ -15,7 +15,7 @@ export const LoteVideo = ({
   const rodape = cfg.rodape || '';
   const fontePeso = cfg.fonte === 'leve' ? 400 : 700;
   const tamTit = Math.max(24, Math.round((cfg.titulo_tamanho || 22) * 1080 / 380));
-  const selo = cfg.selo !== false;
+  const selo = cfg.selo !== false && cfg.selo !== 0 && cfg.selo !== '0';
   const espelhar = !!cfg.espelhar;
 
   const cr = cropPct;
@@ -37,7 +37,7 @@ export const LoteVideo = ({
       };
 
   return (
-    <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: '"Inter", "Roboto", "Noto Color Emoji", sans-serif'}}>
+    <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: '"Liberation Sans", "DejaVu Sans", Arial, "Noto Color Emoji", sans-serif'}}>
       {/* Cabeçalho */}
       <div style={{minHeight: '17%', padding: '64px 48px 20px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start'}}>
         {(nome || arroba) && (
