@@ -514,7 +514,9 @@ export default function Pedidos({secao,ir,inicial}:{secao:SecaoPedidos;ir:(s:any
     <Button variant="primary" type="submit">Salvar chave no servidor</Button></form>
     <div className="kpi-bar" style={{marginTop:12}}><Button type="button" onClick={()=>elAcao('testar')}>Testar conexão (lista vozes, sem gerar áudio)</Button>
     <Button type="button" onClick={async()=>{setElMsg('Buscando vozes no ElevenLabs…');try{const r=await fetch('/api/vozes',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.erro||'Erro ao listar vozes');const lista=d.vozes||d.elevenlabs||[];setElMsg(`${lista.length} voz(es) encontrada(s): ${lista.map((v:any)=>v.nome||v.name).join(', ')}`)}catch(e:any){setElMsg(e.message)}}}>Listar vozes do ElevenLabs</Button>
+    <a className="btn" href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noreferrer">Adicionar vozes no ElevenLabs ↗</a>
     <Button type="button" variant="ghost" onClick={()=>{if(confirm('Remover a chave do servidor?'))elAcao('remover')}}>Remover chave</Button></div>
+    <p className="small muted" style={{marginTop:8}}>Como adicionar: 1) Clique em <b>Adicionar vozes no ElevenLabs ↗</b> · 2) Escolha a voz e clique em <b>Add to My Voices</b> · 3) Volte aqui e clique em <b>Listar vozes do ElevenLabs</b>.</p>
     {elMsg&&<p className="help" role="status">{elMsg}</p>}
     </Card>
   </>}
