@@ -577,3 +577,6 @@ input[type="checkbox"]{width:18px;height:18px}
  .pasta-opcao{min-height:46px}
 }
 @media(prefers-reduced-motion:reduce){.btn{transition:none}.btn:hover{transform:none}}
+
+.lote-item-grid{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:16px;align-items:start}
+@media(max-width:860px){.lote-item-grid{grid-template-columns:1fr}}

@@ -384,7 +384,7 @@ function EditorLote({dados,recarregar}:any){
  <div className="kpi-bar"><Button variant="primary" type="submit"><Wand2 size={15}/> Processar todos</Button>
  <a className="btn" href={`/editor-lote/${loteId}/zip`}><Download size={15}/> Baixar ZIP</a></div></form></>}
  </Card></div></div>
- <Card className="section"><h2>Preview do canvas</h2><p className="hint">É assim que o vídeo sai. Toda alteração do item selecionado aparece aqui na hora.</p>
+ <Card className="section" style={{position:'sticky',top:16,alignSelf:'start'}}><h2>Preview do canvas</h2><p className="hint">É assim que o vídeo sai. Toda alteração do item selecionado aparece aqui na hora.</p>
  {(()=>{const itens=detalhe?.itens||[];const idx=Math.min(previewIdx,Math.max(0,itens.length-1));const it=modoLote==='individual'?itens[itemIdx]:itens[idx];const src=arquivoPreview||it?.antes_url;const cr=it?crops[it.id]:null
  const headlinePreview=(etapa==='novo'||!it)?headline.split('\n')[0]:((rascunhos[it.id]?.headline??it.headline??'')||headline.split('\n')[0])
  const legendaPreview=legendaLigada&&it?String(rascunhos[it.id]?.transcricao??it.transcricao??'').trim().split(/\s+/).slice(0,9).join(' '):''
