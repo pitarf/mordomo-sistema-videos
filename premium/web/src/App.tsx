@@ -366,6 +366,7 @@ function EditorLote({dados,recarregar}:any){
   <Field label="Cor do texto"><input className="input" type="color" value={itemConfigs[i.id].cor_texto||'#000000'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],cor_texto:e.target.value}}))}/></Field>
   <Field label="Espelhar vídeo"><select className="select" value={itemConfigs[i.id].espelhar?'1':'0'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],espelhar:e.target.value==='1'}}))}><option value="0">Não</option><option value="1">Sim</option></select></Field>
   <Field label="Modo sem canvas"><select className="select" value={itemConfigs[i.id].modo_limpo?'1':'0'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],modo_limpo:e.target.value==='1'}}))}><option value="0">Não</option><option value="1">Sim (só metadados)</option></select></Field>
+  <Field label="Foto de perfil (individual)"><input className="input" type="file" name={`foto_perfil_${i.id}`} accept="image/*"/></Field>
  </div>}
  <input type="hidden" name={`config_${i.id}`} value={itemConfigs[i.id]?JSON.stringify(itemConfigs[i.id]):(i.config_json||'')}/>
  {crops[i.id]?.aberto&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
