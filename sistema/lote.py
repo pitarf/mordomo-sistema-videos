@@ -941,9 +941,12 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
                 "largura": cfg["largura"],
                 "altura": cfg["altura"],
             }, fp, ensure_ascii=False)
-        proc = subprocess.run(["node", render_mjs, f"--props={props_path}", f"--out={destino}"], capture_output=True, text=True, timeout=600)
-        if proc.returncode == 0 and os.path.exists(destino):
-            return {"arquivo": destino, "caixa": {"x": 0, "y": int(cfg["altura"] * 0.17), "w": cfg["largura"], "h": int(cfg["altura"] * 0.80)}}
+        try:
+            proc = subprocess.run(["node", render_mjs, f"--props={props_path}", f"--out={destino}"], capture_output=True, text=True, timeout=600)
+            if proc.returncode == 0 and os.path.exists(destino):
+                return {"arquivo": destino, "caixa": {"x": 0, "y": int(cfg["altura"] * 0.17), "w": cfg["largura"], "h": int(cfg["altura"] * 0.80)}}
+        except (OSError, subprocess.SubprocessError):
+            pass
     ass_legenda = ""
     if eh_video and cfg["legenda_sincronizada"] and segmentos:
         ass_legenda = gerar_ass_legenda(segmentos, cfg, velocidade,

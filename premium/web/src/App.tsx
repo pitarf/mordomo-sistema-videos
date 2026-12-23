@@ -136,7 +136,8 @@ function Gerador({dados,video,setSel,recarregar}:any){
  </div></>:<p className="muted">Crie o primeiro vídeo.</p>}</Card></div></>
 }
 function Garimpo({recarregar,abrir,irUpload}:any){
- const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
+ const [perfil,setPerfil]=useState('');const [busca,setBusca]=useState<any>(null);const [sel,setSel]=useState<string[]>([]);const [estado,setEstado]=useState('');const [toast,setToast]=useState('');const [ocupado,setOcupado]=useState(false);const [resumo,setResumo]=useState<{importados:number,falhas:{id:string,erro:string}[]}|null>(null)
+ useEffect(()=>{if(!estado)return;setToast(estado);const t=setTimeout(()=>setToast(''),5000);return()=>clearTimeout(t)},[estado])
  const [linksTexto,setLinksTexto]=useState('')
  const importarLinks=async()=>{if(!linksTexto.trim())return;setOcupado(true);setEstado('Baixando vídeos dos links…');setResumo(null);try{const fd=new FormData();fd.append('links',linksTexto);const d=await post('/api/garimpo/links',fd);setResumo({importados:d.importados||0,falhas:d.falhas||[]});setEstado(`${d.importados} vídeo(s) importado(s) dos links.`);await recarregar();if(!d.falhas?.length)abrir(d.lote_id)}catch(x:any){setEstado(x.message)}finally{setOcupado(false)}}
  const buscar=async(e:any)=>{e.preventDefault();setOcupado(true);setEstado('Pesquisando na API oficial da Meta…');setBusca(null);setSel([])
@@ -171,7 +172,7 @@ function Garimpo({recarregar,abrir,irUpload}:any){
   <p style={{margin:0,fontWeight:600}}>{resumo.importados} vídeo(s) importado(s) com sucesso · {resumo.falhas.length} falha(s)</p>
   {resumo.falhas.length>0&&<ul className="small muted" style={{margin:'8px 0 0 18px',padding:0}}>{resumo.falhas.map((f,idx)=><li key={idx}><b>{f.id}:</b> {f.erro}</li>)}</ul>}
  </div>}</>}
- {estado&&<div role="status" style={{position:'fixed',bottom:20,right:20,zIndex:9999,background:'var(--card,#18181b)',border:'1px solid var(--gold,#e5b84b)',color:'var(--fg,#fff)',padding:'12px 16px',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,0.45)',maxWidth:360,fontSize:14}}>{estado}</div>}
+ {toast&&<div role="status" style={{position:'fixed',bottom:20,right:20,zIndex:9999,background:'var(--card,#18181b)',border:'1px solid var(--gold,#e5b84b)',color:'var(--fg,#fff)',padding:'12px 16px',borderRadius:10,boxShadow:'0 8px 24px rgba(0,0,0,0.45)',maxWidth:360,fontSize:14}}>{toast}</div>}
  </Card>
 }
 function EditorLote({dados,recarregar}:any){
@@ -197,7 +198,9 @@ function EditorLote({dados,recarregar}:any){
   if(ultimoLoteSync.current!==id){ultimoLoteSync.current=id
    if(c.nome_perfil!==undefined)setNome(c.nome_perfil);if(c.arroba!==undefined)setArroba(c.arroba);if(c.cor_fundo)setCor(c.cor_fundo);if(c.cor_texto)setCorTexto(c.cor_texto);if(c.rodape!==undefined)setRodape(c.rodape)
    if(c.marca_dagua!==undefined)setMarcaLigada(!!c.marca_dagua&&c.marca_dagua!=='0');if(c.marca_pos_x!==undefined)setMarcaX(+c.marca_pos_x);if(c.marca_pos_y!==undefined)setMarcaY(+c.marca_pos_y)
-   if(c.marca_tamanho!==undefined)setMarcaTamanho(+c.marca_tamanho);if(c.marca_cor)setMarcaCor(c.marca_cor)
+   if(c.marca_tamanho!==undefined)setMarcaTamanho(+c.marca_tamanho);if(c.marca_cor)setMarcaCor(c.marca_cor);if(c.marca_fundo!==undefined)setMarcaFundo(c.marca_fundo||'')
+   if(c.fonte)setFonte(c.fonte);if(c.titulo_tamanho!==undefined)setTituloTamanho(+c.titulo_tamanho)
+   if(c.espelhar!==undefined)setEspelhar(!!c.espelhar&&c.espelhar!=='0');if(c.modo_limpo!==undefined)setModoLimpo(!!c.modo_limpo&&c.modo_limpo!=='0')
    if(c.zoom!==undefined)setZoom(+c.zoom);if(c.pos_x!==undefined)setPosX(+c.pos_x);if(c.pos_y!==undefined)setPosY(+c.pos_y)}
   setLegendaLigada(!(c.legenda_sincronizada===false||c.legenda_sincronizada==='0'))
   setCrops(prev=>{const novo={...prev};for(const i of d.itens||[]){const m=String(i.crop_manual||'').match(/^pct:(\d+),(\d+),(\d+),(\d+)$/);if(m&&!novo[i.id])novo[i.id]={x:+m[1],y:+m[2],w:+m[3],h:+m[4]}}return novo})}
@@ -346,7 +349,7 @@ function EditorLote({dados,recarregar}:any){
   <span className="small"><b>Vídeo {itemIdx+1} de {detalhe.itens.length}</b></span>
   <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>{const n=Math.min(detalhe.itens.length-1,itemIdx+1);setItemIdx(n);setPreviewIdx(n)}}>Próximo →</Button>
  </div>}
- <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
+ <form onSubmit={async e=>{e.preventDefault();setMsg('Processando lote…');try{await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));setMsg('Processamento iniciado.');abrir(loteId);recarregar()}catch(x:any){setMsg(x.message)}}}>
  {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  {i.antes_url&&<div style={{position:'relative',display:'inline-block',maxWidth:'100%',marginTop:10,cursor:'pointer'}} title="Ver este item no Preview do canvas" onClick={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))}><img src={i.antes_url} style={{maxHeight:360,maxWidth:'100%',width:'auto',borderRadius:10,display:'block'}}/>{crops[i.id]&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}
  <div style={{marginTop:8,display:'flex',gap:8,flexWrap:'wrap'}}>
@@ -393,14 +396,19 @@ function EditorLote({dados,recarregar}:any){
  const cfgP=it&&itemConfigs[it.id]?itemConfigs[it.id]:null
  const corFundoP=cfgP?.cor_fundo||cor;const corTextoP=cfgP?.cor_texto||corTexto
  const nomeP=cfgP?.nome_perfil??nome;const arrobaP=cfgP?.arroba??arroba;const rodapeP=cfgP?.rodape??rodape;const fonteP=cfgP?.fonte||fonte
- return <div className="canvas-preview" ref={previaRef} style={{background:corFundoP,color:corTextoP,position:'relative',display:'flex',flexDirection:'column',aspectRatio:'9/16'}}><div style={{height:'16%',display:'flex',flexDirection:'column',justifyContent:'center',padding:'4px 12px',boxSizing:'border-box'}}><div className="head" style={{padding:0,margin:0,gap:8}}><div className="avatar" style={{width:'16%',aspectRatio:'1/1',height:'auto',flexShrink:0}}>{(nomeP||'M')[0]}</div><div style={{minWidth:0}}><b style={{fontSize:13}}>{nomeP}</b> <svg viewBox="0 0 24 24" width={14} height={14} style={{verticalAlign:-2,display:'inline-block'}}><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg><div className="small" style={{opacity:.75,fontSize:11}}>{arrobaP}</div></div></div>
- <p style={{margin:'4px 0 0',fontWeight:fonteP==='leve'?400:700,fontSize:Math.round((cfgP?.titulo_tamanho||tituloTamanho)*0.55),lineHeight:1.2,overflow:'hidden'}}>{headlinePreview}</p></div><div className="video" style={{flex:1,overflow:'hidden',background:corFundoP,position:'relative',display:'flex',alignItems:'center',justifyContent:'center'}}>{src?(cr?<div style={{width:'100%',aspectRatio:`${cr.w*9}/${cr.h*16}`,maxHeight:'100%',overflow:'hidden',position:'relative'}}><img src={src} alt="" style={{position:'absolute',width:`${10000/Math.max(1,cr.w)}%`,height:`${10000/Math.max(1,cr.h)}%`,maxWidth:'none',left:`${-cr.x/Math.max(1,cr.w)*100}%`,top:`${-cr.y/Math.max(1,cr.h)*100}%`}}/></div>:<img src={src} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posX}% ${posY}%`,transform:`scale(${zoom/100})`,transformOrigin:'center center'}}/>):<Play size={42}/>}
+ const espelharP=cfgP?.espelhar!==undefined?!!cfgP.espelhar:espelhar
+ const zoomP=cfgP?.zoom!==undefined?+cfgP.zoom:zoom
+ const posXP=cfgP?.pos_x!==undefined?+cfgP.pos_x:posX
+ const posYP=cfgP?.pos_y!==undefined?+cfgP.pos_y:posY
+ const marcaFundoP=cfgP?.marca_fundo!==undefined?cfgP.marca_fundo:marcaFundo
+ return <div className="canvas-preview" ref={previaRef} style={{background:corFundoP,color:corTextoP,position:'relative',display:'flex',flexDirection:'column',aspectRatio:'9/16'}}><div style={{height:'17%',display:'flex',flexDirection:'column',justifyContent:'center',padding:'4px 12px',boxSizing:'border-box'}}><div className="head" style={{padding:0,margin:0,gap:8}}><div className="avatar" style={{width:'16%',aspectRatio:'1/1',height:'auto',flexShrink:0}}>{(nomeP||'M')[0]}</div><div style={{minWidth:0}}><b style={{fontSize:13}}>{nomeP}</b> <svg viewBox="0 0 24 24" width={14} height={14} style={{verticalAlign:-2,display:'inline-block'}}><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg><div className="small" style={{opacity:.75,fontSize:11}}>{arrobaP}</div></div></div>
+ <p style={{margin:'4px 0 0',fontWeight:fonteP==='leve'?400:700,fontSize:Math.round((cfgP?.titulo_tamanho||tituloTamanho)*0.55),lineHeight:1.2,overflow:'hidden'}}>{headlinePreview}</p></div><div className="video" style={{flex:1,overflow:'hidden',background:corFundoP,position:'relative',display:'flex',alignItems:'center',justifyContent:'center'}}>{src?(cr?<div style={{width:'100%',aspectRatio:`${cr.w*9}/${cr.h*16}`,maxHeight:'100%',overflow:'hidden',position:'relative'}}><img src={src} alt="" style={{position:'absolute',width:`${10000/Math.max(1,cr.w)}%`,height:`${10000/Math.max(1,cr.h)}%`,maxWidth:'none',left:`${-cr.x/Math.max(1,cr.w)*100}%`,top:`${-cr.y/Math.max(1,cr.h)*100}%`,transform:espelharP?'scaleX(-1)':undefined}}/></div>:<img src={src} alt="" style={{width:'100%',height:'100%',objectFit:'cover',objectPosition:`${posXP}% ${posYP}%`,transform:`scale(${zoomP/100})${espelharP?' scaleX(-1)':''}`,transformOrigin:'center center'}}/>):<Play size={42}/>}
  {legendaPreview&&<span style={{position:'absolute',left:'6%',right:'6%',bottom:44,textAlign:'center',fontWeight:800,color:'#fff',background:'rgba(0,0,0,.55)',borderRadius:6,padding:'2px 6px',zIndex:2}}>{legendaPreview}</span>}
- <span style={{position:'absolute',bottom:12,left:0,right:0,textAlign:'center',fontWeight:800,zIndex:2}}>{rodapeP}</span></div>
- {marcaLigada&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor}}
+ <span style={{position:'absolute',bottom:12,left:0,right:0,textAlign:'center',fontWeight:800,color:'#ffffff',textShadow:'0 2px 6px rgba(0,0,0,0.85)',zIndex:2}}>{rodapeP}</span></div>
+ {marcaLigada&&arrobaP&&<span ref={marcaRef} className="marca-preview" title="Arraste para posicionar o @" style={{left:`${marcaX}%`,top:`${marcaY}%`,fontSize:Math.max(11,marcaTamanho*0.32),color:marcaCor,backgroundColor:marcaFundoP||'rgba(0,0,0,0.55)'}}
  onPointerDown={e=>{const r=e.currentTarget.getBoundingClientRect();arrastoMarca.current={dx:e.clientX-r.left,dy:e.clientY-r.top};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault()}}
  onPointerMove={e=>{if(!arrastoMarca.current||!previaRef.current)return;const r=previaRef.current.getBoundingClientRect();prenderMarca((e.clientX-arrastoMarca.current.dx-r.left)/r.width*100,(e.clientY-arrastoMarca.current.dy-r.top)/r.height*100)}}
- onPointerUp={()=>{arrastoMarca.current=null}}>{arroba||'@acabeideachar'}</span>}
+ onPointerUp={()=>{arrastoMarca.current=null}}>{arrobaP}</span>}
  <div className="foot small" style={{color:'#888'}}>canvas novo montado pelo sistema{it?` · item ${it.ordem} de ${itens.length}`:''}</div></div>})()}
  </Card></div></>
 }
