@@ -140,7 +140,7 @@ def config_padrao() -> dict:
         "pos_y": 50,               # % (recorte vertical quando sobra)
         # Aba Título: 1 headline por vídeo
         "headline": True,
-        "titulo_tamanho": 22,
+        "titulo_tamanho": 19,
         "titulo_pos_x": 50,        # %
         "titulo_pos_y": 13,        # % da altura (abaixo do perfil)
         "titulo_contorno": False,

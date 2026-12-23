@@ -180,7 +180,7 @@ function EditorLote({dados,recarregar}:any){
  const [nome,setNome]=useState('Acabei de achar');const [arroba,setArroba]=useState('@acabeideachar');const [cor,setCor]=useState('#ffffff');const [corTexto,setCorTexto]=useState('#000000');const [rodape,setRodape]=useState('link na bio!');const [headline,setHeadline]=useState('Não sei como vivia sem isso')
  const ultimoLoteSync=useRef('')
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff');const [marcaFundo,setMarcaFundo]=useState('')
- const [fonte,setFonte]=useState('padrao');const [tituloTamanho,setTituloTamanho]=useState(22);const [espelhar,setEspelhar]=useState(false);const [modoLimpo,setModoLimpo]=useState(false)
+ const [fonte,setFonte]=useState('padrao');const [tituloTamanho,setTituloTamanho]=useState(19);const [espelhar,setEspelhar]=useState(false);const [modoLimpo,setModoLimpo]=useState(false)
  const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('');const [qtdArquivos,setQtdArquivos]=useState(0)
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
