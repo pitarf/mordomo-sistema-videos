@@ -184,6 +184,8 @@ function EditorLote({dados,recarregar}:any){
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
  const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
+ const [itemConfigs,setItemConfigs]=useState<Record<string,any>>({})
+ const [itemCfgAberto,setItemCfgAberto]=useState<Record<string,boolean>>({})
  const [legendaLigada,setLegendaLigada]=useState(true);const [previewIdx,setPreviewIdx]=useState(0)
  const [tutorial,setTutorial]=useState(false)
  const formRef=useRef<HTMLFormElement>(null);const previaRef=useRef<HTMLDivElement>(null);const marcaRef=useRef<HTMLSpanElement>(null);const arrastoMarca=useRef<{dx:number;dy:number}|null>(null)
@@ -346,7 +348,21 @@ function EditorLote({dados,recarregar}:any){
  <form onSubmit={async e=>{e.preventDefault();await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));abrir(loteId);recarregar()}}>
  {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  {i.antes_url&&<div style={{position:'relative',display:'inline-block',maxWidth:'100%',marginTop:10,cursor:'pointer'}} title="Ver este item no Preview do canvas" onClick={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))}><img src={i.antes_url} style={{maxHeight:360,maxWidth:'100%',width:'auto',borderRadius:10,display:'block'}}/>{crops[i.id]&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}
- <div style={{marginTop:8}}><Button size="sm" type="button" onClick={()=>setCrops(c=>({...c,[i.id]:c[i.id]?{...c[i.id],aberto:!c[i.id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}>{crops[i.id]?.aberto?'Fechar ajuste de corte':'Ajustar corte individual'}</Button></div>
+ <div style={{marginTop:8,display:'flex',gap:8,flexWrap:'wrap'}}>
+  <Button size="sm" type="button" onClick={()=>setCrops(c=>({...c,[i.id]:c[i.id]?{...c[i.id],aberto:!c[i.id].aberto}:{x:10,y:10,w:80,h:80,aberto:true}}))}>{crops[i.id]?.aberto?'Fechar ajuste de corte':'Ajustar corte individual'}</Button>
+  <Button size="sm" type="button" onClick={()=>{if(!itemConfigs[i.id]){let parsed={};try{if(i.config_json)parsed=JSON.parse(i.config_json)}catch{};setItemConfigs(p=>({...p,[i.id]:{nome_perfil:nome,arroba,cor_fundo:cor,cor_texto:corTexto,rodape,marca_fundo:marcaFundo,fonte,espelhar,modo_limpo:modoLimpo,zoom,pos_x:posX,pos_y:posY,...parsed}}))}setItemCfgAberto(a=>({...a,[i.id]:!a[i.id]}))}}>{itemCfgAberto[i.id]?'Fechar opções individuais':'Personalizar opções deste vídeo'}</Button>
+ </div>
+ {itemCfgAberto[i.id]&&itemConfigs[i.id]&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+  <Field label="Nome (individual)"><input className="input" value={itemConfigs[i.id].nome_perfil||''} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],nome_perfil:e.target.value}}))}/></Field>
+  <Field label="@ (individual)"><input className="input" value={itemConfigs[i.id].arroba||''} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],arroba:e.target.value}}))}/></Field>
+  <Field label="Rodapé (individual)"><input className="input" value={itemConfigs[i.id].rodape||''} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],rodape:e.target.value}}))}/></Field>
+  <Field label="Fonte"><select className="select" value={itemConfigs[i.id].fonte||'padrao'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],fonte:e.target.value}}))}><option value="padrao">Padrão (negrito)</option><option value="leve">Fina (clean)</option></select></Field>
+  <Field label="Cor do fundo"><input className="input" type="color" value={itemConfigs[i.id].cor_fundo||'#ffffff'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],cor_fundo:e.target.value}}))}/></Field>
+  <Field label="Cor do texto"><input className="input" type="color" value={itemConfigs[i.id].cor_texto||'#000000'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],cor_texto:e.target.value}}))}/></Field>
+  <Field label="Espelhar vídeo"><select className="select" value={itemConfigs[i.id].espelhar?'1':'0'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],espelhar:e.target.value==='1'}}))}><option value="0">Não</option><option value="1">Sim</option></select></Field>
+  <Field label="Modo sem canvas"><select className="select" value={itemConfigs[i.id].modo_limpo?'1':'0'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],modo_limpo:e.target.value==='1'}}))}><option value="0">Não</option><option value="1">Sim (só metadados)</option></select></Field>
+ </div>}
+ <input type="hidden" name={`config_${i.id}`} value={itemConfigs[i.id]?JSON.stringify(itemConfigs[i.id]):(i.config_json||'')}/>
  {crops[i.id]?.aberto&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
   <Field label={`X: ${crops[i.id].x}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].x} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],x:+e.target.value}}))}/></Field>
   <Field label={`Y: ${crops[i.id].y}%`}><input className="input" type="range" min="0" max="80" value={crops[i.id].y} onChange={e=>setCrops(c=>({...c,[i.id]:{...c[i.id],y:+e.target.value}}))}/></Field>

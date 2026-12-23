@@ -1144,7 +1144,8 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                                 painel.banco.atualizar_lote_item(item["id"],
                                     headline=form.get(f"headline_{item['id']}", item["headline"]),
                                     transcricao=form.get(f"transcricao_{item['id']}", item.get("transcricao") or ""),
-                                    crop_manual=form.get(f"crop_{item['id']}", ""))
+                                    crop_manual=form.get(f"crop_{item['id']}", ""),
+                                    config_json=form.get(f"config_{item['id']}", ""))
                             threading.Thread(target=processar_lote,
                                 args=(painel.banco, m.group(1)), daemon=True).start()
                         return self._json({"ok":True})

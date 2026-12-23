@@ -81,6 +81,7 @@ class Banco:
                 status TEXT NOT NULL DEFAULT 'aguardando',
                 detalhe_status TEXT DEFAULT '', arquivo_final TEXT DEFAULT '',
                 antes TEXT DEFAULT '', depois TEXT DEFAULT '',
+                config_json TEXT DEFAULT '',
                 criado_em TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS overlay_presets (
                 id TEXT PRIMARY KEY, nome TEXT NOT NULL,

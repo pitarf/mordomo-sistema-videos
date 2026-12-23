@@ -1213,6 +1213,13 @@ def processar_lote(banco, lote_id):
                     pasta_canal,
                     nome_seguro(item["nome_original"]) +
                     ("-editado.jpg" if eh_foto else "-editado.mp4"))
+                if item.get("config_json"):
+                    try:
+                        extra_cfg = json.loads(item["config_json"])
+                        if isinstance(extra_cfg, dict) and extra_cfg:
+                            cfg_canal = normalizar_config({**cfg_canal, **extra_cfg})
+                    except Exception:
+                        pass
                 aplicado = processar_item(
                     item["arquivo_original"], destino, cfg_canal,
                     headline=headline, crop=crop,
