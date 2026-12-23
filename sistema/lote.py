@@ -559,7 +559,7 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
     perfil_y = int(H * 0.028)
     nome_tam = int(W * 0.048)
     arroba_tam = int(W * 0.041)
-    largura_nome = int(len(cfg["nome_perfil"]) * nome_tam * 0.66)
+    largura_nome = int(len(cfg["nome_perfil"]) * nome_tam * 0.50)
     largura_arroba = int(len(cfg["arroba"]) * arroba_tam * 0.62)
     bloco_w = (diametro + int(W * 0.03) if tem_foto else 0) + max(
         largura_nome + (int(W * 0.06) if cfg["selo"] else 0), largura_arroba)
@@ -578,7 +578,7 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
                 str(perfil_y + int(diametro * 0.08)), cor_nome,
                 nome_fonte=fonte))
             if cfg["selo"]:
-                selo_x = x_texto + largura_nome + int(W * 0.018)
+                selo_x = x_texto + largura_nome + int(W * 0.012)
                 selo_y = perfil_y + int(diametro * 0.08)
                 filtros.append(_drawtext(
                     "●", int(nome_tam * 0.95), str(selo_x), str(selo_y),
