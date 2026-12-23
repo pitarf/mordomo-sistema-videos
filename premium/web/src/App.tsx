@@ -300,7 +300,7 @@ function EditorLote({dados,recarregar}:any){
  <input type="hidden" name="remover_bordas" value="1"/></div>
  <div style={{marginTop:18,display:aba==='Título'?'block':'none'}}><Field label="Headlines · 1 linha por foto ou vídeo"><textarea className="textarea" name="headlines" rows={4} value={headline} onChange={e=>setHeadline(e.target.value)}/></Field>
  <Field label="Fonte da headline"><select className="select" name="fonte" value={fonte} onChange={e=>setFonte(e.target.value)}><option value="padrao">Padrão (negrito)</option><option value="leve">Fina (clean)</option></select></Field>
- <input type="hidden" name="headline" value="1"/><input type="hidden" name="titulo_tamanho" value="35"/><input type="hidden" name="titulo_pos_x" value="50"/><input type="hidden" name="titulo_pos_y" value="13"/></div>
+ <input type="hidden" name="headline" value="1"/><input type="hidden" name="titulo_tamanho" value="22"/><input type="hidden" name="titulo_pos_x" value="50"/><input type="hidden" name="titulo_pos_y" value="13"/></div>
  <div style={{marginTop:18,display:aba==='Inferior'?'block':'none'}}><Field label="Texto padrão em todos"><input className="input" name="rodape" value={rodape} onChange={e=>setRodape(e.target.value)}/></Field>
  <input type="hidden" name="inferior_tamanho" value="35"/><input type="hidden" name="inferior_pos_x" value="50"/><input type="hidden" name="inferior_pos_y" value="0"/><input type="hidden" name="inferior_contorno" value="1"/></div>
  <div style={{marginTop:18,display:aba==='Overlay'?'block':'none'}}><div className="grid cols2"><Field label="Nome"><input className="input" name="nome_perfil" value={nome} onChange={e=>setNome(e.target.value)}/></Field>
