@@ -1,7 +1,7 @@
 {
   "name": "prova-2d-dentro-3d",
   "version": "1.0.0",
-  "description": "Prova curta 2D dentro do 3D: personagens 2D em cen\u00e1rio 3D, render determin\u00edstico headless",
+  "description": "Prova curta 2D dentro do 3D: personagens 2D em cenário 3D, render determinístico headless",
   "main": "index.js",
   "scripts": {
     "audio": "tools/venv/bin/python tools/make_audio.py",
@@ -14,7 +14,12 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@remotion/cli": "^4.0.551",
+    "@remotion/renderer": "^4.0.551",
     "puppeteer-core": "^26.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.551",
     "three": "^0.187.0"
   },
   "private": true,

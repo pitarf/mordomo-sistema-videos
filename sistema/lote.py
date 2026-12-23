@@ -919,6 +919,31 @@ def processar_item(origem, destino, cfg, headline="", crop=None,
         grafo_base = grafo_base.replace("[base]", ",hflip[base]")
     velocidade = cfg["velocidade"]
     eh_video = info.get("tipo_midia") != "foto"
+    render_mjs = os.path.join(os.path.dirname(os.path.dirname(__file__)), "motor", "render_lote.mjs")
+    if eh_video and os.path.exists(render_mjs) and not os.environ.get("LOTE_SEM_REMOTION"):
+        crop_pct = None
+        if crop and info.get("largura") and info.get("altura"):
+            crop_pct = {
+                "x": round(crop["x"] * 100 / info["largura"], 2),
+                "y": round(crop["y"] * 100 / info["altura"], 2),
+                "w": round(crop["w"] * 100 / info["largura"], 2),
+                "h": round(crop["h"] * 100 / info["altura"], 2),
+            }
+        props_path = os.path.join(pasta_tmp, "remotion_props.json")
+        with open(props_path, "w", encoding="utf-8") as fp:
+            json.dump({
+                "videoPath": os.path.abspath(origem),
+                "fotoPath": os.path.abspath(foto_perfil) if foto_perfil and os.path.exists(foto_perfil) else "",
+                "headline": headline,
+                "cfg": cfg,
+                "cropPct": crop_pct,
+                "duracao": float(info.get("duracao") or 5),
+                "largura": cfg["largura"],
+                "altura": cfg["altura"],
+            }, fp, ensure_ascii=False)
+        proc = subprocess.run(["node", render_mjs, f"--props={props_path}", f"--out={destino}"], capture_output=True, text=True, timeout=600)
+        if proc.returncode == 0 and os.path.exists(destino):
+            return {"arquivo": destino, "caixa": {"x": 0, "y": int(cfg["altura"] * 0.17), "w": cfg["largura"], "h": int(cfg["altura"] * 0.80)}}
     ass_legenda = ""
     if eh_video and cfg["legenda_sincronizada"] and segmentos:
         ass_legenda = gerar_ass_legenda(segmentos, cfg, velocidade,
