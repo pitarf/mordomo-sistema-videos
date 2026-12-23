@@ -376,7 +376,7 @@ class GarimpoOficial:
             raise ErroGarimpo("Importação por links exige GARIMPO_RAPIDAPI_KEY configurada.", 503)
         codigos = []
         for linha in (links_texto or "").splitlines():
-            m = re.search(r"instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", linha.strip())
+            m = re.search(r"instagram\.com/(?:[^/]+/)?(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", linha.strip())
             if m and m.group(1) not in codigos:
                 codigos.append(m.group(1))
         if not codigos:
