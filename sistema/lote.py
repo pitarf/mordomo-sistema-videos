@@ -140,7 +140,7 @@ def config_padrao() -> dict:
         "pos_y": 50,               # % (recorte vertical quando sobra)
         # Aba Título: 1 headline por vídeo
         "headline": True,
-        "titulo_tamanho": 35,
+        "titulo_tamanho": 24,
         "titulo_pos_x": 50,        # %
         "titulo_pos_y": 13,        # % da altura (abaixo do perfil)
         "titulo_contorno": False,
@@ -340,7 +340,7 @@ def caixa_video(cfg: dict, largura_fonte: int, altura_fonte: int) -> dict:
     if cfg["fundo"] == "preencher":
         return {"x": 0, "y": 0, "w": W, "h": H, "topo": 0,
                 "escala_w": W, "escala_h": H, "corte_x": 0, "corte_y": 0}
-    topo = int(H * 0.16) if (cfg["perfil"] or cfg["headline"]) \
+    topo = int(H * 0.17) if (cfg["perfil"] or cfg["headline"]) \
         else int(H * 0.04)
     caixa_h = H - topo - int(H * 0.03)
     escala = (W / max(2, largura_fonte)) * (cfg["zoom"] / 100.0)
@@ -545,7 +545,7 @@ def gerar_overlay(destino_png, cfg, headline, pasta_tmp, foto_perfil="",
     """PNG transparente do canvas: perfil no topo, headline abaixo,
     rodapé sobre a parte baixa do vídeo (layout dos prints)."""
     W, H = cfg["largura"], cfg["altura"]
-    caixa = caixa or {"x": 0, "y": int(H * 0.16), "w": W,
+    caixa = caixa or {"x": 0, "y": int(H * 0.17), "w": W,
                       "h": int(H * 0.72)}
     margem = int(W * 0.055)
     fonte = cfg["fonte"]
