@@ -182,7 +182,7 @@ function EditorLote({dados,recarregar}:any){
  const [marcaLigada,setMarcaLigada]=useState(true);const [marcaX,setMarcaX]=useState(6);const [marcaY,setMarcaY]=useState(88);const [marcaTamanho,setMarcaTamanho]=useState(34);const [marcaCor,setMarcaCor]=useState('#ffffff');const [marcaFundo,setMarcaFundo]=useState('')
  const [fonte,setFonte]=useState('padrao');const [tituloTamanho,setTituloTamanho]=useState(19);const [espelhar,setEspelhar]=useState(false);const [modoLimpo,setModoLimpo]=useState(false)
  const [zoom,setZoom]=useState(100);const [posX,setPosX]=useState(50);const [posY,setPosY]=useState(50);const [arquivoPreview,setArquivoPreview]=useState('');const [qtdArquivos,setQtdArquivos]=useState(0)
- const [fotoPreview,setFotoPreview]=useState('');const [itemFotosPreview,setItemFotosPreview]=useState<Record<string,string>>({})
+ const [fotoPreview,setFotoPreview]=useState('');const [itemFotosPreview,setItemFotosPreview]=useState<Record<string,string>>({});const [itemFotos,setItemFotos]=useState<Record<string,File>>({})
  const [crops,setCrops]=useState<Record<string,{x:number,y:number,w:number,h:number,aberto?:boolean}>>({})
  const [modoLote,setModoLote]=useState<'todos'|'individual'>('todos');const [itemIdx,setItemIdx]=useState(0)
  const [rascunhos,setRascunhos]=useState<Record<string,{headline?:string,transcricao?:string}>>({})
@@ -206,7 +206,7 @@ function EditorLote({dados,recarregar}:any){
   setLegendaLigada(!(c.legenda_sincronizada===false||c.legenda_sincronizada==='0'))
   setCrops(prev=>{const novo={...prev};for(const i of d.itens||[]){const m=String(i.crop_manual||'').match(/^pct:(\d+),(\d+),(\d+),(\d+)$/);if(m&&!novo[i.id])novo[i.id]={x:+m[1],y:+m[2],w:+m[3],h:+m[4]}}return novo})}
  useEffect(()=>{if(loteId)abrir(loteId)},[])
- useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe])
+ useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe?.lote?.status,loteId])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
  const [etapa,setEtapa]=useState<'garimpo'|'upload'|'novo'|'lotes'>('garimpo')
  const abrirLote=(id:string)=>{setEtapa('lotes');setItemIdx(0);abrir(id)}
@@ -350,7 +350,7 @@ function EditorLote({dados,recarregar}:any){
   <span className="small"><b>Vídeo {itemIdx+1} de {detalhe.itens.length}</b></span>
   <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>{const n=Math.min(detalhe.itens.length-1,itemIdx+1);setItemIdx(n);setPreviewIdx(n)}}>Próximo →</Button>
  </div>}
- <form onSubmit={async e=>{e.preventDefault();setMsg('Processando lote…');try{await post(`/api/lotes/${loteId}/processar`,new FormData(e.currentTarget));setMsg('Processamento iniciado.');abrir(loteId);recarregar()}catch(x:any){setMsg(x.message)}}}>
+ <form onSubmit={async e=>{e.preventDefault();setMsg('Processando lote…');try{const fd=new FormData(e.currentTarget);Object.entries(itemFotos).forEach(([id,f])=>{if(f)fd.set(`foto_perfil_${id}`,f)});await post(`/api/lotes/${loteId}/processar`,fd);setMsg('Processamento iniciado.');abrir(loteId);recarregar()}catch(x:any){setMsg(x.message)}}}>
  {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  {i.antes_url&&<div style={{position:'relative',display:'inline-block',maxWidth:'100%',marginTop:10,cursor:'pointer'}} title="Ver este item no Preview do canvas" onClick={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))}><img src={i.antes_url} style={{maxHeight:360,maxWidth:'100%',width:'auto',borderRadius:10,display:'block'}}/>{crops[i.id]&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #ef4444',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>}
  <div style={{marginTop:8,display:'flex',gap:8,flexWrap:'wrap'}}>
@@ -367,7 +367,7 @@ function EditorLote({dados,recarregar}:any){
   <Field label="Cor do texto"><input className="input" type="color" value={itemConfigs[i.id].cor_texto||'#000000'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],cor_texto:e.target.value}}))}/></Field>
   <Field label="Espelhar vídeo"><select className="select" value={itemConfigs[i.id].espelhar?'1':'0'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],espelhar:e.target.value==='1'}}))}><option value="0">Não</option><option value="1">Sim</option></select></Field>
   <Field label="Modo sem canvas"><select className="select" value={itemConfigs[i.id].modo_limpo?'1':'0'} onChange={e=>setItemConfigs(p=>({...p,[i.id]:{...p[i.id],modo_limpo:e.target.value==='1'}}))}><option value="0">Não</option><option value="1">Sim (só metadados)</option></select></Field>
-  <Field label="Foto de perfil (individual)"><input className="input" type="file" name={`foto_perfil_${i.id}`} accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f)setItemFotosPreview(p=>({...p,[i.id]:URL.createObjectURL(f)}))}}/></Field>
+  <Field label="Foto de perfil (individual)"><input className="input" type="file" name={`foto_perfil_${i.id}`} accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f){setItemFotos(p=>({...p,[i.id]:f}));setItemFotosPreview(p=>({...p,[i.id]:URL.createObjectURL(f)}))}}}/></Field>
  </div>}
  <input type="hidden" name={`config_${i.id}`} value={itemConfigs[i.id]?JSON.stringify(itemConfigs[i.id]):(i.config_json||'')}/>
  {crops[i.id]?.aberto&&<div className="grid cols2" style={{marginTop:8,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
@@ -379,7 +379,7 @@ function EditorLote({dados,recarregar}:any){
  <Field label="Headline (individual)"><input className="input" name={`headline_${i.id}`} value={rascunhos[i.id]?.headline??i.headline??''} onFocus={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],headline:e.target.value}}))}/></Field>
  <Field label="Transcrição / Legenda (individual)"><textarea className="textarea" name={`transcricao_${i.id}`} rows={2} value={rascunhos[i.id]?.transcricao??i.transcricao??''} onFocus={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))} onChange={e=>setRascunhos(r=>({...r,[i.id]:{...r[i.id],transcricao:e.target.value}}))}/></Field>
  <input type="hidden" name={`crop_${i.id}`} value={crops[i.id]?`pct:${crops[i.id].x},${crops[i.id].y},${crops[i.id].w},${crops[i.id].h}`:(i.crop_manual||'')}/>
- <div className="kpi-bar" style={{marginTop:10}}><Button variant="primary" size="sm" type="submit"><Wand2 size={14}/> Processar</Button>{i.final_url&&detalhe.lote.status!=='processando'&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}{detalhe.lote.status==='processando'&&<span className="badge warn">Processando… aguarde</span>}
+ <div className="kpi-bar" style={{marginTop:10}}><Button variant="primary" size="sm" type="submit"><Wand2 size={14}/> Processar</Button>{i.final_url&&i.status!=='processando'&&<a className="btn sm" href={i.final_url}><Download size={14}/> {i.tipo_midia==='foto'?'Baixar foto editada':'Baixar vídeo editado'}</a>}{i.status==='processando'&&<span className="badge warn">Processando… aguarde</span>}
  {i.variantes?.map((v:any,n:number)=><span key={n} className="kpi-bar"><a className="btn sm" href={v.url}><Download size={14}/> {v.canal}</a>
  <Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(v.descricao||'')}><Copy size={14}/> Descrição {v.canal}</Button></span>)}
  {!i.variantes?.length&&i.descricao_post&&<Button size="sm" type="button" onClick={()=>navigator.clipboard.writeText(i.descricao_post)}><Copy size={14}/> Copiar descrição</Button>}</div>

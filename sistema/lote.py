@@ -1293,10 +1293,16 @@ def processar_lote(banco, lote_id):
                             cfg_canal = normalizar_config({**cfg_canal, **extra_cfg})
                     except Exception:
                         pass
+                foto_item = cfg_canal.get("foto_perfil") or ""
+                if not foto_item and os.path.isdir(pasta):
+                    for nome in os.listdir(pasta):
+                        if nome.startswith("perfil."):
+                            foto_item = os.path.join(pasta, nome)
+                            break
                 aplicado = processar_item(
                     item["arquivo_original"], destino, cfg_canal,
                     headline=headline, crop=crop,
-                    foto_perfil=lote.get("foto_perfil") or "",
+                    foto_perfil=foto_item or lote.get("foto_perfil") or "",
                     pasta_tmp=pasta_canal, segmentos=segmentos)
                 depois_canal = os.path.join(pasta_canal, "depois.jpg")
                 if eh_foto:
@@ -1346,6 +1352,11 @@ def processar_lote(banco, lote_id):
         except Exception as exc:
             banco.atualizar_lote_item(item["id"], status="falhou",
                                       detalhe_status=str(exc))
+    for item_atual in banco.listar_lote_itens(lote_id):
+        if item_atual.get("status") == "processando":
+            banco.atualizar_lote_item(
+                item_atual["id"], status="falhou",
+                detalhe_status="processamento interrompido")
     banco.atualizar_lote(
         lote_id, status="pronto" if prontos else "falhou",
         detalhe_status=f"{prontos} de {len(itens)} prontos")
