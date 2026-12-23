@@ -38,11 +38,11 @@ export const LoteVideo = ({
 
   return (
     <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif'}}>
-      {/* Cabeçalho 17% */}
-      <div style={{height: '17%', padding: '28px 48px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
+      {/* Cabeçalho */}
+      <div style={{minHeight: '17%', padding: '36px 48px 16px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start'}}>
         {(nome || arroba) && (
-          <div style={{display: 'flex', alignItems: 'center', gap: 28}}>
-            <div style={{width: 140, height: 140, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(135deg,#f97316,#ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+          <div style={{display: 'flex', alignItems: 'center', gap: 24}}>
+            <div style={{width: 110, height: 110, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: 'linear-gradient(135deg,#f97316,#ea580c)', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
               {fotoUrl ? (
                 <img src={fotoUrl} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
               ) : (
