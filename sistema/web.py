@@ -1143,25 +1143,31 @@ Peça um link de uso único ao responsável pelo sistema; ele expira em
                         if lote["status"] != "processando":
                             painel.banco.atualizar_lote(
                                 m.group(1), status="processando")
-                            _config_transcricao_do_form(painel.banco, lote, form)
-                            arquivos = getattr(self, "_arquivos", {}) or {}
-                            for item in painel.banco.listar_lote_itens(m.group(1)):
-                                foto = arquivos.get(f"foto_perfil_{item['id']}") or []
-                                if foto and foto[0][0].lower().endswith(EXTENSOES_FOTO):
-                                    pasta_item = os.path.dirname(item["arquivo_original"])
-                                    os.makedirs(pasta_item, exist_ok=True)
-                                    caminho_foto = os.path.join(
-                                        pasta_item,
-                                        "perfil" + os.path.splitext(foto[0][0])[1].lower())
-                                    with open(caminho_foto, "wb") as f:
-                                        f.write(foto[0][1])
-                                painel.banco.atualizar_lote_item(item["id"],
-                                    headline=form.get(f"headline_{item['id']}", item["headline"]),
-                                    transcricao=form.get(f"transcricao_{item['id']}", item.get("transcricao") or ""),
-                                    crop_manual=form.get(f"crop_{item['id']}", ""),
-                                    config_json=form.get(f"config_{item['id']}", ""))
-                            threading.Thread(target=processar_lote,
-                                args=(painel.banco, m.group(1)), daemon=True).start()
+                            try:
+                                _config_transcricao_do_form(painel.banco, lote, form)
+                                arquivos = getattr(self, "_arquivos", {}) or {}
+                                for item in painel.banco.listar_lote_itens(m.group(1)):
+                                    foto = arquivos.get(f"foto_perfil_{item['id']}") or []
+                                    if foto and foto[0][0].lower().endswith(EXTENSOES_FOTO):
+                                        pasta_item = os.path.dirname(item["arquivo_original"])
+                                        os.makedirs(pasta_item, exist_ok=True)
+                                        caminho_foto = os.path.join(
+                                            pasta_item,
+                                            "perfil" + os.path.splitext(foto[0][0])[1].lower())
+                                        with open(caminho_foto, "wb") as f:
+                                            f.write(foto[0][1])
+                                    painel.banco.atualizar_lote_item(item["id"],
+                                        headline=form.get(f"headline_{item['id']}", item["headline"]),
+                                        transcricao=form.get(f"transcricao_{item['id']}", item.get("transcricao") or ""),
+                                        crop_manual=form.get(f"crop_{item['id']}", ""),
+                                        config_json=form.get(f"config_{item['id']}", ""))
+                                threading.Thread(target=processar_lote,
+                                    args=(painel.banco, m.group(1)), daemon=True).start()
+                            except Exception as exc:
+                                painel.banco.atualizar_lote(
+                                    m.group(1), status="falhou",
+                                    detalhe_status=str(exc) or "falha ao iniciar processamento")
+                                return self._json({"erro": str(exc) or "falha ao iniciar processamento"}, 500)
                         return self._json({"ok":True})
                     if rota == "/api/presets":
                         return self._salvar_preset(form)
@@ -3682,18 +3688,24 @@ Baixar lote em ZIP (fotos, vídeos + descrições)</a></p>
                 if lote["status"] == "processando":
                     return self._redir(f"/editor-lote/{lote_id}")
                 painel.banco.atualizar_lote(lote_id, status="processando")
-                _config_transcricao_do_form(painel.banco, lote, form)
-                for item in painel.banco.listar_lote_itens(lote_id):
-                    painel.banco.atualizar_lote_item(
-                        item["id"],
-                        headline=form.get(f"headline_{item['id']}", item["headline"]),
-                        transcricao=form.get(
-                            f"transcricao_{item['id']}",
-                            item.get("transcricao") or ""),
-                        crop_manual=form.get(f"crop_{item['id']}", ""))
-                threading.Thread(target=processar_lote,
-                                 args=(painel.banco, lote_id),
-                                 daemon=True).start()
+                try:
+                    _config_transcricao_do_form(painel.banco, lote, form)
+                    for item in painel.banco.listar_lote_itens(lote_id):
+                        painel.banco.atualizar_lote_item(
+                            item["id"],
+                            headline=form.get(f"headline_{item['id']}", item["headline"]),
+                            transcricao=form.get(
+                                f"transcricao_{item['id']}",
+                                item.get("transcricao") or ""),
+                            crop_manual=form.get(f"crop_{item['id']}", ""))
+                    threading.Thread(target=processar_lote,
+                                     args=(painel.banco, lote_id),
+                                     daemon=True).start()
+                except Exception as exc:
+                    painel.banco.atualizar_lote(
+                        lote_id, status="falhou",
+                        detalhe_status=str(exc) or "falha ao iniciar processamento")
+                    return self._enviar(str(exc) or "falha ao iniciar processamento", codigo=500)
                 return self._redir(f"/editor-lote/{lote_id}")
 
             def _arquivo_lote(self, item_id, tipo):

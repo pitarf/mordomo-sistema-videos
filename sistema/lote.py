@@ -1250,114 +1250,125 @@ def processar_lote(banco, lote_id):
     lote = banco.obter_lote(lote_id)
     if not lote:
         raise RuntimeError("lote não encontrado")
-    cfg = normalizar_config(json.loads(lote["config_json"] or "{}"))
-    itens = banco.listar_lote_itens(lote_id)
-    banco.atualizar_lote(lote_id, status="processando",
-                         detalhe_status=f"0 de {len(itens)}")
     prontos = 0
-    for i, item in enumerate(itens, 1):
-        banco.atualizar_lote(lote_id, detalhe_status=f"{i-1} de {len(itens)}")
-        try:
-            banco.atualizar_lote_item(item["id"], status="processando",
-                                      detalhe_status="")
-            info = sondar(item["arquivo_original"])
-            crop = interpretar_crop_manual(item.get("crop_manual") or "", info)
-            if crop is None and item.get("crop_json"):
-                crop = json.loads(item["crop_json"])
-            pasta = os.path.dirname(item["arquivo_original"])
-            texto_conteudo, status_transcricao, segmentos = \
-                _conteudo_do_item(banco, item, cfg, info, pasta)
-            srt = segmentos_para_srt(segmentos, cfg["velocidade"]) \
-                if segmentos else ""
-            canais = cfg.get("canais") or [None]
-            variantes = []
-            for canal in canais:
-                cfg_canal = config_canal(cfg, canal)
-                nome_da_pasta = (canal or {}).get("nome") or "principal"
-                pasta_canal = os.path.join(
-                    pasta, nome_seguro(nome_da_pasta, "principal"))
-                os.makedirs(pasta_canal, exist_ok=True)
-                headline = item.get("headline") or ""
-                if canal and canal.get("headline"):
-                    headline = canal["headline"].replace(
-                        "{headline}", headline)
-                eh_foto = info.get("tipo_midia") == "foto"
-                destino = os.path.join(
-                    pasta_canal,
-                    nome_seguro(item["nome_original"]) +
-                    ("-editado.jpg" if eh_foto else "-editado.mp4"))
-                if item.get("config_json"):
-                    try:
-                        extra_cfg = json.loads(item["config_json"])
-                        if isinstance(extra_cfg, dict) and extra_cfg:
-                            cfg_canal = normalizar_config({**cfg_canal, **extra_cfg})
-                    except Exception:
-                        pass
-                foto_item = cfg_canal.get("foto_perfil") or ""
-                if not foto_item and os.path.isdir(pasta):
-                    for nome in os.listdir(pasta):
-                        if nome.startswith("perfil."):
-                            foto_item = os.path.join(pasta, nome)
-                            break
-                aplicado = processar_item(
-                    item["arquivo_original"], destino, cfg_canal,
-                    headline=headline, crop=crop,
-                    foto_perfil=foto_item or lote.get("foto_perfil") or "",
-                    pasta_tmp=pasta_canal, segmentos=segmentos)
-                depois_canal = os.path.join(pasta_canal, "depois.jpg")
-                if eh_foto:
-                    depois_canal = destino
-                else:
-                    extrair_frame(destino, depois_canal)
-                descricao = descricao_item(
-                    headline, cfg, item["nome_original"],
-                    transcricao=texto_conteudo, canal=canal,
-                    status_transcricao=status_transcricao)
-                with open(os.path.join(pasta_canal, "descricao.txt"), "w",
-                          encoding="utf-8") as f:
-                    f.write(descricao)
-                with open(os.path.join(pasta_canal, "transcricao.txt"),
-                          "w", encoding="utf-8") as f:
-                    f.write(texto_transcricao(texto_conteudo,
-                                          status_transcricao))
-                if srt:
-                    with open(os.path.join(pasta_canal, "transcricao.srt"),
+    itens = []
+    try:
+        cfg = normalizar_config(json.loads(lote["config_json"] or "{}"))
+        itens = banco.listar_lote_itens(lote_id)
+        banco.atualizar_lote(lote_id, status="processando",
+                             detalhe_status=f"0 de {len(itens)}")
+        for i, item in enumerate(itens, 1):
+            banco.atualizar_lote(lote_id, detalhe_status=f"{i-1} de {len(itens)}")
+            try:
+                banco.atualizar_lote_item(item["id"], status="processando",
+                                          detalhe_status="")
+                info = sondar(item["arquivo_original"])
+                crop = interpretar_crop_manual(item.get("crop_manual") or "", info)
+                if crop is None and item.get("crop_json"):
+                    crop = json.loads(item["crop_json"])
+                pasta = os.path.dirname(item["arquivo_original"])
+                texto_conteudo, status_transcricao, segmentos = \
+                    _conteudo_do_item(banco, item, cfg, info, pasta)
+                srt = segmentos_para_srt(segmentos, cfg["velocidade"]) \
+                    if segmentos else ""
+                canais = cfg.get("canais") or [None]
+                variantes = []
+                for canal in canais:
+                    cfg_canal = config_canal(cfg, canal)
+                    nome_da_pasta = (canal or {}).get("nome") or "principal"
+                    pasta_canal = os.path.join(
+                        pasta, nome_seguro(nome_da_pasta, "principal"))
+                    os.makedirs(pasta_canal, exist_ok=True)
+                    headline = item.get("headline") or ""
+                    if canal and canal.get("headline"):
+                        headline = canal["headline"].replace(
+                            "{headline}", headline)
+                    eh_foto = info.get("tipo_midia") == "foto"
+                    destino = os.path.join(
+                        pasta_canal,
+                        nome_seguro(item["nome_original"]) +
+                        ("-editado.jpg" if eh_foto else "-editado.mp4"))
+                    if item.get("config_json"):
+                        try:
+                            extra_cfg = json.loads(item["config_json"])
+                            if isinstance(extra_cfg, dict) and extra_cfg:
+                                cfg_canal = normalizar_config({**cfg_canal, **extra_cfg})
+                        except Exception:
+                            pass
+                    foto_item = cfg_canal.get("foto_perfil") or ""
+                    if not foto_item and os.path.isdir(pasta):
+                        for nome in os.listdir(pasta):
+                            if nome.startswith("perfil."):
+                                foto_item = os.path.join(pasta, nome)
+                                break
+                    aplicado = processar_item(
+                        item["arquivo_original"], destino, cfg_canal,
+                        headline=headline, crop=crop,
+                        foto_perfil=foto_item or lote.get("foto_perfil") or "",
+                        pasta_tmp=pasta_canal, segmentos=segmentos)
+                    depois_canal = os.path.join(pasta_canal, "depois.jpg")
+                    if eh_foto:
+                        depois_canal = destino
+                    else:
+                        extrair_frame(destino, depois_canal)
+                    descricao = descricao_item(
+                        headline, cfg, item["nome_original"],
+                        transcricao=texto_conteudo, canal=canal,
+                        status_transcricao=status_transcricao)
+                    with open(os.path.join(pasta_canal, "descricao.txt"), "w",
+                              encoding="utf-8") as f:
+                        f.write(descricao)
+                    with open(os.path.join(pasta_canal, "transcricao.txt"),
                               "w", encoding="utf-8") as f:
-                        f.write(srt)
-                variantes.append({
-                    "canal": nome_da_pasta,
-                    "arroba": cfg_canal.get("arroba", ""),
-                    "arquivo": destino,
-                    "depois": depois_canal,
-                    "descricao": descricao,
-                    "transcricao": texto_conteudo,
-                    "transcricao_status": status_transcricao,
-                    "transcricao_srt": srt,
-                    "legenda_sincronizada": bool(
-                        aplicado.get("legenda_sincronizada"))})
-            primeira = variantes[0]
-            banco.atualizar_lote_item(
-                item["id"], status="pronto",
-                arquivo_final=primeira["arquivo"],
-                depois=primeira["depois"],
-                descricao_post=primeira["descricao"],
-                variantes_json=json.dumps(variantes, ensure_ascii=False),
-                detalhe_status=(
-                    f"{len(variantes)} canal(is) de destino, custo US$ 0; "
-                    + _DETALHE_TRANSCRICAO.get(status_transcricao,
-                                               status_transcricao)
-                    + ("; legenda sincronizada queimada"
-                       if primeira["legenda_sincronizada"] else "")))
-            prontos += 1
-        except Exception as exc:
-            banco.atualizar_lote_item(item["id"], status="falhou",
-                                      detalhe_status=str(exc))
-    for item_atual in banco.listar_lote_itens(lote_id):
-        if item_atual.get("status") == "processando":
-            banco.atualizar_lote_item(
-                item_atual["id"], status="falhou",
-                detalhe_status="processamento interrompido")
-    banco.atualizar_lote(
-        lote_id, status="pronto" if prontos else "falhou",
-        detalhe_status=f"{prontos} de {len(itens)} prontos")
+                        f.write(texto_transcricao(texto_conteudo,
+                                              status_transcricao))
+                    if srt:
+                        with open(os.path.join(pasta_canal, "transcricao.srt"),
+                                  "w", encoding="utf-8") as f:
+                            f.write(srt)
+                    variantes.append({
+                        "canal": nome_da_pasta,
+                        "arroba": cfg_canal.get("arroba", ""),
+                        "arquivo": destino,
+                        "depois": depois_canal,
+                        "descricao": descricao,
+                        "transcricao": texto_conteudo,
+                        "transcricao_status": status_transcricao,
+                        "transcricao_srt": srt,
+                        "legenda_sincronizada": bool(
+                            aplicado.get("legenda_sincronizada"))})
+                primeira = variantes[0]
+                banco.atualizar_lote_item(
+                    item["id"], status="pronto",
+                    arquivo_final=primeira["arquivo"],
+                    depois=primeira["depois"],
+                    descricao_post=primeira["descricao"],
+                    variantes_json=json.dumps(variantes, ensure_ascii=False),
+                    detalhe_status=(
+                        f"{len(variantes)} canal(is) de destino, custo US$ 0; "
+                        + _DETALHE_TRANSCRICAO.get(status_transcricao,
+                                                   status_transcricao)
+                        + ("; legenda sincronizada queimada"
+                           if primeira["legenda_sincronizada"] else "")))
+                prontos += 1
+            except Exception as exc:
+                banco.atualizar_lote_item(item["id"], status="falhou",
+                                          detalhe_status=str(exc))
+        for item_atual in banco.listar_lote_itens(lote_id):
+            if item_atual.get("status") == "processando":
+                banco.atualizar_lote_item(
+                    item_atual["id"], status="falhou",
+                    detalhe_status="processamento interrompido")
+        banco.atualizar_lote(
+            lote_id, status="pronto" if prontos else "falhou",
+            detalhe_status=f"{prontos} de {len(itens)} prontos")
+    except Exception as exc:
+        for item_atual in banco.listar_lote_itens(lote_id):
+            if item_atual.get("status") == "processando":
+                banco.atualizar_lote_item(
+                    item_atual["id"], status="falhou",
+                    detalhe_status=str(exc) or "processamento interrompido")
+        banco.atualizar_lote(
+            lote_id, status="pronto" if prontos else "falhou",
+            detalhe_status=str(exc) or "processamento interrompido")
     return prontos

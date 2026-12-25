@@ -196,7 +196,7 @@ function EditorLote({dados,recarregar}:any){
  const prenderMarca=(x:number,y:number)=>{const lim=limitesMarca();setMarcaX(Math.round(Math.max(2,Math.min(lim.x,x))));setMarcaY(Math.round(Math.max(2,Math.min(lim.y,y))))}
  const posicaoRapidaMarca=(vertical:string,horizontal:string)=>{setMarcaLigada(true);requestAnimationFrame(()=>{const lim=limitesMarca();prenderMarca(horizontal==='esquerda'?4:horizontal==='direita'?lim.x:lim.x/2,vertical==='topo'?4:vertical==='rodape'?Math.min(lim.y,88):lim.y/2)})}
  const posicoesMarca:[string,string,string][]=[['Topo esquerda','topo','esquerda'],['Topo centro','topo','centro'],['Topo direita','topo','direita'],['Meio esquerda','meio','esquerda'],['Meio centro','meio','centro'],['Meio direita','meio','direita'],['Rodapé esquerda','rodape','esquerda'],['Rodapé centro','rodape','centro'],['Rodapé direita','rodape','direita']]
- const abrir=async(id:string)=>{setLoteId(id);if(!id)return;const d=await api(`/api/lotes/${id}`);setDetalhe(d);const c=d.lote?.config||{}
+ const abrir=async(id:string)=>{setLoteId(id);if(!id)return;const d=await api(`/api/lotes/${id}`,{cache:'no-store'});setDetalhe(d);const c=d.lote?.config||{}
   if(ultimoLoteSync.current!==id){ultimoLoteSync.current=id
    if(c.nome_perfil!==undefined)setNome(c.nome_perfil);if(c.arroba!==undefined)setArroba(c.arroba);if(c.cor_fundo)setCor(c.cor_fundo);if(c.cor_texto)setCorTexto(c.cor_texto);if(c.rodape!==undefined)setRodape(c.rodape)
    if(c.marca_dagua!==undefined)setMarcaLigada(!!c.marca_dagua&&c.marca_dagua!=='0');if(c.marca_pos_x!==undefined)setMarcaX(+c.marca_pos_x);if(c.marca_pos_y!==undefined)setMarcaY(+c.marca_pos_y)
@@ -207,7 +207,8 @@ function EditorLote({dados,recarregar}:any){
   setLegendaLigada(!(c.legenda_sincronizada===false||c.legenda_sincronizada==='0'))
   setCrops(prev=>{const novo={...prev};for(const i of d.itens||[]){const m=String(i.crop_manual||'').match(/^pct:(\d+),(\d+),(\d+),(\d+)$/);if(m&&!novo[i.id])novo[i.id]={x:+m[1],y:+m[2],w:+m[3],h:+m[4]}}return novo})}
  useEffect(()=>{if(loteId)abrir(loteId)},[])
- useEffect(()=>{if(detalhe?.lote?.status==='processando'){const t=setInterval(()=>abrir(loteId),4000);return()=>clearInterval(t)}},[detalhe?.lote?.status,loteId])
+ const emProcessamento=Boolean(loteId&&(detalhe?.lote?.status==='processando'||detalhe?.itens?.some((i:any)=>i.status==='processando')))
+ useEffect(()=>{if(!emProcessamento)return;const t=setInterval(()=>{abrir(loteId).then(()=>recarregar()).catch(()=>{})},3000);return()=>clearInterval(t)},[emProcessamento,loteId])
  const abas:[string,any][]=[['Bordas',Scissors],['Título',Type],['Inferior',ArrowDownToLine],['Overlay',Frame],['Legendas',Captions],['Extras',Wand2]]
  const [etapa,setEtapa]=useState<'garimpo'|'upload'|'novo'|'lotes'>('garimpo')
  const abrirLote=(id:string)=>{setEtapa('lotes');setItemIdx(0);abrir(id)}
@@ -351,7 +352,7 @@ function EditorLote({dados,recarregar}:any){
   <span className="small"><b>Vídeo {itemIdx+1} de {detalhe.itens.length}</b></span>
   <Button size="sm" type="button" disabled={itemIdx>=detalhe.itens.length-1} onClick={()=>{const n=Math.min(detalhe.itens.length-1,itemIdx+1);setItemIdx(n);setPreviewIdx(n)}}>Próximo →</Button>
  </div>}
- <form onSubmit={async e=>{e.preventDefault();setMsg('Processando lote…');try{const fd=new FormData(e.currentTarget);Object.entries(itemFotos).forEach(([id,f])=>{if(f)fd.set(`foto_perfil_${id}`,f)});await post(`/api/lotes/${loteId}/processar`,fd);setMsg('Processamento iniciado.');abrir(loteId);recarregar()}catch(x:any){setMsg(x.message)}}}>
+ <form onSubmit={async e=>{e.preventDefault();setMsg('Processando lote…');try{const fd=new FormData(e.currentTarget);Object.entries(itemFotos).forEach(([id,f])=>{if(f)fd.set(`foto_perfil_${id}`,f)});await post(`/api/lotes/${loteId}/processar`,fd);setMsg('Processamento iniciado.');await abrir(loteId);await recarregar()}catch(x:any){setMsg(x.message)}}}>
  {(modoLote==='individual'?detalhe.itens.slice(itemIdx,itemIdx+1):detalhe.itens).map((i:any)=><div key={i.id} style={{borderTop:'1px solid var(--line)',padding:'14px 0'}}><b>{i.ordem}. {i.nome_original}</b> <span className="badge info">{i.tipo_midia==='foto'?'Foto':'Vídeo'}</span> {badge(i.status)}
  {i.antes_url&&(crops[i.id]?.aberto?<div style={{marginTop:10}}><CropBox src={i.antes_url} crop={crops[i.id]} onChange={nc=>setCrops(c=>({...c,[i.id]:{...nc,aberto:true}}))}/></div>:<div style={{position:'relative',display:'inline-block',maxWidth:'100%',marginTop:10,cursor:'pointer'}} title="Clique para ver no Preview ou use Ajustar corte" onClick={()=>setPreviewIdx(detalhe.itens.findIndex((x:any)=>x.id===i.id))}><img src={i.antes_url} style={{maxHeight:360,maxWidth:'100%',width:'auto',borderRadius:10,display:'block'}}/>{crops[i.id]&&<div style={{position:'absolute',left:`${crops[i.id].x}%`,top:`${crops[i.id].y}%`,width:`${crops[i.id].w}%`,height:`${crops[i.id].h}%`,border:'2px solid #fff',boxShadow:'0 0 0 9999px rgba(0,0,0,0.45)',boxSizing:'border-box',pointerEvents:'none'}}/>}</div>)}
  <div style={{marginTop:8,display:'flex',gap:8,flexWrap:'wrap'}}>
