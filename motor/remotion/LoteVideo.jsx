@@ -37,7 +37,7 @@ export const LoteVideo = ({
       };
 
   return (
-    <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: '"Liberation Sans", "Noto Color Emoji", "DejaVu Sans", Arial, sans-serif'}}>
+    <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: '"DejaVu Sans", "Liberation Sans", Arial, "Noto Color Emoji", sans-serif'}}>
       {/* Cabeçalho */}
       <div style={{minHeight: '17%', padding: '64px 48px 20px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start'}}>
         {(nome || arroba) && (
