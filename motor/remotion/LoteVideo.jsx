@@ -93,7 +93,7 @@ export const LoteVideo = ({
           position: 'absolute',
           left: `${cfg.marca_pos_x ?? 6}%`,
           top: `${cfg.marca_pos_y ?? 88}%`,
-          transform: (cfg.marca_pos_x ?? 6) > 65 ? 'translateX(-100%)' : undefined,
+          transform: (cfg.marca_pos_x ?? 6) > 50 ? 'translateX(-100%)' : undefined,
           fontSize: Math.max(24, Math.round(((cfg.marca_tamanho || 34) * 1080) / 620)),
           fontWeight: 700,
           color: cfg.marca_cor || '#ffffff',
