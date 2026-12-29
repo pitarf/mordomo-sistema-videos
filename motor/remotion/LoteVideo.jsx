@@ -14,7 +14,7 @@ export const LoteVideo = ({
   const arroba = cfg.arroba || '';
   const rodape = cfg.rodape || '';
   const fontePeso = cfg.fonte === 'leve' ? 400 : 700;
-  const tamTit = Math.max(24, Math.round((cfg.titulo_tamanho || 22) * 1080 / 380));
+  const tamTit = Math.max(24, Math.round((cfg.titulo_tamanho || 19) * 1080 / 520));
   const selo = cfg.selo !== false && cfg.selo !== 0 && cfg.selo !== '0';
   const espelhar = !!cfg.espelhar;
 
@@ -37,7 +37,7 @@ export const LoteVideo = ({
       };
 
   return (
-    <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: '"Liberation Sans", "DejaVu Sans", Arial, "Noto Color Emoji", sans-serif'}}>
+    <AbsoluteFill style={{backgroundColor: corFundo, color: corTexto, fontFamily: '"Liberation Sans", "Noto Color Emoji", "DejaVu Sans", Arial, sans-serif'}}>
       {/* Cabeçalho */}
       <div style={{minHeight: '17%', padding: '64px 48px 20px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start'}}>
         {(nome || arroba) && (
@@ -93,6 +93,7 @@ export const LoteVideo = ({
           position: 'absolute',
           left: `${cfg.marca_pos_x ?? 6}%`,
           top: `${cfg.marca_pos_y ?? 88}%`,
+          transform: (cfg.marca_pos_x ?? 6) > 65 ? 'translateX(-100%)' : undefined,
           fontSize: Math.max(24, Math.round(((cfg.marca_tamanho || 34) * 1080) / 620)),
           fontWeight: 700,
           color: cfg.marca_cor || '#ffffff',
