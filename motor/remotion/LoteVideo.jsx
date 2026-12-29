@@ -14,7 +14,7 @@ export const LoteVideo = ({
   const arroba = cfg.arroba || '';
   const rodape = cfg.rodape || '';
   const fontePeso = cfg.fonte === 'leve' ? 400 : 700;
-  const tamTit = Math.max(24, Math.round((cfg.titulo_tamanho || 19) * 1080 / 520));
+  const tamTit = Math.max(24, Math.round((cfg.titulo_tamanho || 19) * 1080 / 640));
   const selo = cfg.selo !== false && cfg.selo !== 0 && cfg.selo !== '0';
   const espelhar = !!cfg.espelhar;
 
